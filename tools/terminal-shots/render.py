@@ -38,7 +38,24 @@ SHOTS = {
 #: line, "out" is plain output. These are scrubbed transcripts of real output
 #: (no box, no secrets): host is a documentation name, the token and task id are
 #: placeholders. The values below are the real shape returned by an 8.0.1 box.
+#: An optional third element is the SVG window title (default "pyfsr").
 TRANSCRIPTS = {
+    "fsa01-02-instances-add": (
+        "01-intro",
+        [
+            ("cmd", "pyfsr instances add lab"),
+            ("out", "FortiSOAR or FortiSOC URL (e.g. fortisoar.example.com): fortisoar.example.com"),
+            ("out", "Sign in with an API key? (FortiSOC uses an API key) (y/n) [y]: n"),
+            ("out", "Username: analyst"),
+            ("out", "Password for analyst: "),
+            ("out", "Verify the TLS certificate? Answer n for a lab box with a self-signed certificate (y/n) [y]: n"),
+            ("out", "lab: connected to https://fortisoar.example.com (FortiSOAR 8.0.0, user:analyst)"),
+            ("out", "saved lab to ~/.pyfsr/instances.toml as the default"),
+            ("out", "credentials: ~/.pyfsr/lab.env (mode 600)"),
+            ("out", "use it: --instance lab"),
+        ],
+        "pyfsr",
+    ),
     "fsa04-01-trigger-result": (
         "04-build-your-own-agent",
         [
@@ -60,6 +77,7 @@ TRANSCRIPTS = {
             ("out", '  "phases": []'),
             ("out", "}"),
         ],
+        "agent trigger",
     ),
 }
 
@@ -88,7 +106,7 @@ def render(shot: str, argv: list[str]) -> Path:
     return svg
 
 
-def render_transcript(shot: str, lines: list[tuple[str, str]]) -> Path:
+def render_transcript(shot: str, lines: list[tuple[str, str]], title: str = "pyfsr") -> Path:
     from rich.console import Console
 
     console = Console(record=True, width=100, file=io.StringIO())
@@ -99,7 +117,7 @@ def render_transcript(shot: str, lines: list[tuple[str, str]]) -> Path:
             console.print(text, highlight=False)
     OUT.mkdir(parents=True, exist_ok=True)
     svg = OUT / f"{shot}.svg"
-    svg.write_text(console.export_svg(title="agent trigger"))
+    svg.write_text(console.export_svg(title=title))
     return svg
 
 
@@ -176,13 +194,17 @@ def _to_png_raw(svg: Path, png: Path) -> bool:
 def main_cli() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--png", action="store_true", help="also convert into the page bundles")
+    ap.add_argument("--only", action="append", default=[],
+                    help="render only these shot ids (repeatable); default: all")
     args = ap.parse_args()
+    wanted = set(args.only) or None
     missing_converter = False
-    rendered = [(shot, chapter, render(shot, argv)) for shot, (chapter, argv) in SHOTS.items()]
-    rendered += [
-        (shot, chapter, render_transcript(shot, lines))
-        for shot, (chapter, lines) in TRANSCRIPTS.items()
-    ]
+    rendered = [(shot, chapter, render(shot, argv)) for shot, (chapter, argv) in SHOTS.items()
+                if wanted is None or shot in wanted]
+    for shot, entry in TRANSCRIPTS.items():
+        chapter, lines = entry[0], entry[1]
+        title = entry[2] if len(entry) > 2 else "pyfsr"
+        rendered.append((shot, chapter, render_transcript(shot, lines, title)))
     for shot, chapter, svg in rendered:
         print(f"wrote {svg}")
         if args.png:

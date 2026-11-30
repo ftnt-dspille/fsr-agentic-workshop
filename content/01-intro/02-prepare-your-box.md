@@ -22,30 +22,34 @@ The labs work on alerts and settings that you do not build yourself: the **Agent
    pyfsr instances add lab
    ```
 
-   {{% tabs groupid="box" %}}
-   {{% tab title="FortiSOAR" %}}
-   Answer the questions with your box URL and an administrator login: answer **n** to the API-key question, then give your login id and password. Answer **n** to the certificate question only if your box uses a self-signed certificate.
-   {{% /tab %}}
-   {{% tab title="FortiSOC" %}}
-   FortiSOC signs in with an API key. Create one first:
+The questions differ by box:
 
-   1. In FortiSOC, click the **Settings** (gear) icon. Under **Security Management**, open **Access Keys**, then the **API Key** tab, and click **Add**.
+{{% tabs groupid="box" %}}
+{{% tab title="FortiSOAR" %}}
+Answer the questions with your box URL and an administrator login: answer **n** to the API-key question, then give your login id and password. Answer **n** to the certificate question only if your box uses a self-signed certificate.
 
-      ![FortiSOC Access Keys page, API Key tab, Add button](fsoc-api-key-list.png?width=518px)
+![The pyfsr instances add lab prompts: the box URL, the API-key answer n, the login id, the password typed without echo, the certificate answer, and the saved result](fsa01-02-instances-add.png?height=600px)
+{{% /tab %}}
+{{% tab title="FortiSOC" %}}
+FortiSOC signs in with an API key. Create one first:
 
-   2. Give the key a **Name** and a **Valid Till** in days. Under **Teams**, check **SOC Team**. Under **Roles**, check **Full Admin**, because the lab setup changes box settings. Click **Save**.
+1. In FortiSOC, click the **Settings** (gear) icon. Under **Security Management**, open **Access Keys**, then the **API Key** tab, and click **Add**.
 
-      ![New API Key form with SOC Team and Full Admin checked](fsoc-api-key-form.png?width=700px)
+   ![FortiSOC Access Keys page, API Key tab, Add button](fsoc-api-key-list.png?width=518px)
 
-   3. Click **Copy API Key** in the popup. FortiSOC never shows the key again.
+2. Give the key a **Name** and a **Valid Till** in days. Under **Teams**, check **SOC Team**. Under **Roles**, check **Full Admin**, because the lab setup changes box settings. Click **Save**.
 
-      ![API Key popup with the Copy API Key button](fsoc-api-key-popup.png?width=612px)
+   ![New API Key form with SOC Team and Full Admin checked](fsoc-api-key-form.png?width=700px)
 
-   Then run `pyfsr instances add lab`, give your FortiSOC URL, answer **y** to the API-key question, and paste the key.
-   {{% /tab %}}
-   {{% /tabs %}}
+3. Click **Copy API Key** in the popup. FortiSOC never shows the key again.
 
-   The password or key is typed without echo and is not stored in your shell history. pyfsr keeps it in `~/.pyfsr/lab.env`, readable only by you, and every later chapter uses the name `lab`. If the login fails, nothing is saved: run the command again.
+   ![API Key popup with the Copy API Key button](fsoc-api-key-popup.png?width=612px)
+
+Then run `pyfsr instances add lab`, give your FortiSOC URL, answer **y** to the API-key question, and paste the key.
+{{% /tab %}}
+{{% /tabs %}}
+
+The password or key is typed without echo and is not stored in your shell history. pyfsr keeps it in `~/.pyfsr/lab.env`, readable only by you, and every later chapter uses the name `lab`. If the login fails, nothing is saved: run the command again.
 
 3. Prepare the box:
 
