@@ -96,14 +96,25 @@ def fresh_svg_equal(mod, shot: str, entry) -> str:
     return "current" if svg == tracked.read_text(encoding="utf-8") else "DRIFT (re-render differs from tracked svg)"
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--json", action="store_true", help="machine-readable output")
-    args = ap.parse_args()
+def diff_ratio(a: Path, b: Path) -> float | None:
+    """Fraction of clearly-changed pixels at review resolution; None when dims differ."""
+    try:
+        from PIL import Image, ImageChops
+    except ImportError:
+        return None
+    ia, ib = Image.open(a).convert("RGB"), Image.open(b).convert("RGB")
+    if ia.size != ib.size:
+        return None
+    w = 480
+    ha = round(ia.height * w / ia.width)
+    diff = ImageChops.difference(ia.resize((w, ha)), ib.resize((w, ha))).convert("L")
+    changed = sum(diff.histogram()[24:])
+    return changed / (w * ha)
 
-    renderer, shot_ids = load_renderer()
 
-    rows = []  # (page, png, class, detail)
+def classify(renderer, shot_ids) -> list[dict]:
+    """One row per content picture: page, png, provenance class, detail, paths."""
+    rows = []
     for page in sorted(CONTENT.rglob("*.md")):
         text = page.read_text(encoding="utf-8")
         capture_ids = {m.group(2).strip().split()[0]
@@ -113,21 +124,130 @@ def main() -> int:
             stem = png_page.stem
             chapter = page.parent.name
             staging = STAGING / chapter / png_page.name
+            base = {"page": page, "png": png_page, "chapter": chapter, "stem": stem}
             if stem in capture_ids and staging.exists():
-                detail = ("captured==published" if md5(staging) == md5(png_page)
-                          else "DRIFT (staging differs from published)")
-                rows.append((page, png_page.name, "docubot", detail))
+                same = md5(staging) == md5(png_page)
+                rows.append({**base, "class": "docubot",
+                             "detail": "captured==published" if same else "DRIFT (staging differs from published)",
+                             "staging": staging, "drift": not same})
             elif stem in capture_ids:
-                rows.append((page, png_page.name, "docubot", "no staging copy on this machine"))
+                rows.append({**base, "class": "docubot", "detail": "no staging copy on this machine",
+                             "staging": None, "drift": False})
             elif stem in shot_ids:
                 entry = renderer.SHOTS.get(stem) or renderer.TRANSCRIPTS.get(stem)
-                rows.append((page, png_page.name, "terminal-shots", fresh_svg_equal(renderer, stem, entry)))
+                rows.append({**base, "class": "terminal-shots",
+                             "detail": fresh_svg_equal(renderer, stem, entry),
+                             "staging": None, "drift": False})
             else:
-                rows.append((page, png_page.name, "unattested", f"last commit {git_last_commit_date(png_page)}"))
+                rows.append({**base, "class": "unattested",
+                             "detail": f"last commit {git_last_commit_date(png_page)}",
+                             "staging": None, "drift": False})
+    return rows
+
+
+GALLERY_CSS = """
+body { font-family: -apple-system, 'Segoe UI', sans-serif; margin: 16px; background: #f5f5f7; color: #1d1d1f; }
+h1 { font-size: 20px; } h2 { font-size: 16px; margin: 22px 0 6px; } h3 { font-size: 13px; margin: 14px 0 4px; color: #555; }
+.bar { position: sticky; top: 0; background: #f5f5f7ee; padding: 8px 0; border-bottom: 1px solid #ddd; z-index: 5; }
+.chip { display: inline-block; border: 1px solid #bbb; border-radius: 12px; padding: 2px 10px; margin: 2px; cursor: pointer; background: #fff; font-size: 12px; }
+.chip.on { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+.card { display: inline-block; vertical-align: top; margin: 8px; padding: 8px; background: #fff; border-radius: 8px;
+        box-shadow: 0 1px 3px #0002; max-width: 46%; }
+.pair { display: flex; gap: 8px; }
+.card img { max-width: 100%; height: auto; display: block; border: 1px solid #e5e5ea; border-radius: 4px; }
+.meta { font-size: 11px; color: #444; margin-top: 4px; word-break: break-all; }
+.badge { display: inline-block; border-radius: 8px; padding: 1px 7px; font-size: 10px; margin-right: 4px; color: #fff; }
+.b-fresh { background: #2e7d32; } .b-drift { background: #e65100; } .b-nolocal { background: #616161; }
+.b-unatt { background: #b71c1c; } .b-tshot { background: #1565c0; } .b-manual { background: #6a1b9a; }
+.pair figure { margin: 0; } .pair figcaption { font-size: 10px; color: #666; text-align: center; }
+"""
+
+GALLERY_JS = """
+function show(cls, on) {
+  document.querySelectorAll('[data-classes]').forEach(el => {
+    const cs = el.getAttribute('data-classes').split(' ');
+    el.style.display = (!on || cs.includes(cls)) ? '' : 'none';
+  });
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.cls === cls && on));
+}
+"""
+
+
+def write_gallery(rows: list[dict], manual_ids: dict[str, set[str]]) -> Path:
+    """One self-contained review page: every picture inline, drift pairs side by side."""
+    out_dir = REPO_ROOT / ".docubot" / "picture-review"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / "index.html"
+    rel = lambda p: Path("..") / ".." / p.relative_to(REPO_ROOT)  # noqa: E731
+
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["class"]] = counts.get(r["class"], 0) + 1
+
+    chips = [("all", f"all {len(rows)}"), ("drift", "drift pairs"), ("fresh", "fresh"),
+             ("nolocal", "no local copy"), ("unatt", "unattested"), ("tshot", "terminal-shots"),
+             ("manual", "manual steps")]
+    html = [f"<!doctype html><html><head><meta charset=utf-8><title>picture review</title>",
+            f"<style>{GALLERY_CSS}</style></head><body>",
+            "<h1>Picture review &mdash; fsr-agentic-workshop</h1>",
+            '<div class="bar">', " ".join(f'<span class="chip" data-cls="{k}" onclick="show(\'{k}\', this.dataset.cls!==\'all\' || false)">{t}</span>' for k, t in chips),
+            '<span style="font-size:11px;color:#666;margin-left:8px">' + " &middot; ".join(
+                f"{k}: {counts.get(k, 0)}" for k in ("docubot", "terminal-shots", "unattested")) + "</span></div>"]
+
+    page_key = None
+    for r in sorted(rows, key=lambda r: (r["page"].relative_to(CONTENT), r["png"].name)):
+        page_rel = r["page"].relative_to(CONTENT)
+        if page_rel != page_key:
+            page_key = page_rel
+            html.append(f"<h2>{page_rel}</h2>")
+        stem, cls = r["stem"], r["class"]
+        manual = stem in manual_ids.get(str(page_rel), set())
+        classes = {"docubot": ("fresh" if r["detail"] == "captured==published" else
+                               ("drift" if r["drift"] else "nolocal")),
+                   "terminal-shots": "tshot", "unattested": "unatt"}[cls]
+        badge = {"fresh": '<span class="badge b-fresh">fresh</span>',
+                 "drift": '<span class="badge b-drift">drift</span>',
+                 "nolocal": '<span class="badge b-nolocal">no local copy</span>',
+                 "tshot": '<span class="badge b-tshot">terminal-shots</span>',
+                 "unatt": '<span class="badge b-unatt">unattested</span>'}[classes]
+        manual_badge = '<span class="badge b-manual">manual step</span>' if manual else ""
+        data_cls = f"{classes}{' manual' if manual else ''}"
+        src = rel(r["png"])
+        meta = f"{r['png'].name} &mdash; {r['detail']}"
+        if r["drift"] and r["staging"] is not None:
+            ratio = diff_ratio(r["staging"], r["png"])
+            meta += f" &mdash; diff {ratio:.1%}" if ratio is not None else " &mdash; dimensions differ"
+            html.append(
+                f'<div class="card" data-classes="{data_cls}">{badge}{manual_badge}'
+                f'<div class="pair">'
+                f'<figure><a href="{rel(r["staging"])}" target="_blank"><img loading="lazy" src="{rel(r["staging"])}"></a><figcaption>staged (newer)</figcaption></figure>'
+                f'<figure><a href="{src}" target="_blank"><img loading="lazy" src="{src}"></a><figcaption>published</figcaption></figure>'
+                f'</div><div class="meta">{meta}</div></div>')
+        else:
+            html.append(
+                f'<div class="card" data-classes="{data_cls}">{badge}{manual_badge}'
+                f'<a href="{src}" target="_blank"><img loading="lazy" src="{src}"></a>'
+                f'<div class="meta">{meta}</div></div>')
+    html.append(f"<script>{GALLERY_JS}</script></body></html>")
+    out.write_text("\n".join(html), encoding="utf-8")
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--json", action="store_true", help="machine-readable output")
+    ap.add_argument("--gallery", action="store_true",
+                    help=f"write a review contact sheet to {STAGING.parent / 'picture-review' / 'index.html'} "
+                         "(needs Pillow for drift diff ratios)")
+    args = ap.parse_args()
+
+    renderer, shot_ids = load_renderer()
+    rows = classify(renderer, shot_ids)
 
     # Step-proof coverage, from the same markers the gate reads.
     steps_total = steps_manual = 0
-    manual_lines = []
+    manual_lines: list[str] = []
+    manual_ids: dict[str, set[str]] = {}
     for page in sorted(CONTENT.rglob("*.md")):
         for m in MARKER_RE.finditer(page.read_text(encoding="utf-8")):
             if m.group(1) != "step":
@@ -138,12 +258,20 @@ def main() -> int:
             if man and man.group(2):
                 steps_manual += 1
                 manual_lines.append(f"{page.relative_to(CONTENT)}: {man.group(1)} manual: {man.group(2)}")
+                manual_ids.setdefault(str(page.relative_to(CONTENT)), set()).add(man.group(1))
+
+    if args.gallery:
+        out = write_gallery(rows, manual_ids)
+        print(f"wrote {out}")
+        print("open it in a browser: file://" + str(out))
+        return 0
 
     if args.json:
         print(json.dumps({
             "pictures": [
-                {"page": str(p.relative_to(CONTENT)), "png": n, "class": c, "detail": d}
-                for p, n, c, d in rows
+                {"page": str(r["page"].relative_to(CONTENT)), "png": r["png"].name,
+                 "class": r["class"], "detail": r["detail"]}
+                for r in rows
             ],
             "steps": {"total": steps_total, "manual": steps_manual,
                       "manual_list": manual_lines},
@@ -151,16 +279,17 @@ def main() -> int:
         return 0
 
     by_class: dict[str, list] = {}
-    for p, n, c, d in rows:
-        by_class.setdefault(c, []).append((p, n, d))
+    for r in rows:
+        by_class.setdefault(r["class"], []).append(r)
 
     print(f"pictures: {len(rows)} total")
     for cls in ("docubot", "terminal-shots", "unattested"):
         items = by_class.get(cls, [])
         print(f"\n== {cls} ({len(items)}) ==")
-        for p, n, d in sorted(items):
+        for r in sorted(items, key=lambda r: (r["page"].relative_to(CONTENT), r["png"].name)):
+            d = r["detail"]
             flag = "!! " if d.startswith(("DRIFT", "stale", "no ")) else "   "
-            print(f"{flag}{p.relative_to(CONTENT)}  {n}  [{d}]")
+            print(f"{flag}{r['page'].relative_to(CONTENT)}  {r['png'].name}  [{d}]")
 
     print(f"\n== steps: {steps_total} total, {steps_total - steps_manual} spec-proven, {steps_manual} manual ==")
     for line in manual_lines:

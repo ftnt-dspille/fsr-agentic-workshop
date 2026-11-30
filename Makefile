@@ -3,13 +3,14 @@
 HUGO ?= hugo
 PYTHON ?= python3
 
-.PHONY: help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test shots-terminal audit-pictures reset-lab reset-lab-check
+.PHONY: help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test shots-terminal audit-pictures picture-review reset-lab reset-lab-check
 
 help:
 	@echo "serve            preview the site with drafts (hugo server -D)"
 	@echo "build            build the site into public/"
 	@echo "lint             proof-harness gate, plus the borrowed lint scripts if present"
 	@echo "audit-pictures   provenance audit of every content picture (docubot capture / terminal-shots / unattested) and drift checks"
+	@echo "picture-review   build the contact-sheet gallery (.docubot/picture-review/index.html) to review every picture"
 	@echo "e2e              run the browser specs on a live box (needs FSR_ENV_FILE=...)"
 	@echo "agent-drive      LIVE + credits: run the pages' prompts through claude -p (MODEL=, default claude-sonnet-5-5)"
 	@echo "agent-drive-plan show what agent-drive would run and why, and what is skipped (no calls)"
@@ -44,6 +45,10 @@ shots-terminal:
 
 audit-pictures:
 	$(PYTHON) tools/audit-pictures.py
+
+picture-review:
+	$(PYTHON) tools/audit-pictures.py --gallery
+	@echo "open .docubot/picture-review/index.html in a browser"
 
 serve:
 	$(HUGO) server -D
