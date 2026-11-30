@@ -137,7 +137,7 @@ def collect_plan(client) -> Plan:
         if name.startswith(COLLECTION_PREFIX):
             plan.collections.append({"uuid": col.get("uuid"), "name": name})
 
-    for task in client.schedules.list(typed=False):
+    for task in client.schedules.list():
         name = task.get("name") or ""
         if name.startswith(SCHEDULE_PREFIXES):
             plan.schedules.append(name)
