@@ -28,6 +28,8 @@ The questions differ by box:
 {{% tab title="FortiSOAR" %}}
 Answer the questions with your box URL and an administrator login: answer **n** to the API-key question, then give your login id and password. Answer **n** to the certificate question only if your box uses a self-signed certificate.
 
+<!-- step: fsa01-02-instances-add -->
+<!-- capture: fsa01-02-instances-add -->
 ![The pyfsr instances add lab prompts: the box URL, the API-key answer n, the login id, the password typed without echo, the certificate answer, and the saved result](fsa01-02-instances-add.png?height=600px)
 {{% /tab %}}
 {{% tab title="FortiSOC" %}}

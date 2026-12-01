@@ -22,10 +22,11 @@ Pillow, if installed, tight-crops the letterbox border a square-thumbnail backen
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import io
 import json
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -33,10 +34,6 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import run  # noqa: E402
-
-_spec = importlib.util.spec_from_file_location("ts_render", REPO / "tools" / "terminal-shots" / "render.py")
-_ts = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_ts)  # provides to_png()
 
 TRANSCRIPTS = HERE / ".transcripts"
 MARK_BEGIN = "<!-- agent-drive:begin -->"
@@ -120,6 +117,76 @@ def transcript_lines(events: list[dict], tool_limit: int = 14) -> tuple[list[str
     return calls, "\n".join(lines)
 
 
+def autocrop(png: Path, pad: int = 16) -> None:
+    """Trim the solid letterbox border a square-thumbnail backend (qlmanage -s)
+    leaves around the terminal window, then re-add `pad` px as a TRANSPARENT
+    border so the shot floats on the docs theme's own background (light or
+    dark) instead of carrying a baked-in white frame. Best effort: without
+    Pillow, keep the full canvas rather than fail."""
+    try:
+        from PIL import Image, ImageChops
+    except Exception:  # noqa: BLE001 -- Pillow is an optional render-time extra
+        return
+    im = Image.open(png).convert("RGBA")
+    bg = Image.new("RGBA", im.size, im.getpixel((0, 0)))  # the corner = border fill
+    bbox = ImageChops.difference(im, bg).convert("L").getbbox()
+    if not bbox:
+        return
+    left, top, right, bottom = bbox
+    box = (max(0, left - pad), max(0, top - pad),
+           min(im.width, right + pad), min(im.height, bottom + pad))
+    cropped = im.crop(box)
+    out = Image.new("RGBA", (cropped.width + 2 * pad, cropped.height + 2 * pad), (0, 0, 0, 0))
+    out.paste(cropped, (pad, pad))
+    out.save(png)
+
+
+def to_png(svg: Path, png: Path) -> bool:
+    if not _to_png_raw(svg, png):
+        return False
+    autocrop(png)
+    return True
+
+
+def _to_png_raw(svg: Path, png: Path) -> bool:
+    if shutil.which("rsvg-convert"):
+        subprocess.run(["rsvg-convert", "-o", str(png), str(svg)], check=True)
+        return True
+    try:
+        import cairosvg
+
+        cairosvg.svg2png(url=str(svg), write_to=str(png), scale=2.0)
+        return True
+    except (ImportError, OSError):  # OSError: cairo system library missing
+        pass
+    if sys.platform == "darwin" and shutil.which("qlmanage"):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            subprocess.run(
+                ["qlmanage", "-t", "-s", "1600", str(svg), "-o", td],
+                check=True,
+                capture_output=True,
+            )
+            thumb = Path(td) / f"{svg.name}.png"
+            if thumb.exists():
+                shutil.copy(thumb, png)
+                return True
+    try:
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width": 1000, "height": 800})
+            page.goto(svg.resolve().as_uri())
+            el = page.locator("svg").first
+            el.screenshot(path=str(png))
+            browser.close()
+        return True
+    except ImportError:
+        return False
+
+
 def render_png(pid: str, prompt_text: str, calls: list[str], answer: str, out: Path) -> None:
     from rich.console import Console
     from rich.text import Text
@@ -134,7 +201,7 @@ def render_png(pid: str, prompt_text: str, calls: list[str], answer: str, out: P
     console.print(Text(answer or "(none)", style="white"))
     svg = out.with_suffix(".svg")
     svg.write_text(console.export_svg(title="agent-drive"))
-    if not _ts.to_png(svg, out):  # to_png autocrops the letterbox border
+    if not to_png(svg, out):  # to_png autocrops the letterbox border
         raise SystemExit(f"no SVG-to-PNG backend for {out.name}")
     svg.unlink()
 

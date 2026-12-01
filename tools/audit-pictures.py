@@ -8,13 +8,9 @@ Three provenance classes:
                  wrote it: a real interaction with the box, gated and scrubbed).
                  Freshness: md5(staging) vs md5(content) -- DRIFT means staging was
                  re-captured (or content edited) after the publish.
-  terminal-shots the png's stem is a shot id in tools/terminal-shots/render.py
-                 (SHOTS or TRANSCRIPTS): a deterministic local render of a scrubbed
-                 transcript. Freshness: a fresh SVG render must equal the tracked
-                 tools/terminal-shots/out/<id>.svg byte for byte.
-  unattested     neither: a hand-placed picture with no marker and no renderer entry.
-                 Nothing in the repo can vouch for what it shows; git's last-touch date
-                 is its only age signal. These are the audit's finding to close.
+  unattested     no capture marker: a hand-placed picture nothing in the repo can vouch
+                 for; git's last-touch date is its only age signal. These are the audit's
+                 finding to close.
 
 Also reports the step-proof coverage: steps the specs prove vs steps marked ``manual:``.
 
@@ -36,7 +32,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONTENT = REPO_ROOT / "content"
 STAGING = REPO_ROOT / ".docubot" / "staging"
-OUT_SVGS = REPO_ROOT / "tools" / "terminal-shots" / "out"
 
 # Same marker grammar lint-steps.py owns; loaded from it so the two never diverge.
 _spec = importlib.util.spec_from_file_location("lint_steps", REPO_ROOT / "tools" / "lint-steps.py")
@@ -52,48 +47,12 @@ def md5(path: Path) -> str:
     return hashlib.md5(path.read_bytes()).hexdigest()
 
 
-def load_renderer():
-    spec = importlib.util.spec_from_file_location("render", REPO_ROOT / "tools" / "terminal-shots" / "render.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    ids = set(mod.SHOTS) | set(mod.TRANSCRIPTS)
-    return mod, ids
-
-
 def git_last_commit_date(path: Path) -> str:
     out = subprocess.run(
         ["git", "log", "-1", "--format=%cs", "--", str(path)],
         cwd=REPO_ROOT, capture_output=True, text=True,
     ).stdout.strip()
     return out or "never committed"
-
-
-def fresh_svg_equal(mod, shot: str, entry) -> str:
-    """Re-render the transcript/shot SVG in memory and compare to the tracked out/<id>.svg.
-
-    Only transcripts re-render without a pyfsr module patch; SHOTS entries that
-    reference modules the current pyfsr no longer ships report as stale-render.
-    """
-    tracked = OUT_SVGS / f"{shot}.svg"
-    if not tracked.exists():
-        return "no tracked svg"
-    if shot not in mod.TRANSCRIPTS:
-        return "stale-render (SHOTS entry not re-runnable; see render.py)"
-    try:
-        from rich.console import Console
-    except ImportError:
-        return "unverifiable (pip install rich to re-render)"
-    import io
-    chapter, lines = entry[0], entry[1]
-    console = Console(record=True, width=100, file=io.StringIO())
-    for kind, text in lines:
-        if kind == "cmd":
-            console.print(f"$ {text}", style="bold green")
-        else:
-            console.print(text, highlight=False)
-    svg = console.export_svg(title=entry[2] if len(entry) > 2 else "pyfsr")
-    return "current" if svg == tracked.read_text(encoding="utf-8") else "DRIFT (re-render differs from tracked svg)"
 
 
 def diff_ratio(a: Path, b: Path) -> float | None:
@@ -112,7 +71,7 @@ def diff_ratio(a: Path, b: Path) -> float | None:
     return changed / (w * ha)
 
 
-def classify(renderer, shot_ids) -> list[dict]:
+def classify() -> list[dict]:
     """One row per content picture: page, png, provenance class, detail, paths."""
     rows = []
     for page in sorted(CONTENT.rglob("*.md")):
@@ -136,11 +95,6 @@ def classify(renderer, shot_ids) -> list[dict]:
                              "staging": staging, "drift": not same})
             elif stem in capture_ids:
                 rows.append({**base, "class": "docubot", "detail": "no staging copy on this machine",
-                             "staging": None, "drift": False})
-            elif stem in shot_ids:
-                entry = renderer.SHOTS.get(stem) or renderer.TRANSCRIPTS.get(stem)
-                rows.append({**base, "class": "terminal-shots",
-                             "detail": fresh_svg_equal(renderer, stem, entry),
                              "staging": None, "drift": False})
             else:
                 rows.append({**base, "class": "unattested",
@@ -187,7 +141,7 @@ h1 { font-size: 20px; } h1 { font-size: 24px; margin: 30px 0 4px; border-bottom:
 .meta { font-size: 11px; color: #444; margin-top: 4px; word-break: break-all; }
 .badge { display: inline-block; border-radius: 8px; padding: 1px 7px; font-size: 10px; margin-right: 4px; color: #fff; }
 .b-fresh { background: #2e7d32; } .b-drift { background: #e65100; } .b-nolocal { background: #616161; }
-.b-unatt { background: #b71c1c; } .b-tshot { background: #1565c0; } .b-manual { background: #6a1b9a; }
+.b-unatt { background: #b71c1c; } .b-manual { background: #6a1b9a; }
 .pair figure { margin: 0; } .pair figcaption { font-size: 10px; color: #666; text-align: center; }
 """
 
@@ -214,14 +168,14 @@ def write_gallery(rows: list[dict], manual_ids: dict[str, set[str]]) -> Path:
         counts[r["class"]] = counts.get(r["class"], 0) + 1
 
     chips = [("all", f"all {len(rows)}"), ("drift", "drift pairs"), ("fresh", "fresh"),
-             ("nolocal", "no local copy"), ("unatt", "unattested"), ("tshot", "terminal-shots"),
+             ("nolocal", "no local copy"), ("unatt", "unattested"),
              ("manual", "manual steps")]
     html = [f"<!doctype html><html><head><meta charset=utf-8><title>picture review</title>",
             f"<style>{GALLERY_CSS}</style></head><body>",
             "<h1>Picture review &mdash; fsr-agentic-workshop</h1>",
             '<div class="bar">', " ".join(f'<span class="chip" data-cls="{k}" onclick="show(\'{k}\', this.dataset.cls!==\'all\' || false)">{t}</span>' for k, t in chips),
             '<span style="font-size:11px;color:#666;margin-left:8px">' + " &middot; ".join(
-                f"{k}: {counts.get(k, 0)}" for k in ("docubot", "terminal-shots", "unattested")) + "</span></div>"]
+                f"{k}: {counts.get(k, 0)}" for k in ("docubot", "unattested")) + "</span></div>"]
 
     page_key = None
     chapter_key = None
@@ -237,11 +191,10 @@ def write_gallery(rows: list[dict], manual_ids: dict[str, set[str]]) -> Path:
         manual = stem in manual_ids.get(str(page_rel), set())
         classes = {"docubot": ("fresh" if r["detail"] == "captured==published" else
                                ("drift" if r["drift"] else "nolocal")),
-                   "terminal-shots": "tshot", "unattested": "unatt"}[cls]
+                   "unattested": "unatt"}[cls]
         badge = {"fresh": '<span class="badge b-fresh">fresh</span>',
                  "drift": '<span class="badge b-drift">drift</span>',
                  "nolocal": '<span class="badge b-nolocal">no local copy</span>',
-                 "tshot": '<span class="badge b-tshot">terminal-shots</span>',
                  "unatt": '<span class="badge b-unatt">unattested</span>'}[classes]
         manual_badge = '<span class="badge b-manual">manual step</span>' if manual else ""
         data_cls = f"{classes}{' manual' if manual else ''}"
@@ -276,8 +229,7 @@ def main() -> int:
                          "(needs Pillow for drift diff ratios)")
     args = ap.parse_args()
 
-    renderer, shot_ids = load_renderer()
-    rows = classify(renderer, shot_ids)
+    rows = classify()
 
     # Step-proof coverage, from the same markers the gate reads.
     steps_total = steps_manual = 0
@@ -318,7 +270,7 @@ def main() -> int:
         by_class.setdefault(r["class"], []).append(r)
 
     print(f"pictures: {len(rows)} total")
-    for cls in ("docubot", "terminal-shots", "unattested"):
+    for cls in ("docubot", "unattested"):
         items = by_class.get(cls, [])
         print(f"\n== {cls} ({len(items)}) ==")
         for r in sorted(items, key=lambda r: (r["page"].relative_to(CONTENT), r["png"].name)):

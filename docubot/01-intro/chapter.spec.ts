@@ -12,11 +12,14 @@
 // Verify on a box with
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=playwright.config.ts 01-intro/chapter
 import { expect, pollUntil, test } from 'docubot';
+import { runReal } from 'docubot/agents';
 import {
   apiViaApp, findAlert, gotoDashboards, importFromFile, ngGo, openConnector, openImportWizard, openManage, openRecord,
-  runImport, selectDashboard, checkConnectorHealth, wizardDump, waitForRecordSettled, labSeed,
+  runImport, selectDashboard, checkConnectorHealth, wizardDump, waitForRecordSettled, labSeed, pyfsrEnv,
 } from 'docubot/products/fortisoar';
 import { anyStepSelected, shouldRunStep, SCRUB } from 'docubot';
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 test.describe.configure({ mode: 'serial' });
@@ -26,6 +29,7 @@ test.describe.configure({ mode: 'serial' });
 // hostname, and the pack import must never leak a stored secret.
 const SKIP = SCRUB.dates;
 const STEPS = [
+  'fsa01-02-instances-add',
   'fsa01-05-assistant-present',
   'fsa01-15-dev-features',
   'fsa01-20-import-upload',
@@ -44,6 +48,51 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
   test.setTimeout(40 * 60 * 1000);
   if (!anyStepSelected([...STEPS])) return;
   const soar = await gui('soar');
+
+  // Page 2, the box registration: the real prompt flow of `pyfsr instances add lab` against the lab box,
+  // in a throwaway $HOME — the student's own registry (and this run's lab pin) is never touched, the
+  // credentials land in the throwaway and are removed with it, and the password is typed blind (no echo).
+  if (shouldRunStep('fsa01-02-instances-add')) await test.step('fsa01-02-instances-add', async () => {
+    const lab = pyfsrEnv();
+    const url = String(lab.FSR_BASE_URL ?? '').replace(/\/+$/, '');
+    const user = String(lab.FSR_USERNAME ?? '');
+    const password = String(lab.FSR_PASSWORD ?? '');
+    if (!url || !user || !password) throw new Error('fsa01-02: the lab env file lacks FSR_BASE_URL / FSR_USERNAME / FSR_PASSWORD');
+    const py = process.env.DOCUBOT_PYTHON;
+    if (!py) throw new Error('fsa01-02: DOCUBOT_PYTHON is not set (the capture venv carries the pyfsr this picture shows)');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fsa01-student-home-'));
+    try {
+      await runReal(null, capture, 'fsa01-02-instances-add', {
+        cwd: home,
+        prompt: 'student@laptop:~$ ',
+        env: { HOME: home, PATH: `${path.dirname(py)}:${process.env.PATH ?? ''}` },
+        script: async (t) => {
+          t.type('pyfsr instances add lab');
+          t.enter();
+          await t.waitFor(/FortiSOAR or FortiSOC URL/);
+          t.type(url);
+          t.enter();
+          await t.waitFor(/Sign in with an API key/);
+          t.type('n');
+          t.enter();
+          await t.waitFor(/Username:/);
+          t.type(user);
+          t.enter();
+          await t.waitFor(/Password for /);
+          t.type(password);
+          t.enter();
+          await t.waitFor(/Verify the TLS certificate/);
+          t.type('n');
+          t.enter();
+          await t.waitForPrompt({ timeoutMs: 120_000 });
+        },
+        expect: [/connected to/, /saved lab to ~\/\.pyfsr\/instances\.toml as the default/, /credentials: ~\/\.pyfsr\/lab\.env/],
+        timeoutMs: 180_000,
+      });
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
 
   if (shouldRunStep('fsa01-05-assistant-present')) await test.step('fsa01-05-assistant-present', async () => {
     await openManage(soar, { type: 'widget' });

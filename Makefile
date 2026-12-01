@@ -3,19 +3,18 @@
 HUGO ?= hugo
 PYTHON ?= python3
 
-.PHONY: help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test shots-terminal audit-pictures picture-review reset-lab reset-lab-check
+.PHONY: help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test audit-pictures picture-review reset-lab reset-lab-check
 
 help:
 	@echo "serve            preview the site with drafts (hugo server -D)"
 	@echo "build            build the site into public/"
 	@echo "lint             proof-harness gate, plus the borrowed lint scripts if present"
-	@echo "audit-pictures   provenance audit of every content picture (docubot capture / terminal-shots / unattested) and drift checks"
+	@echo "audit-pictures   provenance audit of every content picture (docubot capture / unattested) and drift checks"
 	@echo "picture-review   build the contact-sheet gallery (.docubot/picture-review/index.html) to review every picture"
 	@echo "e2e              run the browser specs on a live box (needs FSR_ENV_FILE=...)"
 	@echo "agent-drive      LIVE + credits: run the pages' prompts through claude -p (MODEL=, default claude-sonnet-5-5)"
 	@echo "agent-drive-plan show what agent-drive would run and why, and what is skipped (no calls)"
 	@echo "agent-drive-test fake-run tests of selection, behavior checks and preflight (no credits)"
-	@echo "shots-terminal   render the deterministic terminal screenshots locally"
 	@echo "reset-lab        LIVE + DESTRUCTIVE: remove agentlab_ objects (user runs it, types RESET)"
 	@echo "reset-lab-check  LIVE, read-only: report what reset-lab would remove"
 	@echo "lint-strict      lint-steps --strict: also fails on pending captures"
@@ -39,9 +38,6 @@ agent-drive-plan:
 
 agent-drive-test:
 	$(PYTHON) -m unittest tools/agent-drive/test_run.py
-
-shots-terminal:
-	$(PYTHON) tools/terminal-shots/render.py --png
 
 audit-pictures:
 	$(PYTHON) tools/audit-pictures.py
