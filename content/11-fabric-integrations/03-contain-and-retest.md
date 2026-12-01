@@ -22,6 +22,8 @@ Read the parameters the agent shows before you answer yes. The source IP must be
 
 **You are done when:** the agent reports the source IP as blocked in **SOAR-Blocklist**.
 
+<!-- step: ch11-03-block -->
+<!-- capture: ch11-03-block -->
 ![ch11-03-block](ch11-03-block.png?height=600px)
 
 ## 2. Check the group and the policy
@@ -34,6 +36,8 @@ On the Branch2 gate, read the SOAR-Blocklist address group and tell me its membe
 
 **You are done when:** the members list holds the **SOAR-blocklist-seed** member that was already there and the source IP you blocked. The policy shows action **deny** and matches the SOAR-Blocklist group.
 
+<!-- step: ch11-03-group-check -->
+<!-- capture: ch11-03-group-check -->
 ![ch11-03-group-check](ch11-03-group-check.png?height=600px)
 
 ## 3. Fire the scan again
@@ -56,4 +60,6 @@ The newest deny rows for the source under policy 20 are the answer for this scan
 
 **You are done when:** the scan has finished and the agent reports that the source is denied on Branch2 under policy 20, with the time of the newest deny row.
 
+<!-- step: ch11-03-denies -->
+<!-- capture: ch11-03-denies -->
 ![ch11-03-denies](ch11-03-denies.png?height=600px)

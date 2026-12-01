@@ -1,0 +1,7 @@
+# Pictures that are hand-placed on purpose, with the reason each is not a docubot
+# capture. One per line: <png file name> <reason>. The audit classes them "authored"
+# (named and reviewed) instead of "unattested" (a finding to close). A new hand-placed
+# picture must land here with its reason, or the audit reports it unattested.
+fsoc-api-key-list.png # FortiSOC Access Keys UI how-to; the lab env carries no FortiSOC device to drive
+fsoc-api-key-form.png # FortiSOC new-API-key form how-to; the lab env carries no FortiSOC device to drive
+fsoc-api-key-popup.png # FortiSOC Copy-API-key popup how-to; the lab env carries no FortiSOC device to drive

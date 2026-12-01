@@ -18,6 +18,8 @@ In FortiSOAR, find the most recent open alert for a port scan that came from the
 
 The agent searches the alerts and reports the alert it found. The **sourceId** is the FortiAnalyzer event ID, and it is what ties the alert to the evidence in the next step.
 
+<!-- step: ch11-02-find-alert -->
+<!-- capture: ch11-02-find-alert -->
 ![ch11-02-find-alert](ch11-02-find-alert.png?height=600px)
 
 ## 2. Pull the FortiAnalyzer evidence

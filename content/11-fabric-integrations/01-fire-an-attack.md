@@ -20,6 +20,7 @@ Replace `<pod-host>` and `<dashboard-port>` with the pod host and port your inst
 
 The dashboard opens on the **Red team** tab. Four tabs run across the top: **Red team**, **Lab health**, **Onboarding** and **SOAR demo**. Under **Scenarios** each attack has its own row with a **Fire** button on the left, its name, the time of its last run and the result code of that run (`rc=0` means the scenario ran clean). **Port scan** is the first row.
 
+<!-- capture: ch11-01-dashboard-tabs -->
 ![ch11-01-dashboard-tabs](ch11-01-dashboard-tabs.png?height=600px)
 
 ## 2. Fire the port scan
@@ -30,10 +31,12 @@ The dashboard opens on the **Red team** tab. Four tabs run across the top: **Red
 
 The row shows **Running** while the scan runs.
 
+<!-- capture: ch11-01-dashboard-running -->
 ![ch11-01-dashboard-running](ch11-01-dashboard-running.png?height=600px)
 
 When the scan finishes, the row shows the time of the run and its result code again.
 
+<!-- capture: ch11-01-dashboard-finished -->
 ![ch11-01-dashboard-finished](ch11-01-dashboard-finished.png?height=600px)
 
 {{% notice note %}}
@@ -48,4 +51,6 @@ Every student who fires this scenario in a class shares the same alert. You do n
 
 **You are done when:** the dashboard shows **Port scan** with a finished result, and within five minutes the FortiSOAR alerts list shows an alert named like **Internal intrusion Port.Scanning detected by IPS**, or **Internal port scanning from: ... detected**, whose source IP is the red-team host. The next page starts from that alert.
 
+<!-- step: ch11-01-alert-in-fortisoar -->
+<!-- capture: ch11-01-alert-in-fortisoar -->
 ![ch11-01-alert-in-fortisoar](ch11-01-alert-in-fortisoar.png?height=600px)

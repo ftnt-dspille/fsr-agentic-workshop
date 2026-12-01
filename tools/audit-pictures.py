@@ -11,6 +11,10 @@ Three provenance classes:
   unattested     no capture marker: a hand-placed picture nothing in the repo can vouch
                  for; git's last-touch date is its only age signal. These are the audit's
                  finding to close.
+  authored       a picture that is not a box capture on purpose: ``diagram-*`` stems
+                 (hand-drawn illustrations) and the pictures tools/hand-pictures.txt
+                 allows by name with a reason (UI how-to shots of products the lab
+                 cannot drive). Named, reviewed, and honest about being hand-made.
 
 Also reports the step-proof coverage: steps the specs prove vs steps marked ``manual:``.
 
@@ -32,6 +36,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONTENT = REPO_ROOT / "content"
 STAGING = REPO_ROOT / ".docubot" / "staging"
+#: png file name -> why it is hand-placed (one per line: ``name # reason``). Reviewed, not silent.
+HAND_FILE = REPO_ROOT / "tools" / "hand-pictures.txt"
 
 # Same marker grammar lint-steps.py owns; loaded from it so the two never diverge.
 _spec = importlib.util.spec_from_file_location("lint_steps", REPO_ROOT / "tools" / "lint-steps.py")
@@ -55,6 +61,20 @@ def git_last_commit_date(path: Path) -> str:
     return out or "never committed"
 
 
+def load_hand_pictures() -> dict[str, str]:
+    """The reviewed hand-placed pictures: name -> reason (``#`` ends the name)."""
+    if not HAND_FILE.exists():
+        return {}
+    out: dict[str, str] = {}
+    for raw in HAND_FILE.read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        name, _, reason = line.partition(" ")
+        out[name.strip()] = reason.strip() or "hand-placed"
+    return out
+
+
 def diff_ratio(a: Path, b: Path) -> float | None:
     """Fraction of clearly-changed pixels at review resolution; None when dims differ."""
     try:
@@ -73,6 +93,7 @@ def diff_ratio(a: Path, b: Path) -> float | None:
 
 def classify() -> list[dict]:
     """One row per content picture: page, png, provenance class, detail, paths."""
+    hand_pictures = load_hand_pictures()
     rows = []
     for page in sorted(CONTENT.rglob("*.md")):
         text = page.read_text(encoding="utf-8")
@@ -95,6 +116,13 @@ def classify() -> list[dict]:
                              "staging": staging, "drift": not same})
             elif stem in capture_ids:
                 rows.append({**base, "class": "docubot", "detail": "no staging copy on this machine",
+                             "staging": None, "drift": False})
+            elif stem.startswith("diagram-"):
+                rows.append({**base, "class": "authored",
+                             "detail": "hand-drawn illustration (not a box capture)",
+                             "staging": None, "drift": False})
+            elif png_page.name in hand_pictures:
+                rows.append({**base, "class": "authored", "detail": hand_pictures[png_page.name],
                              "staging": None, "drift": False})
             else:
                 rows.append({**base, "class": "unattested",
@@ -141,7 +169,7 @@ h1 { font-size: 20px; } h1 { font-size: 24px; margin: 30px 0 4px; border-bottom:
 .meta { font-size: 11px; color: #444; margin-top: 4px; word-break: break-all; }
 .badge { display: inline-block; border-radius: 8px; padding: 1px 7px; font-size: 10px; margin-right: 4px; color: #fff; }
 .b-fresh { background: #2e7d32; } .b-drift { background: #e65100; } .b-nolocal { background: #616161; }
-.b-unatt { background: #b71c1c; } .b-manual { background: #6a1b9a; }
+.b-unatt { background: #b71c1c; } .b-auth { background: #1565c0; } .b-manual { background: #6a1b9a; }
 .pair figure { margin: 0; } .pair figcaption { font-size: 10px; color: #666; text-align: center; }
 """
 
@@ -168,14 +196,14 @@ def write_gallery(rows: list[dict], manual_ids: dict[str, set[str]]) -> Path:
         counts[r["class"]] = counts.get(r["class"], 0) + 1
 
     chips = [("all", f"all {len(rows)}"), ("drift", "drift pairs"), ("fresh", "fresh"),
-             ("nolocal", "no local copy"), ("unatt", "unattested"),
+             ("nolocal", "no local copy"), ("unatt", "unattested"), ("auth", "authored"),
              ("manual", "manual steps")]
     html = [f"<!doctype html><html><head><meta charset=utf-8><title>picture review</title>",
             f"<style>{GALLERY_CSS}</style></head><body>",
             "<h1>Picture review &mdash; fsr-agentic-workshop</h1>",
             '<div class="bar">', " ".join(f'<span class="chip" data-cls="{k}" onclick="show(\'{k}\', this.dataset.cls!==\'all\' || false)">{t}</span>' for k, t in chips),
             '<span style="font-size:11px;color:#666;margin-left:8px">' + " &middot; ".join(
-                f"{k}: {counts.get(k, 0)}" for k in ("docubot", "unattested")) + "</span></div>"]
+                f"{k}: {counts.get(k, 0)}" for k in ("docubot", "authored", "unattested")) + "</span></div>"]
 
     page_key = None
     chapter_key = None
@@ -191,10 +219,11 @@ def write_gallery(rows: list[dict], manual_ids: dict[str, set[str]]) -> Path:
         manual = stem in manual_ids.get(str(page_rel), set())
         classes = {"docubot": ("fresh" if r["detail"] == "captured==published" else
                                ("drift" if r["drift"] else "nolocal")),
-                   "unattested": "unatt"}[cls]
+                   "authored": "auth", "unattested": "unatt"}[cls]
         badge = {"fresh": '<span class="badge b-fresh">fresh</span>',
                  "drift": '<span class="badge b-drift">drift</span>',
                  "nolocal": '<span class="badge b-nolocal">no local copy</span>',
+                 "auth": '<span class="badge b-auth">authored</span>',
                  "unatt": '<span class="badge b-unatt">unattested</span>'}[classes]
         manual_badge = '<span class="badge b-manual">manual step</span>' if manual else ""
         data_cls = f"{classes}{' manual' if manual else ''}"
@@ -270,7 +299,7 @@ def main() -> int:
         by_class.setdefault(r["class"], []).append(r)
 
     print(f"pictures: {len(rows)} total")
-    for cls in ("docubot", "unattested"):
+    for cls in ("docubot", "authored", "unattested"):
         items = by_class.get(cls, [])
         print(f"\n== {cls} ({len(items)}) ==")
         for r in sorted(items, key=lambda r: (r["page"].relative_to(CONTENT), r["png"].name)):
