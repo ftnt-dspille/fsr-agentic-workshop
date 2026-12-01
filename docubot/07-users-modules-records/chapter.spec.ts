@@ -2,7 +2,8 @@
 // Four documented steps: bulk triage, create a custom module, seed records, read
 // the record lifecycle. Each step has two halves:
 //   1. the agent half (PRIMARY): a real Claude Code TUI turn driven by the
-//      page's OWN prompt (promptFor) and captured with capture.screen. It spends
+//      page's OWN prompt (promptFor) and captured with capture.agent (a real
+//      terminal). It spends
 //      credits, so it runs when SPEND_AI=1 (the workshop-wide spend gate). With
 //      SPEND_AI unset the TUI captures are skipped (logged, not green) and the
 //      toolkit performs the write instead so the effect half still has work.
@@ -22,11 +23,11 @@
 // The live TUI turns need the three facts chapter 6 diagnosed the hard way: a
 // PATH-pinned claude 2.1.321 (2.1.322 stalls big multi-tool turns), ENABLE_TOOL_SEARCH=false
 // (deferring the lab server's 74 tools behind ToolSearch triggers the same stall), and
-// DOCUBOT_CLAUDE_ALLOW="mcp__fortisoar-lab__*" for the plain agentTurn turns (fsa07-02's
+// DOCUBOT_CLAUDE_ALLOW="mcp__fortisoar-lab__*" for the plain agent turns (fsa07-02's
 // governed approval flow answers its own prompts).
 //
 // Env: SPEND_AI=1 for the agent captures; DOCUBOT_SEED=1 seeds the Agent Lab
-// alerts (labSeed('seed')); DOCUBOT_MCP_CONFIG for startAgent. The module and
+// alerts (labSeed('seed')); DOCUBOT_MCP_CONFIG for the agent launches. The module and
 // records are CREATED by the agent in steps 02/03, so they are not pre-seeded.
 //
 // Prerequisites: the read-only guard is OFF in DOCUBOT_MCP_CONFIG (no
@@ -34,7 +35,7 @@
 // fsa07-01 (the spec resets the Agent Lab alerts to the seeded demo set first).
 import { env, expect, test, SCRUB } from 'docubot';
 import { clearGridFilter, filterGridRow, goToModuleList } from 'docubot/products/fortisoar';
-import { agentScreen, agentTurn, startAgent } from '../lib/agentlab';
+import { laptopAgentReal } from '../lib/agentlab';
 import { approvedTurn, snapFrom, startClaude } from '../lib/approve';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
 import { shouldRunStep } from 'docubot';
@@ -61,7 +62,7 @@ const SEEDS = [
   { hostname: 'jump-host-01', ip_address: '203.0.113.30', owner: 'secops', criticality: 'High' },
 ];
 
-test('chapter 7 - users, modules and records', async ({ gui, local, capture, page }) => {
+test('chapter 7 - users, modules and records', async ({ gui, capture, page }) => {
   test.setTimeout(30 * 60 * 1000);
 
   // CONFIGURE: gated so a plain capture run never mutates the box. Seeds the
@@ -87,9 +88,13 @@ test('chapter 7 - users, modules and records', async ({ gui, local, capture, pag
     expect(openBefore.length, 'no Open "Agent Lab" alert to triage').toBeGreaterThan(0);
 
     if (RUN_AGENT) {
-      const agent = await startAgent(local, 'laptop', { cols: 100, rows: 40 });
-      const screen = await agentTurn(agent, promptFor(CHAPTER, '01-bulk-triage', 1));
-      await capture.screen('fsa07-01-bulk-triage', screen, agentScreen());
+      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+      try {
+        const screen = await agent.turn(promptFor(CHAPTER, '01-bulk-triage', 1));
+        await capture.agent('fsa07-01-bulk-triage', agent.real);
+      } finally {
+        agent.kill();
+      }
     } else {
       // Same mechanism without the agent: one update per matching alert.
       for (const r of openBefore) {
@@ -168,9 +173,13 @@ test('chapter 7 - users, modules and records', async ({ gui, local, capture, pag
     expect(moduleExists(MODULE), 'agentlab_assets missing: run fsa07-02 first').toBe(true);
     const hostnames = () => query(MODULE, [{ field: 'hostname', operator: 'like', value: '%-%' }], { fields: ['hostname'] }).map((r) => r.hostname);
     if (RUN_AGENT) {
-      const agent = await startAgent(local, 'laptop', { cols: 100, rows: 40 });
-      const screen = await agentTurn(agent, promptFor(CHAPTER, '03-work-with-records', 1));
-      await capture.screen('fsa07-03-seed-records', screen, agentScreen());
+      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+      try {
+        const screen = await agent.turn(promptFor(CHAPTER, '03-work-with-records', 1));
+        await capture.agent('fsa07-03-seed-records', agent.real);
+      } finally {
+        agent.kill();
+      }
     } else {
       for (const data of SEEDS) toolkit('get_or_create_record', { module: MODULE, data, key: 'hostname' });
     }
@@ -202,9 +211,13 @@ test('chapter 7 - users, modules and records', async ({ gui, local, capture, pag
 
   if (shouldRunStep('fsa07-04-record-lifecycle')) await test.step('fsa07-04-record-lifecycle', async () => {
     if (RUN_AGENT) {
-      const agent = await startAgent(local, 'laptop', { cols: 100, rows: 40 });
-      const screen = await agentTurn(agent, promptFor(CHAPTER, '03-work-with-records', 2));
-      await capture.screen('fsa07-04-record-lifecycle', screen, agentScreen());
+      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+      try {
+        const screen = await agent.turn(promptFor(CHAPTER, '03-work-with-records', 2));
+        await capture.agent('fsa07-04-record-lifecycle', agent.real);
+      } finally {
+        agent.kill();
+      }
     }
 
     // Effect: the lifecycle of db-server-01 has a create event.

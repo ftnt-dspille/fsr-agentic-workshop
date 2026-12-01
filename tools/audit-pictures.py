@@ -125,6 +125,10 @@ def classify(renderer, shot_ids) -> list[dict]:
             chapter = page.parent.name
             staging = STAGING / chapter / png_page.name
             base = {"page": page, "png": png_page, "chapter": chapter, "stem": stem}
+            if png_page.exists():
+                note = color_note(png_page)
+                if note:
+                    base["note"] = note
             if stem in capture_ids and staging.exists():
                 same = md5(staging) == md5(png_page)
                 rows.append({**base, "class": "docubot",
@@ -145,9 +149,34 @@ def classify(renderer, shot_ids) -> list[dict]:
     return rows
 
 
+def color_note(png: Path) -> str | None:
+    """A review nudge for an all-grey terminal picture: not a single colored pixel.
+
+    A real terminal shows color as soon as a tool emits it (jq, a TUI, pyfsr's status
+    colors); a tall capture with no colored pixel at all reads as a wall of white text.
+    Short shots (a version line) are fine plain, so only pictures tall enough to be a
+    reading surface are flagged. Needs Pillow; None when it is missing or the picture
+    has color. Downsampled first, so subpixel antialiasing fringes do not count.
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    with Image.open(png).convert("RGB") as im:
+        w, h = im.size
+        if h < 300:
+            return None
+        small = im.resize((max(1, w // 4), max(1, h // 4)))
+        px = list(small.getdata())
+        colored = sum(1 for r, g, b in px if max(r, g, b) - min(r, g, b) > 24)
+    if colored >= len(px) * 0.01:
+        return None
+    return "all-white text (no ANSI color)"
+
+
 GALLERY_CSS = """
 body { font-family: -apple-system, 'Segoe UI', sans-serif; margin: 16px; background: #f5f5f7; color: #1d1d1f; }
-h1 { font-size: 20px; } h2 { font-size: 16px; margin: 22px 0 6px; } h3 { font-size: 13px; margin: 14px 0 4px; color: #555; }
+h1 { font-size: 20px; } h1 { font-size: 24px; margin: 30px 0 4px; border-bottom: 2px solid #1d1d1f; padding-bottom: 4px; } h2 { font-size: 16px; margin: 22px 0 6px; } h3 { font-size: 13px; margin: 14px 0 4px; color: #555; }
 .bar { position: sticky; top: 0; background: #f5f5f7ee; padding: 8px 0; border-bottom: 1px solid #ddd; z-index: 5; }
 .chip { display: inline-block; border: 1px solid #bbb; border-radius: 12px; padding: 2px 10px; margin: 2px; cursor: pointer; background: #fff; font-size: 12px; }
 .chip.on { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
@@ -195,8 +224,12 @@ def write_gallery(rows: list[dict], manual_ids: dict[str, set[str]]) -> Path:
                 f"{k}: {counts.get(k, 0)}" for k in ("docubot", "terminal-shots", "unattested")) + "</span></div>"]
 
     page_key = None
+    chapter_key = None
     for r in sorted(rows, key=lambda r: (r["page"].relative_to(CONTENT), r["png"].name)):
         page_rel = r["page"].relative_to(CONTENT)
+        if page_rel.parts[0] != chapter_key:
+            chapter_key = page_rel.parts[0]
+            html.append(f"<h1>{chapter_key}</h1>")
         if page_rel != page_key:
             page_key = page_rel
             html.append(f"<h2>{page_rel}</h2>")
@@ -214,6 +247,8 @@ def write_gallery(rows: list[dict], manual_ids: dict[str, set[str]]) -> Path:
         data_cls = f"{classes}{' manual' if manual else ''}"
         src = rel(r["png"])
         meta = f"{r['png'].name} &mdash; {r['detail']}"
+        if r.get("note"):
+            meta += f' &mdash; <span style="color:#b71c1c;font-weight:600">{r["note"]}</span>'
         if r["drift"] and r["staging"] is not None:
             ratio = diff_ratio(r["staging"], r["png"])
             meta += f" &mdash; diff {ratio:.1%}" if ratio is not None else " &mdash; dimensions differ"
@@ -288,6 +323,8 @@ def main() -> int:
         print(f"\n== {cls} ({len(items)}) ==")
         for r in sorted(items, key=lambda r: (r["page"].relative_to(CONTENT), r["png"].name)):
             d = r["detail"]
+            if r.get("note"):
+                d += f"  [{r['note']}]"
             flag = "!! " if d.startswith(("DRIFT", "stale", "no ")) else "   "
             print(f"{flag}{r['page'].relative_to(CONTENT)}  {r['png'].name}  [{d}]")
 

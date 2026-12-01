@@ -176,7 +176,7 @@ const TURN_DONE_ROW = /for (?:\d+h )?(?:\d+m )?\d+s.*\bdone\b/i;
  */
 export function snapFrom(run: ClaudeRun, prompt: string) {
   const first = escapeRe(prompt.split('\n')[0].trim().slice(0, 24));
-  return run.real.snap({ startAt: new RegExp(`^\\s*[>❯]\\s+${first}`), lastMatch: true, endAt: TURN_DONE_ROW, terms: [path.dirname(AGENT_CWD), AGENT_CWD] });
+  return run.real.snap({ startAt: new RegExp(`^\\s*[>❯]\\s+${first}`), lastMatch: true, endAt: TURN_DONE_ROW });
 }
 
 /** The agent's visible text, for a check that something never reached the screen. */

@@ -37,9 +37,9 @@ import { chapter, env, expect, pollUntil, promptFor, skipStep, spendAllowed, typ
 import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, recordDetailText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
 import * as path from 'path';
-import { AGENT_CWD, agentScreen, startAgent, agentTurn } from '../lib/agentlab';
+import { AGENT_CWD, laptopAgentReal } from '../lib/agentlab';
 import { approvedTurn, approvedTurnOnce, snapFrom, startClaude, type Allowed, type ClaudeRun } from '../lib/approve';
-import { alertNamed, FELL_BACK_TO_HANDS, laptopAgent, yamlNames } from '../lib/fsr-lab';
+import { alertNamed, FELL_BACK_TO_HANDS, yamlNames } from '../lib/fsr-lab';
 
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
 const ALERT_RE = /Agent Lab - beaconing from web-server-01/i;
@@ -67,7 +67,7 @@ const UUID_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
 const TOOL_ROW = /Called fortisoar-lab/;
 const DONE_ROW = /for (?:\d+h )?(?:\d+m )?\d+s.*\bdone\b/i;
 const snapOutcome = (run: ClaudeRun) =>
-  run.real.snap({ startAt: TOOL_ROW, lastMatch: true, endAt: DONE_ROW, terms: [path.dirname(AGENT_CWD), AGENT_CWD] });
+  run.real.snap({ startAt: TOOL_ROW, lastMatch: true, endAt: DONE_ROW });
 const CHAPTER = '10-agent-led-investigation';
 const PAGE = '01-investigation';
 const LABS = '03-advanced-labs';
@@ -153,11 +153,12 @@ export default chapter('10-agent-led-investigation', {
         labSeed('delete-records', 'alerts', 'name', ALERT_NAME);
         const before = new Set(stagedAlerts().map((a) => a.uuid));
         // The page's own staging prompt, driven in a real agent TUI.
-        const agent = await laptopAgent(ctx.local);
+        const agent = await laptopAgentReal(null);
         try {
-          const screen = await agentTurn(agent, promptFor(CHAPTER, PAGE, 1));
-          await cap(ctx).screen('fsa10-01-stage-alert', screen, agentScreen());
+          const screen = await agent.turn(promptFor(CHAPTER, PAGE, 1));
+          await cap(ctx).agent('fsa10-01-stage-alert', agent.real);
         } finally {
+          agent.kill();
           // On the ledger as soon as the box shows it, even when the turn or its capture failed.
           for (const a of stagedAlerts()) {
             if (a.uuid && !before.has(a.uuid)) ctx.scratch.track({ kind: 'alerts', id: a.uuid, label: a.name });
@@ -347,8 +348,12 @@ export default chapter('10-agent-led-investigation', {
       run: async (ctx) => {
         seed();
         const conndir = path.join(AGENT_CWD, 'agentlab-dadjoke');
-        const screen = await labTurn(ctx, 3);
-        await cap(ctx).screen('fsa10-06-review-connector', screen, agentScreen());
+        const { agent, screen } = await labTurn(3);
+        try {
+          await cap(ctx).agent('fsa10-06-review-connector', agent.real);
+        } finally {
+          agent.kill();
+        }
         // Effect: the revert held, so the folder scans clean again.
         const clean = toolkit('scan_connector_code', { directory: conndir }).clean === true;
         return { screen, clean };
@@ -493,8 +498,12 @@ export default chapter('10-agent-led-investigation', {
         seed();
         // Precondition: the investigation alert (page 1) with its history.
         expect(stagedAlerts().length, 'stage the investigation alert first (fsa10-01, in the same run)').toBeGreaterThan(0);
-        const screen = await labTurn(ctx, 7);
-        await cap(ctx).screen('fsa10-09-record-forensics', screen, agentScreen());
+        const { agent, screen } = await labTurn(7);
+        try {
+          await cap(ctx).agent('fsa10-09-record-forensics', agent.real);
+        } finally {
+          agent.kill();
+        }
         return { screen };
       },
       verify: (e) => [
@@ -517,18 +526,16 @@ export default chapter('10-agent-led-investigation', {
           return { screen: '' };
         }
         const out = execFileSync(PY(), ['-c', INSTANCES_PY, path.resolve(stagingEnv), alias], { encoding: 'utf8' });
-        const { file, urls } = JSON.parse(out);
-        const agent = await startAgent(ctx.local, 'laptop', { cols: 100, rows: 40, mcpEnv: { PYFSR_INSTANCES: file } });
-        const screen = await agentTurn(agent, promptFor(CHAPTER, LABS, 8), { timeoutMs: 15 * 60 * 1000 });
-        const shown = agentScreen();
-        // The real box addresses never reach the picture.
-        shown.replace.push(...(urls as string[]).flatMap((u, i) => {
-          const host = new URL(u).host;
-          const name = i === 0 ? 'staging.example.com' : 'production.example.com';
-          return [[u, `https://${name}`], [host, name]] as Array<[string, string]>;
-        }));
-        await cap(ctx).screen('fsa10-10-staging-vs-production', screen, shown);
-        return { screen };
+        const { file } = JSON.parse(out);
+        const agent = await laptopAgentReal(null, { cols: 100, rows: 40, mcpEnv: { PYFSR_INSTANCES: file } });
+        try {
+          const screen = await agent.turn(promptFor(CHAPTER, LABS, 8), { timeoutMs: 15 * 60 * 1000 });
+          // Redaction is off for this workshop: the picture is the screen as the student saw it.
+          await cap(ctx).agent('fsa10-10-staging-vs-production', agent.real);
+          return { screen };
+        } finally {
+          agent.kill();
+        }
       },
       verify: (e) => (e.screen === '' ? [] : [
         ...must(e.screen, /staging/i, 'the answer does not name staging'),
@@ -723,10 +730,15 @@ export default chapter('10-agent-led-investigation', {
   },
 });
 
-/** The plain agent turn of an advanced lab (labs 3, 6, 7: nothing to approve). */
-async function labTurn(ctx: StepCtx, n: number): Promise<string> {
-  const agent = await laptopAgent(ctx.local);
-  return agentTurn(agent, promptFor(CHAPTER, LABS, n), { timeoutMs: 10 * 60 * 1000 });
+/**
+ * The plain agent turn of an advanced lab (labs 3, 6, 7: nothing to approve). Returns the live session with its screen
+ * text, so the caller can picture `agent.real` — the terminal must stay alive until the picture is taken, and the
+ * caller kills the session afterwards (a throw before that is swept by the kit's process-exit hooks).
+ */
+async function labTurn(n: number): Promise<{ agent: Awaited<ReturnType<typeof laptopAgentReal>>; screen: string }> {
+  const agent = await laptopAgentReal(null);
+  const screen = await agent.turn(promptFor(CHAPTER, LABS, n), { timeoutMs: 10 * 60 * 1000 });
+  return { agent, screen };
 }
 
 const UNFINISHED = /still (running|in progress|processing)|not (yet )?(finished|complete|ready)|in progress|check back/i;

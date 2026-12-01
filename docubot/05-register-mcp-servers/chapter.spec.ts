@@ -40,7 +40,8 @@
 // (DOCUBOT_SEED, DOCUBOT_CH05_GRANT, SPEND_AI, DOCUBOT_KEEP_LAB) decide the rest.
 import { env, expect, test, skipStep } from 'docubot';
 import { askFortiSOARAssistant, clearMcpServerFilter, BUILT_IN_MCP_SERVERS, FSR_MCP_SERVER_KIND, fsrScratchHandlers, fillAgentConfig, fillConnectMcpServer, findAlert, findMcpServerRow, lastChatToolSpans, mcpServerListRow, mcpServerTools, mcpStatus, openMcpServers, openRecord, readAgentConfig, saveAgentConfig, saveMcpServer, testMcpServerConnection, closeMcpServerModal } from 'docubot/products/fortisoar';
-import { shellShot } from '../lib/agentlab';
+import { CURL_JSON_ZSHRC } from 'docubot/agents';
+import { runReal } from '../lib/agentlab';
 import { execFileSync, spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -333,23 +334,28 @@ test('chapter 5 - curl handshake', async ({ capture }) => {
 
       // The protocol version the SDK supports, from the server's own venv (the page's instruction).
       const version = execFileSync(path.join(dir, '.venv', 'bin', 'python'), ['-c', 'from mcp.types import LATEST_PROTOCOL_VERSION as v; print(v)'], { encoding: 'utf8' }).trim();
-      // The four curl commands as the page writes them, one script. Command 1's headers go to init.txt,
-      // and the session ID it returns is read from there for commands 2 to 4.
+      // The four curl commands as the page writes them, typed into a real shell one line at a time (a trailing `\`
+      // plus Enter is the shell's own continuation), with the values the page says to substitute filled in as a
+      // student would: the protocol version up front, the session ID read off the first response for the rest.
+      // The capture-only zsh colors JSON responses through jq; the typed commands stay verbatim page text.
       const chunks = handshake.split('\n\n');
       if (chunks.length !== 4) throw new Error(`the page's handshake fence has ${chunks.length} commands, expected 4`);
-      const script = [
-        chunks[0] + ' | tee init.txt',
-        "SID=$(tr -d '\\r' < init.txt | awk -F': ' 'tolower($1)==\"mcp-session-id\"{print $2}')",
-        ...chunks.slice(1).map((c) => c.split('<session-id-from-step-1>').join('$SID')),
-      ].join('\n\n').split('<protocol-version-your-sdk-supports>').join(version);
-      fs.writeFileSync(path.join(dir, 'handshake.sh'), script + '\n', { mode: 0o600 });
-
-      await shellShot(capture, 'fsa05-06-handshake-curl', {
-        command: 'bash -v handshake.sh',
+      await runReal(null, capture, 'fsa05-06-handshake-curl', {
         cwd: dir,
-        from: /^# 1\. initialize/,
-        // Checked on the masked output: the session ID came back, the tool list names get_forecast, and the forecast returned.
-        expect: [/mcp-session-id/i, /"name":"get_forecast"/, /Sunny, 24 C/],
+        rows: 140,
+        zshRc: CURL_JSON_ZSHRC,
+        script: async (t) => {
+          const typeCommand = async (chunk: string): Promise<void> => {
+            for (const line of chunk.split('\n')) { t.type(line); t.enter(); }
+            await t.waitForPrompt();
+          };
+          await typeCommand(chunks[0].replace('<protocol-version-your-sdk-supports>', version));
+          const sid = /mcp-session-id:\s*(\S+)/i.exec(t.screen())?.[1];
+          expect(sid, 'the initialize response shows its mcp-session-id response header').toBeTruthy();
+          for (const chunk of chunks.slice(1)) await typeCommand(chunk.replace('<session-id-from-step-1>', sid as string));
+        },
+        // Checked on the screen text: the session ID came back, the tool list names get_forecast, and the forecast returned.
+        expect: [/mcp-session-id/i, /"name":\s*"get_forecast"/, /Sunny, 24 C/],
         timeoutMs: 3 * 60 * 1000,
       });
     } finally {

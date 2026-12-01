@@ -98,7 +98,7 @@ Codex reads its MCP servers from `~/.codex/config.toml`.
 
    <!-- step: fsa06-12b-codex-mcp-connected -->
    <!-- capture: fsa06-12b-codex-mcp-connected -->
-   ![fsa06-12b-codex-mcp-connected](fsa06-12b-codex-mcp-connected.png?height=600px)
+   ![fsa06-12b-codex-mcp-connected](fsa06-12b-codex-mcp-connected.png)
 
 {{% /tab %}}
 {{% tab title="OpenCode" %}}
@@ -131,7 +131,7 @@ FortiAgent keeps its MCP servers in its own settings. FortiAgent searches only t
 
 <!-- step: fsa06-15-fortiagent-add-mcp-form -->
 <!-- capture: fsa06-15-fortiagent-add-mcp-form -->
-![fsa06-15-fortiagent-add-mcp-form](fsa06-15-fortiagent-add-mcp-form.png)
+![fsa06-15-fortiagent-add-mcp-form](fsa06-15-fortiagent-add-mcp-form.png?height=600px)
 
 From a shell, the same thing is:
 

@@ -34,9 +34,8 @@
 import { chapter, env, expect, promptFor, skipStep, type Capture, type StepCtx } from 'docubot';
 import { buildExpect, startOpencodeTui, type Expect } from 'docubot/agents';
 import { openPeopleList, fortisoar, fortisoarPolicy, alertsNamed, boxHost, boxIdentity, escapeRe, writeClaudeMcpJson, labSeed, pyfsrEnv, queryRows } from 'docubot/products/fortisoar';
-import { AGENT_CWD, SHOWN_LOGIN, agentScreen, agentTurn, codexScreen, codexShell, shellShot, startClaudeApproval, startCodex, startCodexApproval } from '../lib/agentlab';
+import { AGENT_CWD, CODEX_HOME, SHOWN_LOGIN, laptopAgentReal, runReal, shellReal, startClaudeApproval, startCodexApproval, startCodexReal } from '../lib/agentlab';
 import { READ_BUILTINS } from '../lib/approve';
-import { laptopAgent } from '../lib/fsr-lab';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -69,7 +68,6 @@ function stubMcpJson(): string {
 }
 
 /** The real paths under the shot's feet (the lab folder), boxed in the PNG like every governed shot. */
-const agentTerms = (): string[] => [path.dirname(AGENT_CWD), AGENT_CWD];
 
 /** The full Capture behind ctx.capture (agent / screen / shellShot pictures; soar.shot is the policy path for UI shots). */
 const cap = (ctx: StepCtx): Capture => ctx.capture as unknown as Capture;
@@ -105,6 +103,16 @@ export default chapter('06-setup-agent', {
     // category this chapter skips and the kit's e-mail mask is cleared (the gate still refuses IPs, hosts and secrets).
     scrubSkip: [...(fortisoarPolicy.scrubSkip ?? []), 'email'],
     maskText: [],
+    // The agent-lab turns run on the operator's machine, so their status rows and tool output carry the lab's local
+    // paths (venv, temp cwd, repo). Real paths are this course's stated style (nothing secret in them); these generic
+    // substrings clear the OCR gate's path findings without allowing anything credential-shaped.
+    ocrAllow: {
+      'fsa06-02-instances-check': ['PycharmProjects'],
+      'fsa06-03-claude-mcp-list': ['PycharmProjects'],
+      'fsa06-12-codex-mcp-list': ['/tmp'],
+      'fsa06-12b-codex-mcp-connected': ['/private/var/folders'],
+      'fsa06-13-codex-whoami': ['PycharmProjects', '/private/var/folders'],
+    },
   },
   // The agent turns run for minutes; the codex approval step budgets three asks plus the turn's own wait.
   stepTimeoutMs: 20 * 60 * 1000,
@@ -147,13 +155,13 @@ export default chapter('06-setup-agent', {
           const call = await run.approval.pendingOrNudge(run.session, expected, { timeoutMs: 4 * 60 * 1000 });
           // The dialog as the student sees it (checked to be THIS call's), held until the step's checks pass.
           const dialog = await run.approval.snapDialog(call, run.real, {
-            terms: agentTerms(), startAt: new RegExp(`^\\s*[>❯]\\s+${escapeRe(prompt().split('\n')[0].trim().slice(0, 24))}`),
+            startAt: new RegExp(`^\\s*[>❯]\\s+${escapeRe(prompt().split('\n')[0].trim().slice(0, 24))}`),
           });
           await cap(ctx).agent('fsa06-05-claude-approval', dialog);
           await run.approval.answer(call, 'decline');   // the "No" row, by keys -- the student's decline
           await run.approval.turnDone(4 * 60 * 1000);
           await run.approval.settled(DECLINED);
-          await cap(ctx).agent('fsa06-09-claude-declined', run.real, { terms: agentTerms() });
+          await cap(ctx).agent('fsa06-09-claude-declined', run.real);
         } finally {
           run.session.kill();
         }
@@ -221,14 +229,18 @@ export default chapter('06-setup-agent', {
     'fsa06-11-map-the-box': {
       spend: 'subscription',
       run: async (ctx) => {
-        const agent = await laptopAgent(ctx.local);
-        const screen = await agentTurn(agent, promptFor('06-setup-agent', '04-map-the-box'), { timeoutMs: 5 * 60 * 1000 });
-        // Check BEFORE capturing, so a failed run never lands a PNG in content/.
-        expect(screen).toMatch(/8\.\d+\.\d+/);
-        expect(screen).toMatch(/MCP/);
-        // Read-only: the agent must not have asked to change anything.
-        expect(screen).not.toMatch(/Do you want to proceed|approve this/i);
-        await cap(ctx).screen('fsa06-11-map-the-box', screen, agentScreen());
+        const agent = await laptopAgentReal(null);
+        try {
+          const screen = await agent.turn(promptFor('06-setup-agent', '04-map-the-box'), { timeoutMs: 5 * 60 * 1000 });
+          // Check BEFORE capturing, so a failed run never lands a PNG in content/.
+          expect(screen).toMatch(/8\.\d+\.\d+/);
+          expect(screen).toMatch(/MCP/);
+          // Read-only: the agent must not have asked to change anything.
+          expect(screen).not.toMatch(/Do you want to proceed|approve this/i);
+          await cap(ctx).agent('fsa06-11-map-the-box', agent.real);
+        } finally {
+          agent.kill();
+        }
       },
     },
 
@@ -237,30 +249,38 @@ export default chapter('06-setup-agent', {
       spend: 'subscription',
       run: async (ctx) => {
         const who = boxIdentity();
-        const agent = await laptopAgent(ctx.local);
-        const screen = await agentTurn(agent, promptFor('06-setup-agent', '02-wire-the-agent'), { timeoutMs: 5 * 60 * 1000 });
-        const plain = agent.plainScreen();   // the session strips ANSI itself
-        // Effect: the agent really answered from whoami -- the box's own login and
-        // version appear only in its output. (Not a /whoami/ word match: the prompt
-        // must not name the tool, so the word may not appear on screen at all.)
-        expect(plain).toContain(who.loginid);
-        expect(plain).toMatch(/8\.\d+\.\d+/);
-        expect(plain).not.toMatch(/Do you want to proceed|approve this/i);
-        await cap(ctx).screen('fsa06-04-whoami-claude', screen, agentScreen());
+        const agent = await laptopAgentReal(null);
+        try {
+          const screen = await agent.turn(promptFor('06-setup-agent', '02-wire-the-agent'), { timeoutMs: 5 * 60 * 1000 });
+          // Effect: the agent really answered from whoami -- the box's own login and
+          // version appear only in its output. (Not a /whoami/ word match: the prompt
+          // must not name the tool, so the word may not appear on screen at all.)
+          expect(screen).toContain(who.loginid);
+          expect(screen).toMatch(/8\.\d+\.\d+/);
+          expect(screen).not.toMatch(/Do you want to proceed|approve this/i);
+          await cap(ctx).agent('fsa06-04-whoami-claude', agent.real);
+        } finally {
+          agent.kill();
+        }
       },
     },
 
     // Page 02 s3: the MCP check. Start the agent against the box (no prompt, so no
     // model turn), type /mcp, and capture the server list with fortisoar connected.
     'fsa06-03-agent-init': async (ctx) => {
-      const agent = await laptopAgent(ctx.local);
-      agent.type('/mcp');
-      agent.enter();
-      await agent.waitFor(/fortisoar/i, { timeoutMs: 120_000 });
-      await agent.waitIdle({ quietMs: 2_500, timeoutMs: 60_000 });
-      // The account's own usage banner ("You've used N% of your weekly limit, resets ...")
-      // is the capturing account's, not the lab's: the kit's FOOTER_NOISE strips it.
-      await cap(ctx).screen('fsa06-03-agent-init', agent.screen(), agentScreen());
+      const agent = await laptopAgentReal(null);
+      try {
+        agent.type('/mcp');
+        agent.enter();
+        await agent.waitFor(/fortisoar/i, { timeoutMs: 120_000 });
+        await agent.waitIdle({ quietMs: 2_500, timeoutMs: 60_000 });
+        // The picture is the real terminal's screenshot. The account's own usage banner
+        // ("You've used N% of your weekly limit") is machine noise the rendered path used
+        // to strip; on a real screen it cannot be swapped out -- review the picture.
+        await cap(ctx).agent('fsa06-03-agent-init', agent.real);
+      } finally {
+        agent.kill();
+      }
     },
 
     // Page 02 s2: `pyfsr instances check lab`, run against a throwaway registry that names
@@ -276,7 +296,7 @@ export default chapter('06-setup-agent', {
       fs.writeFileSync(path.join(reg, 'lab.env'), fsr.map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
       fs.writeFileSync(path.join(reg, 'instances.toml'), 'default = "lab"\n\n[instances.lab]\nenv_file = "lab.env"\n', { mode: 0o600 });
       try {
-        await shellShot(cap(ctx), 'fsa06-02-instances-check', {
+        await shellReal(null, cap(ctx), 'fsa06-02-instances-check', {
           command: 'pyfsr instances check lab',
           env: { PYFSR_INSTANCES: path.join(reg, 'instances.toml'), FSR_BASE_URL: '' },
           // The line the page says a good registration shows.
@@ -294,26 +314,27 @@ export default chapter('06-setup-agent', {
       fs.rmSync(folder, { recursive: true, force: true });
       fs.mkdirSync(isolated, { recursive: true });
       writeClaudeMcpJson(folder);
-      await shellShot(cap(ctx), 'fsa06-03-claude-mcp-list', {
+      await shellReal(null, cap(ctx), 'fsa06-03-claude-mcp-list', {
         command: 'claude mcp list',
         cwd: folder,
         env: { CLAUDE_CONFIG_DIR: isolated },
         timeoutMs: 3 * 60 * 1000,
-        // The line the page says a good file shows.
-        expect: [/fortisoar[^\n]*Pending approval/],
+        // The row the page says a good file shows, plus its approval state — a real
+        // `claude mcp list` puts the server row and "Pending approval" on two lines.
+        expect: [/fortisoar\b/, /Pending approval/],
       });
     },
 
     // Page 01a: each agent's version check, the "it installed" proof the page asks
     // for. Local commands only; nothing touches the box and no tokens are spent.
     'fsa06-01a-claude-version': async (ctx) => {
-      await shellShot(cap(ctx), 'fsa06-01a-claude-version', { command: 'claude --version', cols: 100, timeoutMs: 60_000, expect: [/\d+\.\d+\.\d+.*Claude Code/i] });
+      await shellReal(null, cap(ctx), 'fsa06-01a-claude-version', { command: 'claude --version', timeoutMs: 60_000, expect: [/\d+\.\d+\.\d+.*Claude Code/i] });
     },
     'fsa06-01a-codex-version': async (ctx) => {
-      await shellShot(cap(ctx), 'fsa06-01a-codex-version', { command: 'codex --version', cols: 100, timeoutMs: 60_000, expect: [/codex-cli \d+\.\d+/i] });
+      await shellReal(null, cap(ctx), 'fsa06-01a-codex-version', { command: 'codex --version', timeoutMs: 60_000, expect: [/codex-cli \d+\.\d+/i] });
     },
     'fsa06-01a-opencode-version': async (ctx) => {
-      await shellShot(cap(ctx), 'fsa06-01a-opencode-version', { command: 'opencode --version', cols: 100, timeoutMs: 60_000, expect: [/opencode v?\d+\.\d+\.\d+/i] });
+      await shellReal(null, cap(ctx), 'fsa06-01a-opencode-version', { command: 'opencode --version', timeoutMs: 60_000, expect: [/opencode v?\d+\.\d+\.\d+/i] });
     },
 
     // Page 01 s1-2, the user form's roles: the workshop login's existing record, opened
@@ -343,15 +364,15 @@ export default chapter('06-setup-agent', {
     // Page 02 Codex tab, step 4: Codex's /mcp screen with the fortisoar server connected.
     // Starting Codex and typing /mcp is not a model turn, so no tokens are spent.
     'fsa06-12b-codex-mcp-connected': async (ctx) => {
-      const session = await startCodex('codex-mcp');
+      const session = await startCodexReal(null, { rows: 24 });
       try {
         // The slash helper types the command and presses Enter until the input box lets it go.
         await session.slash('/mcp', { timeoutMs: 30_000 });
         await session.waitFor(/fortisoar: connected/, { timeoutMs: 120_000 });
-        await session.waitScreen(/fortisoar: connected/, { settleMs: 1500, timeoutMs: 30_000 });
+        await session.waitIdle({ quietMs: 1_500, timeoutMs: 30_000 });
         // Checked before the capture: the server reads connected, with its tools.
         expect(session.plainScreen()).toMatch(/fortisoar: connected \(\d+ tools?\)/);
-        await cap(ctx).screen('fsa06-12b-codex-mcp-connected', session.screen(), codexScreen());
+        await cap(ctx).agent('fsa06-12b-codex-mcp-connected', session.real);
       } finally {
         session.kill();
       }
@@ -366,40 +387,27 @@ export default chapter('06-setup-agent', {
     // takes the picture from Codex's own MCP approval prompt.
     'fsa06-12-codex-mcp-list': async (ctx) => {
       // Page 02 Codex tab, step 2: a SHELL check, not inside codex (no model turn, no tokens).
-      // Wide enough that the table does not wrap its row.
-      const sh = await codexShell('codex-mcp-list', { cols: 170, rows: 30 });
-      try {
-        await sh.waitFor(/student@laptop:~\/agent-lab\$ /, { timeoutMs: 30_000 });
-        // Clear the shell's login notice so the shot starts at the command.
-        sh.send('clear');
-        await sh.waitFor(/^student@laptop:~\/agent-lab\$ \s*$/m, { timeoutMs: 15_000 });
-        sh.type('codex mcp list');
-        await sh.waitFor(/codex mcp list/, { timeoutMs: 15_000 });
-        sh.enter();
-        await sh.waitFor(/fortisoar/, { timeoutMs: 60_000 });
-        await sh.waitIdle({ quietMs: 2_000, timeoutMs: 60_000 });
+      await shellReal(null, cap(ctx), 'fsa06-12-codex-mcp-list', {
+        command: 'codex mcp list',
+        env: { CODEX_HOME },
         // Effect: the fortisoar row reads enabled (the Status column).
-        expect(sh.plainScreen()).toMatch(/fortisoar[\s\S]{0,400}?\benabled\b/);
-        await cap(ctx).screen('fsa06-12-codex-mcp-list', sh.screen(), codexScreen());
-      } finally {
-        sh.kill();
-      }
+        expect: [/fortisoar[\s\S]{0,400}?\benabled\b/],
+      });
     },
 
     'fsa06-13-codex-whoami': {
       spend: 'subscription',
       run: async (ctx) => {
         const who = boxIdentity();
-        const session = await startCodex('codex-whoami');
+        const session = await startCodexReal(null);
         try {
           const screen = await session.turn(promptFor('06-setup-agent', '02-wire-the-agent'), { timeoutMs: 10 * 60 * 1000 });
-          const plain = session.plainScreen();
           // Effect: the answer names the login the box reports and the box version.
-          expect(plain).toContain(who.loginid);
-          expect(plain).toMatch(/8\.\d+\.\d+/);
+          expect(screen).toContain(who.loginid);
+          expect(screen).toMatch(/8\.\d+\.\d+/);
           // Read-only: nothing was asked to be approved.
-          expect(plain).not.toMatch(CODEX_PROMPT);
-          await cap(ctx).screen('fsa06-13-codex-whoami', screen, codexScreen());
+          expect(screen).not.toMatch(CODEX_PROMPT);
+          await cap(ctx).agent('fsa06-13-codex-whoami', session.real);
         } finally {
           session.kill();
         }

@@ -2,7 +2,7 @@
 // and install one from the Content Hub. Every documented step is automated.
 // API effect-checks use the fsr-agentic-toolkit (the same tools the agent
 // calls); every agent step is driven in a real Claude Code TUI via docubot's
-// local device and captured with capture.screen.
+// real terminal and captured with capture.agent.
 //
 // Live-only (needs the box + the agent). Authored against the pre-docubot specs
 // tools/e2e/09-connectors.spec.js and tools/e2e/captures/ch09.spec.js. Verify one
@@ -16,7 +16,7 @@
 // fsa09-03→04→05 share one agent conversation and fsa09-06→07 another — run each
 // pair together (DOCUBOT_ONLY_STEPS takes both ids; a lone second half throws).
 // The build turns scaffold files with shell commands: without Bash,Edit,Write
-// pre-approved a plain agentTurn stalls on a TUI permission dialog it can never
+// pre-approved a plain agent turn stalls on a TUI permission dialog it can never
 // answer (that is exactly how fsa09-03 failed live — the turn returned
 // with "shell operators that require approval" on screen and no info.json).
 // fsa09-08 is self-contained: without DOCUBOT_VT_API_KEY a dummy key exercises the
@@ -25,9 +25,8 @@ import { expect, test } from 'docubot';
 import { connectorResultsCount, openConnector, openConnectorTab, removeConnectorConfiguration, selectConfig } from 'docubot/products/fortisoar';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AGENT_CWD, agentScreen, DADJOKE, agentTurn, startAgent } from '../lib/agentlab';
+import { AGENT_CWD, DADJOKE, laptopAgentReal } from '../lib/agentlab';
 import { approvedTurn, approvedTurnOnce, snapFrom, startClaude, type Allowed, type ClaudeRun } from '../lib/approve';
-import { laptopAgent } from '../lib/fsr-lab';
 import { connectorDisplayLabel, labSeed, toolkit } from 'docubot/products/fortisoar';
 import { pollUntil, shouldRunStep } from 'docubot';
 import { promptFor } from 'docubot';
@@ -55,7 +54,7 @@ const configTools = (connector: string): Allowed[] =>
   ['setup_connector', 'upsert_connector_configuration', 'create_connector_configuration', 'update_connector_configuration', 'set_default_connector_config']
     .map((tool) => ({ tool, args: { connector }, required: 'configure' }));
 
-test('chapter 9 — connectors', async ({ gui, local, capture, page }) => {
+test('chapter 9 — connectors', async ({ gui, capture, page }) => {
   // fsa09-06 and -07 are one conversation (the second prompt says "this connector").
   let hubRun: ClaudeRun | undefined;
   test.setTimeout(20 * 60 * 1000);
@@ -69,9 +68,13 @@ test('chapter 9 — connectors', async ({ gui, local, capture, page }) => {
 
     // TUI capture, driven by the page's OWN discover prompt (promptFor reads the
     // first prompt fence), so the picture matches the words on the page.
-    const agent = await laptopAgent(local);
-    const screen = await agentTurn(agent, promptFor('09-connectors', '01-explore-and-run', 1));
-    await capture.screen('fsa09-01-discover-connectors', screen, agentScreen());
+    const agent = await laptopAgentReal(null);
+    try {
+      const screen = await agent.turn(promptFor('09-connectors', '01-explore-and-run', 1));
+      await capture.agent('fsa09-01-discover-connectors', agent.real);
+    } finally {
+      agent.kill();
+    }
 
     // UI proof: the Content Hub results count, highlighted. Only the lab URL and
     // keys are ever masked (house rule); the scrub backstop refuses any other leak.
@@ -83,9 +86,13 @@ test('chapter 9 — connectors', async ({ gui, local, capture, page }) => {
   if (shouldRunStep('fsa09-02-run-operation')) await test.step('fsa09-02-run-operation', async () => {
     // Page §2 is the agent running a harmless read-only operation and
     // interpreting the result, captured in the TUI with the page's own prompt.
-    const agent = await laptopAgent(local);
-    const screen = await agentTurn(agent, promptFor('09-connectors', '01-explore-and-run', 2));
-    await capture.screen('fsa09-02-run-operation', screen, agentScreen());
+    const agent = await laptopAgentReal(null);
+    try {
+      const screen = await agent.turn(promptFor('09-connectors', '01-explore-and-run', 2));
+      await capture.agent('fsa09-02-run-operation', agent.real);
+    } finally {
+      agent.kill();
+    }
 
     // Effect-check: a configured connector exists and exposes operations to run.
     const listed = toolkit('list_connectors', {});
@@ -99,7 +106,7 @@ test('chapter 9 — connectors', async ({ gui, local, capture, page }) => {
   // §1-§3 of the build page are one agent conversation: the agent scaffolds and
   // implements the connector in its own folder, packages and installs it (the
   // confirm-gated step), then runs it. Each turn's screen is the page's proof.
-  let buildAgent: Awaited<ReturnType<typeof startAgent>> | undefined;
+  let buildAgent: Awaited<ReturnType<typeof laptopAgentReal>> | undefined;
   const conndir = path.join(AGENT_CWD, DADJOKE);
 
   if (shouldRunStep('fsa09-03-scaffold-connector')) await test.step('fsa09-03-scaffold-connector', async () => {
@@ -108,9 +115,10 @@ test('chapter 9 — connectors', async ({ gui, local, capture, page }) => {
     // running the old code, so the health check reads stale).
     fs.rmSync(conndir, { recursive: true, force: true });
     labSeed('reset-connector', DADJOKE);
-    const agent = buildAgent = await laptopAgent(local);
-    const screen = await agentTurn(agent, promptFor('09-connectors', '02-build-a-connector', 1));
-    await capture.screen('fsa09-03-scaffold-connector', screen, agentScreen());
+    buildAgent = await laptopAgentReal(null);
+    const agent = buildAgent;
+    const screen = await agent.turn(promptFor('09-connectors', '02-build-a-connector', 1));
+    await capture.agent('fsa09-03-scaffold-connector', agent.real);   // carried into fsa09-05 (its "this connector" prompt)
     // Effect-check: info.json and operations.py agree on get_joke.
     const info = JSON.parse(fs.readFileSync(path.join(conndir, 'info.json'), 'utf8'));
     expect(info.operations.map((o: any) => o.operation)).toContain('get_joke');
@@ -147,8 +155,12 @@ test('chapter 9 — connectors', async ({ gui, local, capture, page }) => {
       const data = toolkit('run_connector_operation', { connector: DADJOKE, operation: 'get_joke', params: {} }).data ?? {};
       return data.joke ? data : null;
     }, { timeoutMs: 240_000, intervalMs: 10_000 });
-    const screen = await agentTurn(buildAgent, promptFor('09-connectors', '02-build-a-connector', 3));
-    await capture.screen('fsa09-05-run-own-connector-joke', screen, agentScreen());
+    try {
+      const screen = await buildAgent.turn(promptFor('09-connectors', '02-build-a-connector', 3));
+      await capture.agent('fsa09-05-run-own-connector-joke', buildAgent.real);
+    } finally {
+      buildAgent.kill();   // this session's last consumer step
+    }
     const out = toolkit('run_connector_operation', { connector: DADJOKE, operation: 'get_joke', params: {} });
     expect(JSON.stringify(out)).toContain('joke');
 

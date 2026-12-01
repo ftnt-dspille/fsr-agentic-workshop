@@ -2,3 +2,10 @@
   /* Workshop */
   --theme-color: var(--fortinet-red);
 }
+
+/* Explicit-height images (?height=600px): when max-width clamps the width below the
+   intrinsic ratio's width, the box no longer matches the ratio — letterbox inside the
+   box (object-fit) instead of squashing the pixels. Auto-sized images are unaffected. */
+img {
+  object-fit: contain;
+}

@@ -98,7 +98,7 @@ curl -s -X POST http://localhost:8000/mcp \
 - The `tools/call` response returns the envelope with the Sunnyvale forecast.
 
 <!-- capture: fsa05-06-handshake-curl -->
-![fsa05-06-handshake-curl](fsa05-06-handshake-curl.png)
+![fsa05-06-handshake-curl](fsa05-06-handshake-curl.png?height=600px)
 
 ## 3. Register it and grant it
 

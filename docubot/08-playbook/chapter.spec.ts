@@ -9,7 +9,7 @@
 //     Browser shots (playbook canvas, run history) are free and always on.
 //   * PRIMARY CAPTURE (SPEND_AI=1): the student's prompts, read straight from
 //     the pages with promptFor, are driven in a real Claude Code TUI and
-//     captured with capture.screen. These spend model credits. With the flag
+//     captured with capture.agent (a real terminal). These spend model credits. With the flag
 //     set the agent does the work and the spec only verifies the effect (it
 //     does not republish the page YAML, which would collide with the agent's
 //     copy). Without it the TUI shots are skipped, not faked.
@@ -31,7 +31,7 @@
 // run both ids together via DOCUBOT_ONLY_STEPS; 03/04/05 each start fresh.
 import { env, expect, skipStep, test, SCRUB } from 'docubot';
 import { openPlaybook, openPlaybookLogs, openRecord, waitCanvasStep, playbookLogsSideNav } from 'docubot/products/fortisoar';
-import { agentScreen, agentTurn, startAgent } from '../lib/agentlab';
+import { laptopAgentReal } from '../lib/agentlab';
 import { approvedTurnOnce, type Allowed } from '../lib/approve';
 import { alertNamed, FELL_BACK_TO_HANDS, yamlNames } from '../lib/fsr-lab';
 import { labSeed, queryRows, rows, toolkit } from 'docubot/products/fortisoar';
@@ -76,7 +76,7 @@ function ensureTagPlaybook(): void {
   }
 }
 
-test('chapter 8 - playbook', async ({ gui, local, capture, page }) => {
+test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   test.setTimeout(45 * 60 * 1000);
   // Skip the whole test (and its setup) when --only selects none of its steps.
   if (!anyStepSelected([
@@ -100,14 +100,17 @@ test('chapter 8 - playbook', async ({ gui, local, capture, page }) => {
 
   // One agent session carries pages 1's two prompts (the second says "you just
   // compiled"); every other step starts fresh because its prompt is self-contained.
-  let agent: Awaited<ReturnType<typeof startAgent>> | undefined;
-  const freshAgent = async () => startAgent(local, 'laptop', { cols: 100, rows: 40 });
+  // The session lives in a REAL terminal now: picture it with capture.agent(id, agent.real),
+  // and kill it when its last consumer step is done (a run that stops earlier is swept
+  // by the kit's process-exit hooks).
+  let agent: Awaited<ReturnType<typeof laptopAgentReal>> | undefined;
+  const freshAgent = () => laptopAgentReal(null, { cols: 100, rows: 40 });
 
   if (shouldRunStep('fsa08-01-compile-yaml')) await test.step('fsa08-01-compile-yaml', async () => {
     if (AGENT) {
       agent = await freshAgent();
-      const screen = await agentTurn(agent, promptFor(CHAPTER, '01-author-and-publish', 1));
-      await capture.screen('fsa08-01-compile-yaml', screen, agentScreen());
+      const screen = await agent.turn(promptFor(CHAPTER, '01-author-and-publish', 1));
+      await capture.agent('fsa08-01-compile-yaml', agent.real);   // carried into fsa08-02 (its "you just compiled" prompt)
     }
     // Effect: the page's YAML compiles offline (nothing touches the box).
     const out = toolkit('compile_playbook_yaml', { yaml_text: pageYaml('01-author-and-publish') });
@@ -120,8 +123,12 @@ test('chapter 8 - playbook', async ({ gui, local, capture, page }) => {
       agent = agent ?? (await freshAgent());
       // Publish + read-back to a live box legitimately runs longer than the
       // default 5 min turn budget; give it the same headroom as the diagnose turn.
-      const screen = await agentTurn(agent, promptFor(CHAPTER, '01-author-and-publish', 2), { timeoutMs: 10 * 60 * 1000 });
-      await capture.screen('fsa08-02-publish-playbook', screen, agentScreen());
+      try {
+        const screen = await agent.turn(promptFor(CHAPTER, '01-author-and-publish', 2), { timeoutMs: 10 * 60 * 1000 });
+        await capture.agent('fsa08-02-publish-playbook', agent.real);
+      } finally {
+        agent.kill();   // this session's last consumer step
+      }
     } else {
       ensureTagPlaybook();
     }
@@ -143,8 +150,12 @@ test('chapter 8 - playbook', async ({ gui, local, capture, page }) => {
     let alertUuid: string;
     if (AGENT) {
       const a = await freshAgent();
-      const screen = await agentTurn(a, promptFor(CHAPTER, '02-trigger-and-verify', 1));
-      await capture.screen('fsa08-03-trigger-and-verify', screen, agentScreen());
+      try {
+        const screen = await a.turn(promptFor(CHAPTER, '02-trigger-and-verify', 1));
+        await capture.agent('fsa08-03-trigger-and-verify', a.real);
+      } finally {
+        a.kill();
+      }
       // The agent created the alert; find the newest one it made.
       const found = query('alerts', [{ field: 'name', operator: 'like', value: 'Agent Lab - suspicious login%' }])
         .sort((x, y) => String(y.createDate).localeCompare(String(x.createDate)));
@@ -197,8 +208,13 @@ test('chapter 8 - playbook', async ({ gui, local, capture, page }) => {
     if (AGENT) {
       // The agent does the whole break-fix loop from one prompt.
       const a = await freshAgent();
-      const screen = await agentTurn(a, promptFor(CHAPTER, '03-diagnose-a-failed-run', 1), { timeoutMs: 10 * 60 * 1000 });
-      await capture.screen('fsa08-04-diagnose-run', screen, agentScreen());
+      let screen = '';
+      try {
+        screen = await a.turn(promptFor(CHAPTER, '03-diagnose-a-failed-run', 1), { timeoutMs: 10 * 60 * 1000 });
+        await capture.agent('fsa08-04-diagnose-run', a.real);
+      } finally {
+        a.kill();
+      }
       // Effect: the agent named the failing step, and the practice playbook is
       // published and active again (the fix landed). The failed run it diagnosed
       // is the agent's own, so the seeded diagnosis below is skipped here.
@@ -225,8 +241,12 @@ test('chapter 8 - playbook', async ({ gui, local, capture, page }) => {
   if (shouldRunStep('fsa08-05-run-in-one-call')) await test.step('fsa08-05-run-in-one-call', async () => {
     if (AGENT) {
       const a = await freshAgent();
-      const screen = await agentTurn(a, promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1));
-      await capture.screen('fsa08-05-run-in-one-call', screen, agentScreen());
+      try {
+        const screen = await a.turn(promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1));
+        await capture.agent('fsa08-05-run-in-one-call', a.real);
+      } finally {
+        a.kill();
+      }
     }
     // Effect: the one-call workflow answers, shows the step result, and cleans up.
     // Start without a probe playbook (the agent's turn above may leave its own),
@@ -283,7 +303,7 @@ test('chapter 8 - playbook', async ({ gui, local, capture, page }) => {
     expect(low.every((r) => val(r.status) === 'Open')).toBe(true);
   }));
 
-  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Agent Lab ioc', 'Agent Lab IOC Extract', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab IOC Extract') }, alertNamed('Agent Lab')], () => {
+  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Agent Lab ioc', 'Agent Lab IOC Extract', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab IOC Extract') }, { tool: 'run_playbook_yaml', anyTarget: true, check: yamlNames('Agent Lab IOC Extract') }, alertNamed('Agent Lab')], () => {
     const rows = alertsLike('Agent Lab ioc');
     expect(rows.some((r) => r.hostIPAddress === '198.51.100.23'), JSON.stringify(rows)).toBe(true);
   }));

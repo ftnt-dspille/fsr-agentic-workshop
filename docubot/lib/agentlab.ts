@@ -2,6 +2,10 @@
 // lab seeder, the agent launcher, login, nav, capture, pty) comes from docubot; this file holds only what is
 // specific to THIS workshop: the persona the shots show and the connector the ch09 lab builds.
 import { claudeTmpMasks, createAgentLab } from 'docubot/agents';
+import type { BrowserSource } from 'docubot/agents';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { boxMasks as boxMasksFor, pyfsrEnv, toolkitSkills, toolkitVenvMasks } from 'docubot/products/fortisoar';
 
 /** The connector the ch09 build lab produces (one source of truth). */
@@ -15,6 +19,52 @@ export const SHOWN_BOX_URL = 'https://fortisoar.example.com';
 /** Replace the box's real URL, host, login and display name with the page's placeholders. */
 export const boxMasks = () => boxMasksFor({ login: SHOWN_LOGIN, name: 'Agent Lab', url: SHOWN_BOX_URL });
 
+/**
+ * The lab's box, the page's way. The page's agent configs carry no env ("the config has nothing
+ * secret in it"): the server reads the box from pyfsr's registry instead. The lab pins that
+ * registry to its own box — a small instances.toml beside the lab's .mcp.json whose default
+ * instance is the lab's env file — and exports it as PYFSR_INSTANCES, so every child this run
+ * spawns (the agents, the server each agent starts, the shells) reaches the same box without any
+ * secret ever sitting in an agent config.
+ */
+function pinLabBox(): void {
+  const mcp = process.env.DOCUBOT_MCP_CONFIG;
+  const envFile = process.env.DOCUBOT_FSR_ENV_FILE;
+  if (!mcp || !envFile) return;   // no lab env configured: nothing to pin
+  const registry = path.join(path.dirname(path.resolve(mcp)), 'instances.toml');
+  fs.writeFileSync(
+    registry,
+    `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(path.resolve(envFile))}\n`,
+    { mode: 0o600 },
+  );
+  process.env.PYFSR_INSTANCES = registry;
+}
+
+/**
+ * A short stable path for the toolkit venv (`/tmp/fsa-venv`): the pictured `command` values keep
+ * the page's shape ("/your/venv/bin/fsr-agentic-toolkit") without wrapping codex's MCP table at
+ * 100 columns. Idempotent — recreated when the run's venv differs; a failure is non-fatal (the
+ * long real path still works, the table just wraps).
+ */
+function shortVenvLink(): void {
+  const py = process.env.DOCUBOT_PYTHON;
+  if (!py) return;
+  const abs = py.startsWith('~') ? path.join(os.homedir(), py.slice(1)) : py;
+  const venv = path.dirname(path.dirname(abs));   // <venv>/bin/python -> <venv>
+  if (!venv || venv === path.parse(venv).root) return;
+  const link = '/tmp/fsa-venv';
+  try {
+    if (fs.readlinkSync(link) === venv) return;
+  } catch { /* absent: create it below */ }
+  try {
+    fs.rmSync(link, { force: true });
+    fs.symlinkSync(venv, link);
+  } catch { /* non-fatal */ }
+}
+
+pinLabBox();
+shortVenvLink();
+
 // The agent lab: this workshop's temp folder name, box masks, and how the toolkit's skills install.
 // Terminal shots (docubot's shellShot) get the lab env, the toolkit venv as /your/venv, the kit's
 // claude tmp scratch masks (agent screens apply them automatically), and the box masks.
@@ -24,4 +74,8 @@ const lab = createAgentLab({
   skills: toolkitSkills,
   shot: () => ({ baseEnv: pyfsrEnv(), replaceFirst: toolkitVenvMasks(), masks: [...claudeTmpMasks(), ...boxMasks()] }),
 });
-export const { AGENT_CWD, CODEX_HOME, agentScreen, codexScreen, startAgent, agentTurn, startCodex, startCodexApproval, startClaudeApproval, codexShell, shellShot } = lab;
+export const { AGENT_CWD, CODEX_HOME, agentScreen, codexScreen, startAgent, agentTurn, startCodex, startCodexApproval, startClaudeApproval, startOpencodeApproval, codexShell, shellShot, shellReal, runReal, startAgentReal, startCodexReal } = lab;
+
+/** The workshop's Claude agent in a REAL terminal (the laptop device): picture it with `capture.agent(id, a.real)`. */
+export const laptopAgentReal = (source: BrowserSource, opts?: { cols?: number; rows?: number; mcpEnv?: Record<string, string> }) =>
+  startAgentReal(source, 'laptop', opts);
