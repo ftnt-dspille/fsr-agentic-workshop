@@ -40,6 +40,7 @@ from pathlib import Path
 warnings.filterwarnings("ignore")
 
 LOG_FILE = Path("/fabric/logs/ext-faz-purge.log")
+FORTIMAIL_SN_PREFIX = "FEVM"
 DEFAULT_KEEP = "Branch1 Branch2 Enterprise_Core Corporate_FortiMail"
 TASK_TIMEOUT_S = 180
 
@@ -129,7 +130,10 @@ def main() -> int:
     call, logout = faz_session(f"https://{faz_ip}", user, password)
     try:
         rows = call("get", "/dvmdb/device", fields=["name", "sn"]).get("data") or []
-        names = sorted({str(d["name"]) for d in rows if d.get("name")})
+        # FortiMail logs to FAZ on purpose, and FAZ auto-registers it under its serial (FEVM...), not its
+        # hostname: never purge it, or it is deleted and re-registered on its next log upload.
+        names = sorted({str(d["name"]) for d in rows
+                        if d.get("name") and not str(d.get("sn") or "").startswith(FORTIMAIL_SN_PREFIX)})
         stale = [n for n in names if n not in keep]
         if not stale:
             log(f"OK: no stale device rows on the FortiAnalyzer at {faz_ip} ({len(names)} rows, all expected)")

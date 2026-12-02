@@ -318,7 +318,10 @@ def main() -> int:
             print(f"[{name}] no host/address (pass --pod or --host, and --address, or a mgmt link in intent.yaml)")
             failed += 1
             continue
-        _, gtail = make_key(host, port, password, cli=GLOBAL_CLI)
+        try:
+            _, gtail = make_key(host, port, password, cli=GLOBAL_CLI)
+        except OSError as e:  # the SSH session died under the pty: best-effort, never abort the key mint
+            gtail = f"Command fail: ssh session closed ({e})"
         if re.search(r"Command fail|parse error", gtail):
             print(f"[{name}] could not exempt auth from the gate's HTTP rate limit ({gtail.strip()[-90:]!r})")
         key, tail = make_key(host, port, password)
