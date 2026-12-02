@@ -8,10 +8,19 @@ where the red-team attacks' events land) and the 5-minute ingestion schedule tha
 into FortiSOAR alerts. Never touches the other configurations on the FortiAnalyzer connector: the
 root-adom ``faz`` configuration and its ingestion stay exactly as the base setup left them.
 
+Address rule: the configuration points at the FortiAnalyzer's PRIVATE lab address, never a pod-level
+forward or any other routable name -- lab addresses survive a pod rename, forwards do not. The
+candidate list is therefore private IPs only: the existing configuration's address (kept only if it
+proves itself), the address the base setup uses for this FortiAnalyzer, then the controller's FAZ_IP.
+Every candidate is proven before it is kept: ``get_adoms`` run THROUGH the FortiSOAR (so from the
+SOAR's own vantage) must list the branch ADOM. A login healthcheck alone is not proof -- on a fabric
+where another appliance claims the same address, login succeeds against the wrong FortiAnalyzer while
+every ingestion run fails with the real one's "invalid adom" error.
+
 Inputs (everything comes from the environment the controller already exports, or the guest's soar.env
 -- nothing is hard-coded, nothing packed):
   FAZ_USER, FAZ_PASSWORD    the FortiAnalyzer login for the branch configuration (from onboard.env)
-  FAZ_IP                    fallback FortiAnalyzer address when no existing configuration supplies one
+  FAZ_IP                    the FortiAnalyzer's private address (from onboard.env; last candidate)
   FSR_*                     FortiSOAR login, read literally from /fabric/app/soar.env (never sourced)
 
 Optional knobs (environment, with defaults):
@@ -23,12 +32,14 @@ Optional knobs (environment, with defaults):
   FAZ_BRANCH_SOAR_WAIT      seconds to keep retrying the first FortiSOAR call (default: 600; FortiSOAR
                             may still be starting when the extension phase runs)
   FAZ_BRANCH_HEALTH_WAIT    seconds to wait for the configuration's health check (default: 300)
-  FAZ_BRANCH_WATERMARK_HOURS  how far back to move the ingestion's last-pull watermark when the
-                            ingestion is CREATED (default: 3). The watermark defaults to the moment the
-                            schedule is created, so events logged before that are never ingested -- an
-                            attack fired while FortiSOAR was still coming up would be lost. Only applied
-                            on creation: the running schedule advances the watermark afterwards, and
-                            resetting it on every boot would re-ingest old events.
+  FAZ_BRANCH_WATERMARK_HOURS  how far back to set the ingestion's last-pull watermark when it has to be
+                            created (default: 3). The watermark variable is created by the ingestion's
+                            own first run -- named after that run's playbook uuid -- so an attack fired
+                            between FortiSOAR coming up and the first successful run would fall before
+                            the watermark and never be ingested. This script creates the variable
+                            backdated instead: always right after the ingestion is created, and on a
+                            later boot only if the variable is missing (a present variable belongs to
+                            the running schedule and is left alone).
 
 The FortiAnalyzer connector itself is NOT installed here: a fresh FortiSOAR without it is a base-image
 gap, which this script reports and fails on (the first-boot health check reports the same).
@@ -38,6 +49,7 @@ Re-run on the guest with: systemctl start fsh-onboard.service
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import sys
@@ -103,56 +115,174 @@ def soar_client(env: dict[str, str], wait_s: int):
             time.sleep(20)
 
 
-def backdated_like(sample: str, hours: float) -> str | None:
-    """A timestamp `hours` back, shaped like `sample` -- the variable's own default shows the format
-    the connector's playbook expects; anything unrecognized is left alone rather than guessed."""
-    s = (sample or "").strip()
+def private_endpoint(value: str) -> tuple[str, int] | None:
+    """Parse ``https://host:port`` / ``host:port`` into (host, port) -- private IPv4 hosts only.
+
+    A pod-level forward is a DNS name; the rule for this configuration is a private lab address, so
+    anything that is not a dotted RFC1918 literal is refused here rather than being tried and
+    half-verified.
+    """
+    s = (value or "").strip()
     if not s:
         return None
-    now = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=hours)
-    if re.fullmatch(r"\d{13}", s):
-        return str(int(now.timestamp() * 1000))
-    if re.fullmatch(r"\d{10}", s):
-        return str(int(now.timestamp()))
-    sep = "T" if "T" in s else " "
-    if re.fullmatch(rf"\d{{4}}-\d{{2}}-\d{{2}}{re.escape(sep)}\d{{2}}:\d{{2}}:\d{{2}}", s):
-        return now.strftime(f"%Y-%m-%d{sep}%H:%M:%S")
-    if re.fullmatch(rf"\d{{4}}-\d{{2}}-\d{{2}}{re.escape(sep)}\d{{2}}:\d{{2}}", s):
-        return now.strftime(f"%Y-%m-%d{sep}%H:%M")
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
-        return now.strftime("%Y-%m-%d")
+    s = re.sub(r"^https?://", "", s, flags=re.IGNORECASE)
+    s = s.split("/")[0]
+    host, _, port = s.partition(":")
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if addr.version != 4 or not addr.is_private:
+        return None
+    try:
+        return host, int(port) if port else 443
+    except ValueError:
+        return host, 443
+
+
+def _get(obj, key, default=None):
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+def _int_or(value, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def adom_names(c, cfg_name: str) -> list[str] | None:
+    """The ADOMs the configuration's FortiAnalyzer reports -- as seen FROM the FortiSOAR."""
+    try:
+        r = c.connectors.execute(CONNECTOR, "get_adoms", config=cfg_name)
+    except Exception as exc:
+        log(f"  get_adoms failed ({type(exc).__name__}: {str(exc)[:100]})")
+        return None
+    if not getattr(r, "ok", False):
+        log(f"  get_adoms returned {getattr(r, 'status', '?')}")
+        return None
+    data = getattr(r, "data", None)
+    try:
+        entries = data["result"][0]["data"]
+        return [e.get("name") for e in entries if isinstance(e, dict) and e.get("name")]
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def upsert_config(c, cfg_name: str, adom: str, user: str, password: str, host: str, port: int) -> None:
+    c.connectors.upsert_configuration(
+        CONNECTOR,
+        {"server_url": f"https://{host}", "faz_type": "FortiAnalyzer", "username": user,
+         "password": password, "port": port, "adom_name": adom, "verify_ssl": False},
+        name=cfg_name, default=False,
+    )
+
+
+def resolve_endpoint(c, cfg_name: str, adom: str, user: str, password: str, faz_ip: str) -> tuple[str, int]:
+    """Point ``cfg_name`` at a private FortiAnalyzer address whose ADOMs include ``adom``.
+
+    Candidates, in order: the configuration's own address (kept only if private and proven), the
+    address any other configuration of this connector uses (the base setup's -- the lab's real
+    FortiAnalyzer address), then the controller's FAZ_IP. Each is verified through the FortiSOAR
+    before it is kept; the configuration is left pointing at the winner.
+    """
+    candidates: list[tuple[str, int, str]] = []
+    configs = c.connectors.list_configurations(connector=CONNECTOR)
+    for existing in configs:
+        if _get(existing, "name") == cfg_name:
+            cfg = _get(existing, "config") or {}
+            ep = private_endpoint(cfg.get("server_url") or "")
+            if ep:
+                candidates.append((ep[0], _int_or(cfg.get("port"), ep[1]), "existing configuration"))
+    for existing in configs:
+        if _get(existing, "name") != cfg_name:
+            ep = private_endpoint((_get(existing, "config") or {}).get("server_url") or "")
+            if ep:
+                candidates.append((ep[0], ep[1], f"configuration '{_get(existing, 'name')}'"))
+    ep = private_endpoint(faz_ip)
+    if ep:
+        candidates.append((ep[0], ep[1], "FAZ_IP"))
+
+    tried: set[tuple[str, int]] = set()
+    for host, port, source in candidates:
+        if (host, port) in tried:
+            continue
+        tried.add((host, port))
+        current = next((x for x in configs if _get(x, "name") == cfg_name), None)
+        cur_cfg = (_get(current, "config") or {}) if current else {}
+        same = private_endpoint(cur_cfg.get("server_url") or "") == (host, port) and cur_cfg.get("port") == port
+        if not same:
+            upsert_config(c, cfg_name, adom, user, password, host, port)
+            log(f"trying {host}:{port} (from {source})")
+        else:
+            log(f"verifying {host}:{port} (from {source}; configuration already set)")
+        names = adom_names(c, cfg_name)
+        if names is None:
+            continue
+        if adom in names:
+            log(f"verified: {host}:{port} serves adom '{adom}' (from the FortiSOAR's vantage)")
+            return host, port
+        log(f"  adom '{adom}' not on {host}:{port} (has: {', '.join(names[:6])}...) -- next candidate")
+    sys.exit(f"FAILED: no private FortiAnalyzer address proved adom '{adom}' from the FortiSOAR "
+             f"(tried: {', '.join(f'{h}:{p}' for h, p in sorted(tried)) or 'none'}). "
+             "The health check reports the same gap.")
+
+
+def ingest_playbook_uuid(st) -> str | None:
+    """The uuid of the configuration's ingest playbook -- the name its watermark variable is built from.
+
+    The cloned playbook names the variable after its own uuid at run time (``FortiAnalyzerLastPullTime_
+    {{vars['audit_info']['cyops_playbook_iri'].split('/')[-1].replace('-', '_')}}``), so the uuid here
+    is the variable's exact suffix -- not the configuration's config_id.
+    """
+    pbs = _get(st, "playbooks")
+    if not pbs:
+        return None
+    for role in ("ingest", "fetch"):
+        pb = pbs.get(role) if isinstance(pbs, dict) else _get(pbs, role)
+        uuid = _get(pb, "uuid") if pb else None
+        if uuid:
+            return str(uuid)
     return None
 
 
-def set_watermark_back(c, config_id: str, hours: float) -> None:
-    """Move the new ingestion's last-pull watermark back (creation only -- see the docstring).
+def backdated_watermark(hours: float) -> str:
+    """The connector's fetch expects ISO-Z with microseconds (``...T..:..:..%fZ``)."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=hours)
+    return now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
-    The wizard names the per-configuration watermark variable after the configuration's config_id
-    (dashes as underscores). No pyfsr surface exists for the write itself, so this uses the client's
-    own transport (c.put) -- still the logged-in client, never a hand-rolled request.
+
+def ensure_watermark(c, st, hours: float, force: bool) -> None:
+    """Create the ingestion's watermark variable backdated -- see the module docstring for when.
+
+    ``force`` (right after the ingestion was created) also overwrites: if a scheduled run fired in the
+    seconds between wizard setup and this write, its variable holds a now-stamp that would skip the
+    boot-time events; re-backdating costs at most a few re-pulled minutes.
     """
-    name = WATERMARK_PREFIX + str(config_id).replace("-", "_")
+    uuid = ingest_playbook_uuid(st)
+    if not uuid:
+        log("watermark: could not resolve the ingest playbook uuid -- leaving the default")
+        return
+    name = WATERMARK_PREFIX + str(uuid).replace("-", "_")
     try:
         rows = c.wf_tools.dynamic_variables() or []
     except Exception as exc:
         log(f"watermark: could not list dynamic variables ({type(exc).__name__}) -- leaving the default")
         return
-    var = next((v for v in rows if getattr(v, "name", "") == name), None)
-    if var is None:
-        others = sorted(getattr(v, "name", "") for v in rows if getattr(v, "name", "").startswith(WATERMARK_PREFIX))
-        log(f"watermark: no variable named {name} (found: {', '.join(others) or 'none'}) -- leaving the default")
+    existing = next((v for v in rows if _get(v, "name") == name), None)
+    if existing is not None and not force:
+        log(f"watermark: {name} exists ({str(_get(existing, 'value') or '')[:25]}) -- left as is")
         return
-    default = str(getattr(var, "default_value", "") or getattr(var, "value", "") or "")
-    new = backdated_like(default, hours)
-    if new is None:
-        log(f"watermark: unrecognized format {default!r} in {name} -- leaving the default")
-        return
+    value = backdated_watermark(hours)
     try:
-        c.put(f"/api/wf/api/dynamic-variable/{var.id}/", {"value": new})
+        c.wf_tools.set_dynamic_variable(name, value)
     except Exception as exc:
-        log(f"watermark: PUT failed ({type(exc).__name__}) -- leaving the default")
+        log(f"watermark: setting {name} failed ({type(exc).__name__}) -- leaving the default")
         return
-    log(f"watermark: {name} set to {new} (default was {default or 'unset'})")
+    log(f"watermark: {name} {'reset' if existing is not None else 'created'} at {value} "
+        f"({hours:g}h back)")
 
 
 def main() -> int:
@@ -176,29 +306,7 @@ def main() -> int:
         log(f"FAILED: {CONNECTOR} is not installed on FortiSOAR -- base-image gap; install it on the appliance")
         return 1
 
-    # Address: whatever an existing configuration on this connector already uses (the base setup points
-    # it at the fabric's FortiAnalyzer); fall back to the controller's FAZ_IP.
-    server_url = ""
-    for existing in c.connectors.list_configurations(connector=CONNECTOR):
-        server_url = (existing.config or {}).get("server_url") or ""
-        if server_url:
-            break
-    if not server_url and os.environ.get("FAZ_IP"):
-        server_url = f"https://{os.environ['FAZ_IP']}"
-    if not server_url:
-        log("FAILED: no FortiAnalyzer address (no existing configuration and FAZ_IP not set)")
-        return 1
-
-    if cfg_name not in {x.name for x in c.connectors.list_configurations(connector=CONNECTOR)}:
-        c.connectors.upsert_configuration(
-            CONNECTOR,
-            {"server_url": server_url, "faz_type": "FortiAnalyzer", "username": faz_user,
-             "password": faz_password, "port": 443, "adom_name": adom, "verify_ssl": False},
-            name=cfg_name, default=False,
-        )
-        log(f"created {CONNECTOR} configuration '{cfg_name}' (adom {adom}, {server_url})")
-    else:
-        log(f"{CONNECTOR} configuration '{cfg_name}' already exists -- left as is")
+    resolve_endpoint(c, cfg_name, adom, faz_user, faz_password, os.environ.get("FAZ_IP") or "")
 
     deadline = time.time() + health_wait
     while True:
@@ -215,6 +323,7 @@ def main() -> int:
     st = c.connectors.ingestion_status(CONNECTOR, config=cfg_name, live_schedule=True)
     configured = bool(getattr(st, "collection_exists", False) and getattr(st, "metadata", None))
     scheduled = bool(getattr(st, "schedule_id", None))
+    watermark_done = False
     if configured and scheduled:
         log(f"ingestion for '{cfg_name}' already configured and scheduled "
             f"({getattr(st, 'schedule_name', None) or 'n/a'}) -- nothing to do")
@@ -223,21 +332,18 @@ def main() -> int:
             log(f"ingestion for '{cfg_name}' exists but its schedule is not live -- re-running the wizard")
         else:
             log(f"setting up ingestion for '{cfg_name}' ({cron}, schedule '{schedule_name}')")
-        res = c.connectors.data_ingest_wizard(
+        c.connectors.data_ingest_wizard(
             CONNECTOR, config=cfg_name, cron=cron, schedule_name=schedule_name,
             enabled=True, timezone="UTC", require_health=True,
         )
-        log(f"ingestion {'re-' if configured else ''}configured: collection "
-            f"{getattr(res, 'collection_name', None)}, schedule "
-            f"{'set' if getattr(res, 'schedule_id', None) else 'MISSING'}")
-        if not configured:
-            cfg = next((x for x in c.connectors.list_configurations(connector=CONNECTOR)
-                        if x.name == cfg_name), None)
-            cid = getattr(cfg, "config_id", None)
-            if cid:
-                set_watermark_back(c, cid, watermark_hours)
-            else:
-                log("watermark: could not read the configuration's config_id -- leaving the default")
+        st = c.connectors.ingestion_status(CONNECTOR, config=cfg_name, live_schedule=True)
+        log(f"ingestion {'re-' if configured else ''}configured: schedule "
+            f"{'set' if getattr(st, 'schedule_id', None) else 'MISSING'}")
+        ensure_watermark(c, st, watermark_hours, force=True)
+        watermark_done = True
+
+    if not watermark_done and bool(getattr(st, "collection_exists", False) and getattr(st, "metadata", None)):
+        ensure_watermark(c, st, watermark_hours, force=False)
 
     st = c.connectors.ingestion_status(CONNECTOR, config=cfg_name, live_schedule=True)
     ok = bool(getattr(st, "schedule_id", None)) and bool(getattr(st, "schedule_enabled", True))
