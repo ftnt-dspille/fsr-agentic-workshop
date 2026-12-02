@@ -37,8 +37,6 @@ const GROUP = 'SOAR-Blocklist';
 const POLICY = 'SOAR-contain-deny';
 const SEED = 'SOAR-blocklist-seed';
 const SCAN_ALERT = /Internal (?:port scanning|intrusion)/i;
-// Lab-internal addresses never reach a picture: the gate refuses them, so the policy masks them for every shot.
-const LAB_IP = /\b(?:192\.168|10\.99|10\.254)\.\d{1,3}\.\d{1,3}\b/g;
 
 /** Shell reads a fresh agent makes before it answers: listing its folder. Nothing that changes the machine. */
 /** Screen text without terminal escapes: a cursor-forward gap becomes a space, colour codes go. */
@@ -289,10 +287,7 @@ export default chapter('11-fabric-integrations', {
   devices: ['soar', 'laptop'],
   // An agent turn is given 10 minutes (turn()); a step's budget must outlast it, or a slow but healthy turn is cut off.
   stepTimeoutMs: 12 * 60 * 1000,
-  policy: {
-    ...fortisoarPolicy,
-    maskText: [...(fortisoarPolicy.maskText ?? []), LAB_IP],
-  },
+  policy: fortisoarPolicy,
   steps: {
     'ch11-01-fire-port-scan': async (ctx) => {
       if (!env.optional('DOCUBOT_REDTEAM_URL')) {

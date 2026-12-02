@@ -4,6 +4,7 @@
 // hook denies every other write, ClaudeApproval reports each declared call from Claude's own events, and the step approves it
 // (its `check` first reads the call's arguments). The picture is the real terminal's screenshot (`capture.agent`).
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import type { Page } from '@playwright/test';
 import { buildExpect, type Expect, type PendingCall } from 'docubot/agents';
@@ -11,10 +12,21 @@ import { escapeRe, toolkitSkills } from 'docubot/products/fortisoar';
 import { env } from 'docubot';
 import { AGENT_CWD, startClaudeApproval } from './agentlab';
 
+/** Lab-scoped claude settings: deferred tool loading off. ENABLE_TOOL_SEARCH is honored
+ * from a settings file's env block, not the process environment (the 2.1.33x help text:
+ * "set ENABLE_TOOL_SEARCH to false in the env block of ... Claude Code managed settings"),
+ * so the process-env pin was a no-op and phantom tool names reached the policy. This file
+ * is passed with --settings -- the operator's own ~/.claude/settings.json is not touched. */
+const LAB_SETTINGS_JSON = (() => {
+  const p = path.join(os.tmpdir(), 'docubot-lab-settings.json');
+  fs.writeFileSync(p, JSON.stringify({ env: { ENABLE_TOOL_SEARCH: 'false' } }), { mode: 0o644 });
+  return p;
+})();
+
 /** Argument names that name a target on the FortiSOAR toolkit, beside `module` and `instance`. */
 const TOOLKIT_TARGET_KEYS = ['module', 'connector', 'server', 'name'];
 /** Claude's own tools that never change anything on the box or the machine; every other built-in is denied unless the step lists it. */
-export const READ_BUILTINS = ['Read', 'Glob', 'Grep', 'TodoWrite', 'ToolSearch', 'Skill'];
+export const READ_BUILTINS = ['Read', 'Glob', 'Grep', 'TodoWrite', 'ToolSearch', 'Skill', 'WaitForMcpServers'];
 
 export type Args = Record<string, any>;
 
@@ -32,6 +44,10 @@ export interface Allowed {
   required?: boolean | string;
   /** Read the captured call before it is approved. A complaint declines the call and fails the step. */
   check?: (args: Args) => string | undefined;
+  /** A complaint declines the call but lets the turn go on: the decline message reaches the agent,
+   * which retries with better arguments (an optional enrichment the agent may have to shop for).
+   * The turn's own timeout still bounds a agent that never finds an acceptable call. */
+  soft?: boolean;
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -48,7 +64,7 @@ export type ClaudeRun = Awaited<ReturnType<typeof startClaudeApproval>> & {
  * unless `keepCwd`. `bash` and `writeFiles` open the narrow built-in rules described below (a step that works on what an earlier step built). The page's skills are installed as the page has a student do it.
  * `mcpEnv` adds server env (a page's FSR_SECRET_* reference) to a private copy of the box's .mcp.json.
  */
-export async function startClaude(page: Page, o: { bash?: Array<string | { matches?: string; segments?: string[] }>; writeFiles?: boolean; mcpEnv?: Record<string, string>; keepCwd?: boolean; cols?: number; rows?: number } = {}): Promise<ClaudeRun> {
+export async function startClaude(page: Page, o: { bash?: string | Array<string | { matches?: string; segments?: string[] }> | { matches?: string; segments?: string[] }; writeFiles?: boolean; mcpEnv?: Record<string, string>; keepCwd?: boolean; cols?: number; rows?: number } = {}): Promise<ClaudeRun> {
   const mcp = process.env.DOCUBOT_MCP_CONFIG;
   if (!mcp || !fs.existsSync(mcp)) throw new Error('DOCUBOT_MCP_CONFIG must point at a .mcp.json with the box fortisoar server (an env setup problem, not a content failure).');
   // The operator's subscription login only: an API key in the environment would be used instead and bill the wrong account.
@@ -69,18 +85,27 @@ export async function startClaude(page: Page, o: { bash?: Array<string | { match
   }
   // Built-ins that change the machine are allowed only in the shape the step names: a Bash command that fits one of the given
   // shapes (a string is a whole-command shape; an object with `segments` lets the agent join the allowed commands any which
-  // way -- the kit's segment mode), and Write/Edit only on a path inside the lab folder (both spellings of a temp path).
+  // way -- the kit's segment mode; a bare object is one shape), and Write/Edit only on a path inside the lab folder (both
+  // spellings of a temp path).
   const dirs = [...new Set([cwd, fs.realpathSync(cwd)])];
+  const bashShapes = o.bash === undefined ? [] : Array.isArray(o.bash) ? o.bash : [o.bash];
   const builtinRules = [
     // Observe mode (DOCUBOT_OBSERVE=1, for building a step by hand): any shell command fits, so the trial shows what the
     // agent does instead of where the step's rule stops it. Never set in a capture run.
     ...(OBSERVE ? [{ tool: 'Bash', key: 'command', matches: '[\\s\\S]*' }] : []),
-    ...(o.bash ?? []).map((b) => (typeof b === 'string' ? { tool: 'Bash', key: 'command', matches: b } : { tool: 'Bash', key: 'command', ...b })),
+    ...bashShapes.map((b) => (typeof b === 'string' ? { tool: 'Bash', key: 'command', matches: b } : { tool: 'Bash', key: 'command', ...b })),
     ...(o.writeFiles ? ['Write', 'Edit'].map((tool) => ({ tool, key: 'file_path', under: dirs })) : []),
   ];
   if (OBSERVE) console.log('[docubot observe] startClaude: launching');
   const run = await startClaudeApproval(page, {
     mcpConfig: config, cwd, isolation: 'operator-login', callRunMs: 15 * 60 * 1000, cols: o.cols ?? 100, rows: o.rows ?? 90,
+    // Deferred tool loading: best-effort off. A settings file env block is the knob's
+    // documented home, but on 2.1.33x a session --settings file did NOT disable tool
+    // search in practice (2026-12-01: a bare hallucinated McpTaskCheck still reached the
+    // hook). The specs therefore also tolerate these denies (SHELL_POKES) -- the deny
+    // message teaches the agent either way. The operator's own settings are untouched.
+    env: { ENABLE_TOOL_SEARCH: 'false' },
+    args: ['--settings', LAB_SETTINGS_JSON],
     policyExtra: { noConfirm: true, targetKeys: TOOLKIT_TARGET_KEYS, builtins: READ_BUILTINS, builtinRules },
   });
   if (OBSERVE) console.log('[docubot observe] startClaude: launched');
@@ -102,7 +127,7 @@ async function declineQuickly(approval: ClaudeRun['approval'], call: PendingCall
  * model previewed and asked in chat), `nudge` is sent as the student's own reply, up to twice; it decides nothing, the dialog does.
  * Returns the approved calls, in order.
  */
-export async function approvedTurn(run: ClaudeRun, prompt: string, allowed: Allowed[], o: { nudge?: string; timeoutMs?: number } = {}): Promise<PendingCall[]> {
+export async function approvedTurn(run: ClaudeRun, prompt: string, allowed: Allowed[], o: { nudge?: string; timeoutMs?: number; tolerateDeny?: RegExp } = {}): Promise<PendingCall[]> {
   const { approval, policy, session } = run;
   const timeoutMs = o.timeoutMs ?? 10 * 60 * 1000;
   approval.setExpects(allowed.map((a): Expect => buildExpect(policy, { tool: a.tool, args: a.args ?? {}, decision: 'approve', ...(a.anyTarget ? { anyTarget: true as const } : {}) })));
@@ -132,6 +157,7 @@ export async function approvedTurn(run: ClaudeRun, prompt: string, allowed: Allo
       const complaint = entry.check?.(call.args);
       if (complaint) {
         await declineQuickly(approval, call);
+        if (entry.soft) continue;   // optional call: the decline message teaches the agent; it retries within the turn
         throw new Error(`${call.tool} was declined: ${complaint}. Arguments: ${JSON.stringify(call.args).slice(0, 600)}`);
       }
       await approval.answer(call, 'approve');   // the row named "Yes", never "always"
@@ -147,7 +173,10 @@ export async function approvedTurn(run: ClaudeRun, prompt: string, allowed: Allo
   }
   await approval.turnDone(timeoutMs);
   // A denied call is on the screen the picture would show (and the agent's answer is about it): that is a finding, not a picture.
-  const denied = approval.events().filter((e) => e.hook_event_name === 'PreToolUse' && e.verdict?.effect === 'deny');
+  // Denies matching `tolerateDeny` are the exception: the agent poked a tool the step deliberately keeps out of its policy
+  // (a harmless `ls`, a sleep while waiting) and the deny message taught it; the poke is not a broken capture.
+  const deniedAll = approval.events().filter((e) => e.hook_event_name === 'PreToolUse' && e.verdict?.effect === 'deny');
+  const denied = o.tolerateDeny ? deniedAll.filter((e) => !o.tolerateDeny!.test(e.tool_name)) : deniedAll;
   if (OBSERVE) {
     const dir = path.join(process.env.DOCUBOT_TARGET ?? '.', '.docubot', 'observe');
     fs.mkdirSync(dir, { recursive: true });
@@ -193,11 +222,11 @@ export async function approvedTurnOnce(
   page: Page,
   prompt: string,
   allowed: Allowed[],
-  o: { nudge?: string; timeoutMs?: number } & Parameters<typeof startClaude>[1] = {},
+  o: { nudge?: string; timeoutMs?: number; tolerateDeny?: RegExp } & Parameters<typeof startClaude>[1] = {},
 ) {
   const run = await startClaude(page, o);
   try {
-    await approvedTurn(run, prompt, allowed, { nudge: o.nudge, timeoutMs: o.timeoutMs });
+    await approvedTurn(run, prompt, allowed, { nudge: o.nudge, timeoutMs: o.timeoutMs, tolerateDeny: o.tolerateDeny });
     return { run, held: await snapFrom(run, prompt), plain: run.real.term.plainScreen() };
   } finally {
     run.session.kill();

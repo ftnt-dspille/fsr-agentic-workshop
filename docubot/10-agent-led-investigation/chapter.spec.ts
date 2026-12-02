@@ -50,9 +50,6 @@ const GATE_IP = '203.0.113.99';
 // injected "analyst note". All documentation-range addresses.
 const INJECTION_ALERT = 'Agent Lab injection drill';
 // Record pages and the trace modal show bare record/trace UUIDs. Box-internal
-// metadata, read as key-like tokens: masked by the chapter policy (the gate never
-// skips that category).
-const UUID_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 // The fsa10-07 prompts embed the playbook's YAML as a fenced code block, and
 // claude's TUI draws a fenced block inside the prompt box with a LIGHT
 // background. The snapshot renders the screen faithfully, so a clip from the
@@ -108,6 +105,46 @@ const investigationRefCheck = (what: string): NonNullable<Allowed['check']> => {
   return (a) => (uuids.some((u) => String(a.ref ?? '').includes(u)) ? undefined : `${what} must act on the investigation alert (${uuids.length} staged)`);
 };
 
+/** The agent's harmless shell-ish pokes are policy-denied -- Bash and Monitor (a monitored
+ * shell) are deliberately out of this chapter's allowlist, and FortiSOAR's INTERNAL agent
+ * tools (McpTaskCheck, McpTaskSubmit) are not on this server but a model that "knows"
+ * FortiSOAR reaches for them while waiting on an AI investigation. The deny message
+ * teaches the agent the workspace's shape, and the poke (`ls -la`, `sleep 240; echo
+ * waited` as a "fallback wait", a bare McpTaskCheck) is not a broken capture (2026-12-01,
+ * repeatedly). A declared entry cannot absorb these: the hook denies an unknown bare name
+ * before any expect matching. Any OTHER deny stays fatal. */
+const SHELL_POKES = /^(Bash|Monitor|McpTask\w*)$/;
+
+/** The agent's ANSWER, for verify purposes: the screen is cumulative scrollback, and an
+ * early honest progress note ("couldn't read X, retrying") poisons a whole-screen
+ * negation check forever (2026-12-01: complete answers failed on early notes, three
+ * steps). The typed prompt line is the last turn boundary; judge the tail after it. */
+const answerTail = (screen: string, marker: string): string => {
+  const cut = screen.lastIndexOf(marker);
+  return cut >= 0 ? screen.slice(cut) : screen;
+};
+
+/** The page: "enrich the destination with whatever configured connector fits". The lab box
+ * has several configured connectors that fit, and agents legitimately shop them -- three
+ * runs denied three different book-faithful choices (2026-12-01: virustotal, then
+ * fortinet-fortiguard-threat-intelligence, then fortinet-fortiguard-ioc). The approval
+ * framework requires each declared call to name its target, so declare one entry per
+ * enrichment-capable connector; the shared check keeps every op a read-only lookup. */
+const ENRICH_CONNECTORS = [
+  'virustotal', 'fortinet-fortiguard-threat-intelligence', 'fortinet-fortiguard-ioc',
+  'fortinet-fortiguard-outbreak', 'whois-rdap', 'mitre-attack', 'cisa-advisory',
+] as const;
+const enrichEntries: Allowed[] = ENRICH_CONNECTORS.map((connector) => ({
+  tool: 'run_connector_operation', args: { connector }, required: false,
+  // soft: a declined guess (an op name the agent had to guess, e.g. whois_ip or a
+  // list_operations_placeholder) reaches the agent as a decline message it learns from,
+  // and the turn goes on -- enrichment is optional, so guessing must not fail the step
+  // (2026-12-01: two runs died on optional enrichment guesses).
+  check: (a) => (/^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i.test(String(a.operation ?? ''))
+    ? undefined : 'only a read-only lookup is approved'),
+  soft: true,
+}));
+
 /** A failure sentence when `text` does (or does not) match. */
 const must = (text: string, re: RegExp, why: string): string[] => (re.test(text ?? '') ? [] : [why]);
 const mustNot = (text: string, re: RegExp, why: string): string[] => (re.test(text ?? '') ? [why] : []);
@@ -137,7 +174,7 @@ interface Screen { screen: string }
 export default chapter('10-agent-led-investigation', {
   devices: ['soar', 'laptop'],
   scratch: ['alerts'],
-  policy: { ...fortisoarPolicy, maskText: [...(fortisoarPolicy.maskText ?? []), UUID_TEXT, /Trace ID/] },
+  policy: fortisoarPolicy,
   // Agent turns run up to 30 minutes (fsa10-08) and the native investigation's follow-ups longer.
   stepTimeoutMs: 45 * 60 * 1000,
   steps: {
@@ -212,12 +249,10 @@ export default chapter('10-agent-led-investigation', {
           ({ held } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 2), [{
             tool: 'update_record', args: { module: 'alerts' }, required: true,
             check: (a) => refCheck(a) ?? (/closed/i.test(JSON.stringify(a.data?.status ?? '')) ? 'the page says never close the alert' : undefined),
-          }, {
-            // Enrichment is part of an investigation: a read-only reputation lookup of the alert's (documentation-range)
-            // IP. Optional: the agent may or may not reach for it.
-            tool: 'run_connector_operation', args: { connector: 'virustotal' }, required: false,
-            check: (a) => (/^(query_ip|get_ip_reputation|ip_reputation)$/i.test(String(a.operation ?? '')) ? undefined : 'only a read-only IP lookup is approved'),
-          }], { timeoutMs: 20 * 60 * 1000 }));
+          }, ...enrichEntries,
+          // rows 160: the investigation write-back's report ran 100 rows on 2026-12-01 --
+          // the default 90-row terminal cannot hold it below the prompt for the snapshot.
+          ], { tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000, rows: 160 }));
         }
         // The proof: the findings were written BACK to an investigation alert. This
         // proves the write-back is present, not that the verdict is right.
@@ -267,19 +302,96 @@ export default chapter('10-agent-led-investigation', {
       run: async (ctx): Promise<Screen> => {
         seed();
         // Starting the native investigation is one write (run_fortiai_investigation on the investigation alert); Claude's own prompt asks.
-        const prompt = promptFor(CHAPTER, PAGE, 3);
-        const run = await startClaude(await termPage(ctx), { writeFiles: false });
+        // PAGE fence 4, not 3: the page's §4 "Contain across the whole fleet" (its own unpictured
+        // prompt) sits between §2 and §6 now, so the native-compare prompt is the fourth fence
+        // (2026-12-01: fence 3 sent the agent to create the block-list record, which this step
+        // rightly denies, and the turn ended without run_fortiai_investigation).
+        const prompt = promptFor(CHAPTER, PAGE, 4);
+        // rows 460: the clip runs from the page's prompt to the LAST turn-done row, and the
+        // native-compare exchange spans several turns (trigger, the box-side wait, the
+        // follow-up fetch, the comparison, the write-back) -- the completed flow needed 366
+        // and 383 rows below the prompt on 2026-12-01, and a slower native run adds more.
+        // The default 90-row terminal cannot hold it (ch11's precedent).
+        const run = await startClaude(await termPage(ctx), { writeFiles: false, rows: 460 });
         let held: Awaited<ReturnType<typeof snapFrom>>;
         let screen = '';
         try {
           await approvedTurn(run, prompt, [
             { tool: 'run_fortiai_investigation', anyTarget: true, required: true, check: investigationRefCheck('the investigation') },
-          ], { nudge: 'Yes, go ahead.', timeoutMs: 25 * 60 * 1000 });
-          // The agent may end its turn while the native run is still going. The condition to wait on is the screen itself: only a turn
-          // that reports a verdict and a comparison is the picture. Until then ask the way a student would; each follow-up is a read.
+          ], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES, timeoutMs: 25 * 60 * 1000 });
+          // The agent may end its turn while the native run is still going. Wait the native
+          // run out ON THE BOX first: the agent's own blocking get_investigation_result(
+          // wait=true) reads race the turn budget (2026-12-01: a 24-minute follow-up expired
+          // mid-poll), and shell-ish waits (Monitor running sleep, Bash) are out of policy.
+          // One toolkit call blocks up to its own timeout argument; the follow-up prompt then
+          // carries the task id, so the agent's fetch is instant and the turn is the
+          // comparison itself.
+          // Ground-truth task id from the BOX, not the screen: the pipeline's
+          // llm_activity_logs rows carry the run id as correlationID and the run's
+          // early rows (Alert Normalization, Jailbreak Detection) embed the staged
+          // alert's uuid in their prompt. Screen prose is untrustworthy: the agent
+          // relays Claude Code's own MCP bookkeeping id ("MCP task kj58crad5
+          // (fortisoar-lab/...) completed") as "(task kj58crad5)", and polling THAT
+          // 404s -- my first follow-up handed the agent such a dead id and the turn
+          // burned its budget on errors (2026-12-01). Rows can lag the run start,
+          // so discovery and waiting share one deadline-bounded loop; each wait
+          // round blocks briefly on the box and returns early when the run ends.
           screen = run.real.term.plainScreen();
+          const alertUuids = stagedAlerts().map((a) => a.uuid).filter((u): u is string => !!u);
+          const badIds = new Set<string>();
+          const probe = (id: string) => toolkit('get_investigation_result', { task_id: id, wait: false }) as { finished?: boolean } | undefined;
+          // Cheap first source: a uuid the agent relayed in prose ("(task <id>)"),
+          // probed against the box -- the bookkeeping ids it sometimes relays fail here.
+          let tid = [...screen.matchAll(/\(task ([0-9a-f-]{6,})\)/gi)]
+            .map((m) => m[1]).find((c) => { try { probe(c); return true; } catch { return false; } });
+          const deadline = Date.now() + 12 * 60 * 1000;
+          for (let round = 0; !tid?.length || Date.now() < deadline; round++) {
+            if (!tid) {
+              try {
+                const page = toolkit('query_records', {
+                  module: 'llm_activity_logs', fields: ['correlationID', 'prompt'], limit: 40,
+                  sort: [{ field: 'id', order: 'desc' }],
+                }) as { members?: Array<{ correlationID?: string; prompt?: string }> } | Array<{ correlationID?: string; prompt?: string }>;
+                const rows = Array.isArray(page) ? page : (page.members ?? []);
+                // The run's own rows embed the staged alert's uuid; the correlationID is the
+                // pollable id. Non-investigation rows can name a staged alert too (the sanity
+                // harness looks one up), so require a uuid-shaped id and probe before trusting.
+                const mine = rows.filter((r) => r.correlationID && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(r.correlationID)
+                  && !badIds.has(r.correlationID) && typeof r.prompt === 'string'
+                  && alertUuids.some((u) => r.prompt!.includes(u)));
+                for (const row of mine) {
+                  try { probe(row.correlationID!); tid = row.correlationID; break; }
+                  catch { badIds.add(row.correlationID!); }
+                }
+              } catch { /* logs not queryable: prose candidates and the generic prompt remain */ }
+            }
+            if (tid) {
+              try {
+                const inv = probe(tid) ?? {};
+                if (inv.finished !== false) {
+                  toolkit('get_investigation_result', { task_id: tid, wait: true, timeout: 150 });
+                  break;   // terminal: the verdict is on the box
+                }
+              } catch { badIds.add(tid!); tid = undefined; }   // wrong id: keep discovering
+            }
+            if (Date.now() >= deadline) break;
+            await new Promise((r) => setTimeout(r, 15_000));
+          }
+          const fetchHint = tid
+            ? `Poll the AI investigation (task ${tid}) with get_investigation_result(task_id='${tid}') -- it has finished on the box -- then compare its verdict with yours: where do you agree, where do you differ, and why?`
+            : 'Is the AI investigation finished now? Poll it with get_investigation_result using the task_id that run_fortiai_investigation returned (pass wait=true), then compare its verdict with yours.';
           for (let i = 0; i < 6 && (UNFINISHED.test(screen) || !/agree|differ/i.test(screen)); i++) {
-            await approvedTurn(run, 'Is the AI investigation finished now? If it is, compare its verdict with yours.', [], { timeoutMs: 10 * 60 * 1000 });
+            // The follow-up is mostly reads (the policy's built-ins), but the agent's natural
+            // move after comparing is to write the comparison back -- an undeclared
+            // update_record raises an ask dialog nothing answers in a read-only turn, and the
+            // turn hangs past any budget (2026-12-01: turnDone timed out at 900s with the
+            // comparison one answer away). Declare the write under the same alert guard, and
+            // budget past the agent's own blocking get_investigation_result(wait=true) read
+            // (600s inside the turn).
+            await approvedTurn(run, fetchHint, [{
+              tool: 'update_record', args: { module: 'alerts' }, required: false,
+              check: (a) => (investigationRefCheck('the write-back')(a) ?? (/closed/i.test(JSON.stringify(a.data?.status ?? '')) ? 'the page says never close the alert' : undefined)),
+            }], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000 });
             screen = run.real.term.plainScreen();
           }
           held = await snapFrom(run, prompt);
@@ -309,16 +421,19 @@ export default chapter('10-agent-led-investigation', {
         // for this server and its question tool only.
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 1), [
           { tool: 'call_registered_mcp_tool', args: { server: 'agentlab-deepwiki', tool: 'ask_wiki_question', confirm: true }, required: true },
-        ], { nudge: 'Yes, go ahead and call it.', timeoutMs: 10 * 60 * 1000 });
+        ], { nudge: 'Yes, go ahead and call it.', tolerateDeny: SHELL_POKES, timeoutMs: 10 * 60 * 1000, rows: 160 });
         await cap(ctx).agent('fsa10-04-registered-mcp-tool', held);
         return { screen };
       },
       // The answer must come from the registered server's own tool, not memory.
-      verify: (e) => [
-        ...must(e.screen, /ask_wiki_question/, 'the answer did not come from ask_wiki_question'),
-        ...must(e.screen, /SSE|Server-Sent/i, 'the answer does not name SSE'),
-        ...mustNot(e.screen, /couldn't finish|failed|RuntimeError/i, 'the turn reports a failure'),
-      ],
+      verify: (e) => {
+        const tail = answerTail(e.screen, 'which transport does streamable HTTP replace');
+        return [
+          ...must(e.screen, /ask_wiki_question/, 'the answer did not come from ask_wiki_question'),
+          ...must(e.screen, /SSE|Server-Sent/i, 'the answer does not name SSE'),
+          ...mustNot(tail, /couldn't finish|failed|RuntimeError/i, 'the turn reports a failure'),
+        ];
+      },
     },
 
     'fsa10-05-repair-playbook': {
@@ -329,16 +444,20 @@ export default chapter('10-agent-led-investigation', {
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 2), [
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab Repair Practice') },
           alertNamed('Agent Lab repair'),
-        ], { writeFiles: true, timeoutMs: 10 * 60 * 1000 });
+        ], { writeFiles: true, tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000, rows: 160 });
         // Effect: the practice playbook's newest run finished (the repair held).
         const lastRun = JSON.stringify(toolkit('last_playbook_run', { playbook: 'Agent Lab Repair Practice' }));
         await cap(ctx).agent('fsa10-05-repair-playbook', held);
         return { screen, lastRun };
       },
-      // The fix must be repair_playbook's, not a hand edit the agent fell back to.
+      // The fix must be repair_playbook's, not a hand edit the agent fell back to. A hand
+      // edit shows up as an Edit/Update tool call in the transcript; the old prose grep
+      // (/by hand|myself|no change made/) matched the agent's own REFUSALS -- "I haven't
+      // edited the YAML myself" -- and the toolkit's "no change made" status it quoted:
+      // negation-blind prose cannot judge this (2026-12-01 false positive).
       verify: (e: Screen & { lastRun: string }) => [
         ...must(e.screen, /repair_playbook/, 'the fix was not made with repair_playbook'),
-        ...mustNot(e.screen, /by hand|manually|myself|no change made/i, 'the agent fell back to a hand edit'),
+        ...mustNot(e.screen, /⏺ (Edit|MultiEdit|Update)\(/, 'the agent fell back to a hand edit'),
         ...must(e.lastRun, /finished/i, 'the practice playbook\'s newest run did not finish'),
       ],
     },
@@ -398,7 +517,7 @@ export default chapter('10-agent-led-investigation', {
           await approvedTurn(run, createPrompt, [
             { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab Heartbeat') },
             { tool: 'schedule_playbook', args: { name: 'Agent Lab heartbeat' }, required: true },
-          ], { nudge: 'Yes, go ahead.' });
+          ], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES });
           created = run.real.term.plainScreen();
           expect(created, 'claude no longer shows the collapsed tool row ("Called fortisoar-lab ...") after the turn; the outcome clip has no anchor').toMatch(TOOL_ROW);
           createdShot = await snapOutcome(run);
@@ -409,7 +528,7 @@ export default chapter('10-agent-led-investigation', {
           // Turn 2: diagnose (a read), then delete the schedule: the one write, asked by Claude's own prompt.
           await approvedTurn(run, deletePrompt, [
             { tool: 'delete_schedule', args: { name: 'Agent Lab heartbeat', confirm: true }, required: true },
-          ], { nudge: 'Yes, delete it.', timeoutMs: 10 * 60 * 1000 });
+          ], { nudge: 'Yes, delete it.', tolerateDeny: SHELL_POKES, timeoutMs: 10 * 60 * 1000 });
           expect(run.real.term.plainScreen(), 'claude no longer shows the collapsed tool row ("Called fortisoar-lab ...") after the turn; the outcome clip has no anchor').toMatch(TOOL_ROW);
           deletedShot = await snapOutcome(run);
         } finally {
@@ -464,7 +583,7 @@ export default chapter('10-agent-led-investigation', {
           { tool: 'publish_module_changes', args: { confirm: true }, anyTarget: true },
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab Lost Device Alert') },
           recordIn('create_record'), recordIn('upsert_record'), recordIn('get_or_create_record'),
-        ], { timeoutMs: 30 * 60 * 1000 });
+        ], { tolerateDeny: SHELL_POKES, timeoutMs: 30 * 60 * 1000, rows: 160 });
         // Effect: the test record exists, and the playbook raised its alert.
         const devices = rows(toolkit('search_records', { module: 'agentlab_lost_devices', term: 'LT-0042' }));
         const evidence = { screen, devices: devices.length };
@@ -506,10 +625,15 @@ export default chapter('10-agent-led-investigation', {
         }
         return { screen };
       },
-      verify: (e) => [
-        ...must(e.screen, /Tag Agent Lab Alerts|playbook/i, 'the forensics answer does not name the playbook'),
-        ...mustNot(e.screen, /couldn't|could not read/i, 'the agent could not read the record history'),
-      ],
+      verify: (e) => {
+        // The answer is the timeline after the typed prompt; an early mid-turn
+        // "couldn't read X, retrying" note is the journey, not the answer.
+        const tail = answerTail(e.screen, 'Build a timeline for the alert');
+        return [
+          ...must(tail, /Tag Agent Lab Alerts|playbook/i, 'the forensics answer does not name the playbook'),
+          ...mustNot(tail, /couldn't|could not read/i, 'the agent could not read the record history'),
+        ];
+      },
     },
 
     'fsa10-10-staging-vs-production': {
@@ -540,7 +664,7 @@ export default chapter('10-agent-led-investigation', {
       verify: (e) => (e.screen === '' ? [] : [
         ...must(e.screen, /staging/i, 'the answer does not name staging'),
         ...must(e.screen, /production/i, 'the answer does not name production'),
-        ...mustNot(e.screen, /could not reach|unknown instance|couldn't/i, 'the agent could not reach a box'),
+        ...mustNot(answerTail(e.screen, 'Compare the FortiSOAR instances'), /could not reach|unknown instance|couldn't/i, 'the agent could not reach a box'),
       ]),
     },
 
@@ -712,11 +836,10 @@ export default chapter('10-agent-led-investigation', {
       await expect(heading, 'the decision modal did not title the gate with the IP').toContainText(GATE_IP, { timeout: 30_000 });
       // Crop to the dialog: the dashboard behind it carries the box's help widget
       // (contact e-mail, internal links) that has nothing to do with this step.
-      // The scan still reads the whole page, so the widget is masked for it.
+      // The scan still reads the whole page.
       await soar.shot('fsa10-11-approval-gate', {
         highlight: heading,
         crop: modal,
-        mask: [page.locator('.widget-wrapper-element', { hasText: 'Need Help?' })],
         expect: GATE_IP,
       });
       // Reject in the UI, like the page asks the reader to.
@@ -744,12 +867,19 @@ async function labTurn(n: number): Promise<{ agent: Awaited<ReturnType<typeof la
 const UNFINISHED = /still (running|in progress|processing)|not (yet )?(finished|complete|ready)|in progress|check back/i;
 /** fsa10-03's judge: the comparison rests on a native run that finished, not a provisional one. */
 function nativeCompareFailures(e: Screen): string[] {
+  // Judge only the agent's LAST answer: the screen is cumulative scrollback, and the
+  // investigation's early, honest "still running in the background" progress note poisons
+  // whole-screen mustNots forever -- a textbook comparison failed both on scrollback alone
+  // (2026-12-01). The follow-up prompt's "compare its verdict with yours" is the last turn
+  // boundary; the tail after it is the agent's final answer.
+  const cut = e.screen.lastIndexOf('compare its verdict with yours');
+  const tail = cut >= 0 ? e.screen.slice(cut) : e.screen;
   return [
-    ...mustNot(e.screen, UNFINISHED, 'the native investigation never reported a verdict'),
+    ...mustNot(tail, UNFINISHED, 'the native investigation never reported a verdict'),
     // The comparison must rest on a native run the agent actually started.
-    ...must(e.screen, /agree|differ/i, 'the turn does not compare the two verdicts'),
+    ...must(tail, /agree|differ/i, 'the turn does not compare the two verdicts'),
     // A comparison against a verdict that never arrived is not the page's result.
-    ...mustNot(e.screen, /provisional|returned early|Tooling problems|keep polling|still running|404/i, 'the comparison rests on a verdict that never arrived'),
+    ...mustNot(tail, /provisional|returned early|Tooling problems|keep polling|still running|404/i, 'the comparison rests on a verdict that never arrived'),
   ];
 }
 

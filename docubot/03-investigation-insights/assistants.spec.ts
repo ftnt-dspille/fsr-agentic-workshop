@@ -29,7 +29,7 @@ import { anyStepSelected, shouldRunStep, SCRUB } from 'docubot';
 
 test.describe.configure({ mode: 'serial' });
 
-const SPEND = process.env.SPEND_AI === '1';
+const SPEND = process.env.DOCUBOT_SPEND_AI === '1' || process.env.SPEND_AI === '1';
 // Record pages and the monitor show dates and record UUIDs as legitimate content.
 const SKIP = SCRUB.dates;
 const STEPS = [
@@ -148,7 +148,6 @@ test('chapter 3 - chat with the assistants', async ({ gui, capture }) => {
       onCard: async () => {
         await capture.shot(soar, 'fsa03-23-agentic-assistant-approval', {
           ...SKIP,
-          mask: [soar.locator('.arg-desc', { hasText: /1\.1\.1\.1|2\.2\.2\.2/ })],
         });
       },
     });
@@ -235,7 +234,6 @@ test('chapter 3 - chat with the assistants', async ({ gui, capture }) => {
       onCard: async () => {
         await capture.shot(soar, 'fsa03-25-agentic-assistant-approve', {
           ...SKIP,
-          mask: [soar.locator('.arg-desc', { hasText: /1\.1\.1\.1|2\.2\.2\.2/ })],
         });
       },
     });

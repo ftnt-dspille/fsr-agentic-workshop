@@ -81,6 +81,19 @@ function publishPlaybookIfAbsent(): void {
 async function openToolList(soar: Page): Promise<string> {
   const uuid = await openOrgContextRecord(soar, 'TOOL_LIST').catch(() => null);
   expect(uuid, 'no TOOL_LIST org-context record: seed it with DOCUBOT_SEED=1').toBeTruthy();
+  // The record's grid pages its rows behind a "View More" link; expand until all nine
+  // default rows render (a box that shows them all at once has no link and is untouched).
+  for (let round = 0; round < 4; round++) {
+    let allVisible = true;
+    for (const label of DEFAULT_TOOL_ROWS) {
+      if (!(await soar.getByText(label, { exact: false }).first().isVisible().catch(() => false))) { allVisible = false; break; }
+    }
+    if (allVisible) break;
+    const more = soar.getByRole('link', { name: 'View More' }).first();
+    if (!(await more.isVisible().catch(() => false))) break;
+    await more.click();
+    await soar.waitForTimeout(500);
+  }
   for (const label of DEFAULT_TOOL_ROWS) {
     await expect(soar.getByText(label, { exact: false }).first()).toBeVisible({ timeout: 20_000 });
   }
@@ -275,7 +288,6 @@ test('chapter 4 - remote fortisoar config', async ({ gui, capture }) => {
     const hostname = hostPort.replace(/:\d+$/, '');
     const login = pyfsrEnv().FSR_USERNAME ?? '';
     await capture.shot(soar, 'fsa04-01-remote-fortisoar-config', {
-      mask: [soar.locator('input[type=password]')],
       showAs: { [hostPort]: 'fortisoar.example.com', [hostname]: 'fortisoar.example.com', ...(login ? { [login]: 'agentlab' } : {}) },
       scrubSkip: ['date-or-time'],
     });

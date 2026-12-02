@@ -123,6 +123,33 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     const info = JSON.parse(fs.readFileSync(path.join(conndir, 'info.json'), 'utf8'));
     expect(info.operations.map((o: any) => o.operation)).toContain('get_joke');
     expect(fs.readFileSync(path.join(conndir, 'operations.py'), 'utf8')).toContain('get_joke');
+
+    // The deploy prompt configures `server` (the page's wording, the scaffold template's
+    // field). The agent's edit sometimes rewires the code to another key (2026-12-01: a
+    // check_health that read a different field made the box healthcheck probe '/' and
+    // fsa09-04's effect check fail, with the agent merely reporting the failure). The
+    // page promises the scaffold keeps its server configuration field, so hold the
+    // scaffold to it before deploy: if the edit broke the linkage, the same agent
+    // repairs it (an off-camera turn -- the pictured scaffold stays as captured).
+    const opsSource = (): string => fs.readFileSync(path.join(conndir, 'operations.py'), 'utf8');
+    const fieldIsServer = (): boolean =>
+      (((JSON.parse(fs.readFileSync(path.join(conndir, 'info.json'), 'utf8')).configuration ?? {}).fields ?? []) as Array<{ name?: string }>)
+        .some((f) => f.name === 'server');
+    const fnReadsServer = (fn: string): boolean => {
+      const m = opsSource().match(new RegExp(`def ${fn}\\b[\\s\\S]*?(?=\\ndef |$)`));
+      return !!m && /['"]server['"]/.test(m[0]);
+    };
+    if (!fieldIsServer() || !fnReadsServer('check_health') || !fnReadsServer('get_joke')) {
+      await agent.turn(
+        'Your edits broke the scaffold\'s server configuration field. The health check and '
+        + 'get_joke must both read the server field (config.get("server")) and use it as the '
+        + 'base URL, and info.json must keep the server field. Fix operations.py and info.json '
+        + 'so they do, then show me the changed lines.',
+      );
+    }
+    expect(fieldIsServer(), `info.json lost the scaffold's server configuration field: ${JSON.stringify(info.configuration ?? {})}`).toBe(true);
+    expect(fnReadsServer('check_health'), `check_health does not read the server field:\n${opsSource()}`).toBe(true);
+    expect(fnReadsServer('get_joke'), `get_joke does not read the server field:\n${opsSource()}`).toBe(true);
   });
 
   if (shouldRunStep('fsa09-04-deploy-connector')) await test.step('fsa09-04-deploy-connector', async () => {
@@ -137,7 +164,21 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
         check: (a) => (`${a.path ?? ''} ${a.name ?? ''}`.includes(DADJOKE) ? undefined : `the install is not ${DADJOKE}`),
       },
       ...configTools(DADJOKE),
-    ], { nudge: 'Yes, go ahead and install it.', keepCwd: true, bash: PACKAGE_SHELL });
+    // rows 160: the turn's whole scrollback (packaging output, both dialogs, the closing
+    // install/config/health prose) must fit below the prompt for the snapshot (2026-12-01:
+    // the default 90 threw "the picture cannot start at the prompt"; ch11's precedent).
+    ], { nudge: 'Yes, go ahead and install it.', keepCwd: true, bash: PACKAGE_SHELL, rows: 160 });
+    // The install writes the new files, but the box's long-lived integrations workers
+    // keep serving the previously imported module (the ghost-bytecode bug -- the page's
+    // own troubleshooting row "runs the old code after a reinstall"). On a lab box that
+    // has seen earlier runs the healthcheck would otherwise grade the PREVIOUS scaffold
+    // (2026-12-01: correct code on disk, health still probing '/'). The supported
+    // SSH-free recycle is a republish; the configuration re-links to the republished
+    // connector entity a moment later, so poll the healthcheck briefly.
+    toolkit('republish_connector', { connector: DADJOKE });
+    await pollUntil('the republished connector healthchecks Available', () => (
+      JSON.stringify(toolkit('healthcheck_connector', { connector: DADJOKE })).includes('Available') ? true : null
+    ), { timeoutMs: 60_000, intervalMs: 5_000, message: 'the connector never healthchecked Available after the republish recycle' });
     const health = toolkit('healthcheck_connector', { connector: DADJOKE });
     expect(JSON.stringify(health)).toContain('Available');
     await capture.agent('fsa09-04-deploy-connector', held);

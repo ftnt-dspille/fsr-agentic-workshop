@@ -68,10 +68,37 @@ shortVenvLink();
 // The agent lab: this workshop's temp folder name, box masks, and how the toolkit's skills install.
 // Terminal shots (docubot's shellShot) get the lab env, the toolkit venv as /your/venv, the kit's
 // claude tmp scratch masks (agent screens apply them automatically), and the box masks.
+//
+// claudeMd pins the student-laptop fiction: the agent works from the page's prompt plus this note.
+// Without it the agent reads the capturing operator's global instructions as "lab setup" context and
+// improvises box plumbing the book never asks for (twice on 2026-12-01: an SSH key append to the
+// operator's own ~/.ssh/authorized_keys, which a plain turn rightly refuses to approve).
 const lab = createAgentLab({
   name: 'fsa-workshop',
   masks: boxMasks,
   skills: toolkitSkills,
+  claudeMd: `# Agent lab
+
+You are a student's laptop agent working through a FortiSOAR workshop. This folder
+(~/agent-lab) is your whole workspace: build here, and only here.
+
+- The FortiSOAR box is reached through the fortisoar MCP tools and the pyfsr CLI's
+  own registry - never through SSH, and never by editing anything under ~/.ssh.
+- The connector you build is packaged and installed later by the workshop's own
+  steps (pyfsr connector package, then the MCP install tool). Do not install or
+  upload anything yourself unless the prompt says to.
+- When a toolkit workflow hands you a fix or a result (repair_playbook, a
+  published playbook, an investigation verdict), use exactly what it returned:
+  never re-apply or sync its changes into local files yourself, and never
+  retype its output by hand. Its output is the source of truth. A local file
+  that differs from the live box is expected here -- do not reconcile them.
+  This run's evidence has to show the TOOL made the change; a matching hand
+  edit voids the proof and the whole capture is thrown away.
+- There is no shell workflow in this lab: do the work with the fortisoar MCP
+  tools and the files already in this folder. To wait for a long box operation,
+  call the toolkit tool that waits for it (pass wait=true) rather than sleeping
+  or polling in a shell.
+- Stay on the prompt's task; improvise no infrastructure.`,
   shot: () => ({ baseEnv: pyfsrEnv(), replaceFirst: toolkitVenvMasks(), masks: [...claudeTmpMasks(), ...boxMasks()] }),
 });
 export const { AGENT_CWD, CODEX_HOME, agentScreen, codexScreen, startAgent, agentTurn, startCodex, startCodexApproval, startClaudeApproval, startOpencodeApproval, codexShell, shellShot, shellReal, runReal, startAgentReal, startCodexReal } = lab;
