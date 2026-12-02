@@ -97,17 +97,25 @@ def wait_task(call, task, what: str) -> bool:
 
 
 def delete_row(call, name: str) -> bool:
-    res = call("exec", "/dvm/cmd/del/device",
-               **{"data": {"adom": "root", "flags": ["create_task"], "device": [{"name": name}]}})
-    status = res.get("status") or {}
-    code = status.get("code", -1)
-    if code != 0:
-        log(f"FAILED: deleting {name}: {status.get('message') or json.dumps(status)[:120]} (code {code})")
-        return False
-    task = (res.get("data") or {}).get("taskid") if isinstance(res.get("data"), dict) else None
-    if task is not None and not wait_task(call, task, f"deleting {name}"):
-        return False
-    return True
+    # /dvm/cmd/del/device takes the device NAME as a plain string; a list of {"name": ...} objects is
+    # rejected with -20002 (invalid argument), and leaving out adom gives -10. If the single-device form
+    # is still refused, fall back to the bulk form, which does take a member list.
+    shapes = [
+        ("/dvm/cmd/del/device", {"adom": "root", "device": name, "flags": ["create_task", "nonblocking"]}),
+        ("/dvm/cmd/del/dev-list", {"adom": "root", "flags": ["create_task", "nonblocking"],
+                                   "del-dev-member-list": [{"name": name, "vdom": "root"}]}),
+    ]
+    status: dict = {}
+    for url, data in shapes:
+        res = call("exec", url, data=data)
+        status = res.get("status") or {}
+        if status.get("code", -1) != 0:
+            continue
+        task = (res.get("data") or {}).get("taskid") if isinstance(res.get("data"), dict) else None
+        return task is None or wait_task(call, task, f"deleting {name}")
+    log(f"FAILED: deleting {name}: {status.get('message') or json.dumps(status)[:120]} "
+        f"(code {status.get('code', -1)})")
+    return False
 
 
 def main() -> int:
