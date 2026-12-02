@@ -14,7 +14,7 @@ Your agent connects to FortiSOAR through the fsr-agentic-toolkit MCP server. The
 You need Python 3.10 or later, and [uv](https://docs.astral.sh/uv/) or pip. Then run:
 
 ```bash
-pip install "fsr-agentic-toolkit==0.2.3" "pyfsr>=0.35.0"
+pip install "fsr-agentic-toolkit==0.3.1" "pyfsr>=0.37.0"
 ```
 
 ## 2. Check the box registration
