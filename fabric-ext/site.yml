@@ -36,6 +36,33 @@
       ansible.builtin.debug:
         msg: "ext-check: gate {{ status.meta.results.hostname | default('?') }} answers, FortiOS {{ status.meta.version | default('?') }}"
 
+    - name: Wait until pyfsr is importable (fsh-py builds its venv in the background at boot)
+      ansible.builtin.command: /opt/fsh-py/bin/python -c 'import pyfsr'
+      register: pyfsr_ready
+      changed_when: false
+      failed_when: false
+      retries: 45
+      delay: 20
+      until: pyfsr_ready.rc == 0
+
+    # The gate's hostname is its device name everywhere in the lab (FortiAnalyzer rows, deep-health's
+    # expected gates, the fortigatev2 configuration name), so it comes from the gate itself -- nothing
+    # lab-specific is written here. Each run ROTATES this gate's key and rewrites its configuration,
+    # mirroring the packed gate-keys step this conf predates.
+    - name: Ensure FortiSOAR's API key and the fortigatev2 configuration on this gate
+      ansible.builtin.command:
+        cmd: >-
+          /opt/fsh-py/bin/python files/soar_gate_keys.py
+          --env /fabric/app/soar.env --soar-wait 1500
+          --gate {{ status.meta.results.hostname }}=22
+          --host {{ status.meta.results.hostname }}={{ ansible_host }}
+          --address {{ status.meta.results.hostname }}={{ ansible_host }}
+          --https {{ status.meta.results.hostname }}=443
+        chdir: "{{ playbook_dir }}"
+      delegate_to: localhost
+      register: gate_keys_result
+      changed_when: "'gate accepted the new key' in gate_keys_result.stdout"
+
 - name: Ensure the branch-ADOM FortiAnalyzer configuration and its ingestion on FortiSOAR
   hosts: localhost
   connection: local
@@ -56,3 +83,15 @@
         chdir: "{{ playbook_dir }}"
       register: faz_branch_result
       changed_when: "'created' in faz_branch_result.stdout"
+
+- name: Purge stale FortiAnalyzer device rows (leftovers of recreated devices, e.g. an old FortiMail serial)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Run the idempotent purge (logs to /fabric/logs/ext-faz-purge.log)
+      ansible.builtin.command:
+        cmd: /opt/fsh-py/bin/python files/faz_purge_stale.py
+        chdir: "{{ playbook_dir }}"
+      register: faz_purge_result
+      changed_when: "'deleted' in faz_purge_result.stdout"
