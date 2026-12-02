@@ -35,3 +35,24 @@
     - name: Report it
       ansible.builtin.debug:
         msg: "ext-check: gate {{ status.meta.results.hostname | default('?') }} answers, FortiOS {{ status.meta.version | default('?') }}"
+
+- name: Ensure the branch-ADOM FortiAnalyzer configuration and its ingestion on FortiSOAR
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Wait until pyfsr is importable (fsh-py builds its venv in the background at boot)
+      ansible.builtin.command: /opt/fsh-py/bin/python -c 'import pyfsr'
+      register: pyfsr_ready
+      changed_when: false
+      failed_when: false
+      retries: 45
+      delay: 20
+      until: pyfsr_ready.rc == 0
+
+    - name: Run the idempotent faz-branch setup (waits for FortiSOAR itself; logs to /fabric/logs/ext-faz-branch.log)
+      ansible.builtin.command:
+        cmd: /opt/fsh-py/bin/python files/soar_branch_faz.py
+        chdir: "{{ playbook_dir }}"
+      register: faz_branch_result
+      changed_when: "'created' in faz_branch_result.stdout"
