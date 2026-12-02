@@ -119,8 +119,11 @@ def soar_ready(env: dict[str, str]) -> str | None:
 
 def targets() -> dict[str, callable]:
     t: dict[str, callable] = {}
-    for pair in (os.environ.get("SOAR_GATES") or "").split():
-        name, _, ip = pair.partition("=")
+    # SOAR_GATES ("name=ip") in newer onboard.env files; older packed ones only have GATES ("ip:adom").
+    gates = [p.partition("=")[::2] for p in (os.environ.get("SOAR_GATES") or "").split()] or \
+        [(f"gate {g.partition(':')[0]}", g.partition(":")[0]) for g in (os.environ.get("GATES") or "").split()] or \
+        ([(f"gate {os.environ['FGT_IP']}", os.environ["FGT_IP"])] if os.environ.get("FGT_IP") else [])
+    for name, ip in gates:
         t[name] = lambda ip=ip: https_answers(ip) or ssh_banner(ip)
     for name, prefix in (("FortiManager", "FMG"), ("Enterprise_FortiAnalyzer", "FAZ")):
         ip, pw = os.environ.get(prefix + "_IP"), os.environ.get(prefix + "_PASSWORD")
