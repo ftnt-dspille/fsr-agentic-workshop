@@ -83,6 +83,14 @@ end
 next
 end
 execute api-user generate-key {USER}""".splitlines()
+
+# The gates rate-limit management HTTP per source. The SOAR's health-check retry bursts (and any other
+# auth burst from one address) can trip that limiter, after which the gate answers every request from
+# that source with an empty 401 even though the key and the api-user trusthosts are fine. Exempt
+# authentication requests so retry bursts cannot lock a caller out of a gate.
+GLOBAL_CLI = """config system global
+    set admin-http-rate-limit-exempt-auth enable
+end""".splitlines()
 SSH_OPTS = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
             "-o", "ControlPath=none", "-o", "KexAlgorithms=+diffie-hellman-group14-sha1",
             "-o", "HostKeyAlgorithms=+ssh-rsa", "-o", "PubkeyAuthentication=no", "-o", "NumberOfPasswordPrompts=1"]
@@ -145,8 +153,9 @@ VERIFY_DELAYS = (0, 3, 6, 12, 24, 30)
 HEALTH_DELAYS = (3, 5, 10, 20, 30, 60)
 
 
-def make_key(host: str, port: str, password: str) -> tuple[str | None, str]:
-    """Run CLI over an interactive pty; answer password and y/n prompts. Returns (key, scrubbed transcript tail)."""
+def make_key(host: str, port: str, password: str, cli: list[str] | None = None) -> tuple[str | None, str]:
+    """Run CLI over an interactive pty; answer password and y/n prompts. Returns (key, scrubbed transcript tail).
+    With ``cli`` the given commands run instead of the key template (used for the rate-limit exemption)."""
     prefix, askenv = ssh_password_prefix()
     env = dict(os.environ, SSHPASS=password, **askenv)
     master, slave = pty.openpty()
@@ -174,11 +183,12 @@ def make_key(host: str, port: str, password: str) -> tuple[str | None, str]:
                     return buf, "prompt"
         return buf, "timeout"
 
+    lines = CLI if cli is None else cli
     key = None
     try:
         out, state = read()
         log += out
-        for line in CLI:
+        for line in lines:
             os.write(master, (line + "\n").encode())
             out, state = read()
             while state in ("yn", "pw"):
@@ -308,6 +318,9 @@ def main() -> int:
             print(f"[{name}] no host/address (pass --pod or --host, and --address, or a mgmt link in intent.yaml)")
             failed += 1
             continue
+        _, gtail = make_key(host, port, password, cli=GLOBAL_CLI)
+        if re.search(r"Command fail|parse error", gtail):
+            print(f"[{name}] could not exempt auth from the gate's HTTP rate limit ({gtail.strip()[-90:]!r})")
         key, tail = make_key(host, port, password)
         if not key:
             print(f"[{name}] FAILED: no key. Last output: {tail!r}"); failed += 1; continue
