@@ -49,6 +49,7 @@ import time
 import urllib.error
 import urllib.request
 import warnings
+from datetime import datetime, timezone
 from pathlib import Path
 
 warnings.filterwarnings("ignore")
@@ -246,6 +247,46 @@ def healthcheck_with_backoff(client, name: str):
     return False, h
 
 
+REBOOT_MARK_DIR = Path("/tmp/gate-keys-rebooted")  # /tmp: cleared when the controller itself reboots
+REBOOT_WAIT_S = 900
+
+
+def heal_stuck_gate(client, name: str, host: str, ssh_port: str, https_port: str, key: str, password: str, h):
+    """A gate that answers 200 to the key itself while FortiSOAR still gets 401 after the whole backoff has a
+    wedged auth state (seen after its per-source HTTP rate limiter tripped): nothing short of a reboot clears
+    it. Reboot it once per controller boot, wait for it, re-check the key, re-run the health check."""
+    if os.environ.get("NO_GATE_REBOOT") == "1":
+        print(f"[{name}] stuck-gate reboot skipped (NO_GATE_REBOOT=1)")
+        return False, h
+    mark = REBOOT_MARK_DIR / name
+    if mark.exists():
+        print(f"[{name}] already rebooted once this boot; not rebooting again")
+        return False, h
+    still, status = verify_gate_key(host, https_port, key)
+    if not still:
+        print(f"[{name}] gate no longer accepts the key either ({status}): not a wedged gate, no reboot")
+        return False, h
+    print(f"[{name}] gate accepts the key ({status}) but FortiSOAR is refused: rebooting the wedged gate once")
+    REBOOT_MARK_DIR.mkdir(parents=True, exist_ok=True)
+    mark.write_text(datetime.now(timezone.utc).isoformat() + "\n")
+    try:
+        make_key(host, ssh_port, password, cli=["execute reboot"])
+    except OSError:
+        pass  # the gate drops the SSH session as it goes down
+    time.sleep(60)
+    deadline = time.time() + REBOOT_WAIT_S
+    while time.time() < deadline:
+        back, status = verify_gate_key(host, https_port, key)
+        if back:
+            print(f"[{name}] gate back after reboot, key accepted ({status})")
+            ok, h = healthcheck_with_backoff(client, name)
+            print(f"[{name}] after reboot: fortigatev2 {h.status}")
+            return ok, h
+        time.sleep(15)
+    print(f"[{name}] gate did not come back with the key within {REBOOT_WAIT_S // 60} min ({status})")
+    return False, h
+
+
 def store(path: Path, name: str, value: str) -> None:
     env = load_env(path)
     env[name] = value
@@ -269,6 +310,10 @@ def main() -> int:
     ap.add_argument("--verify-tls", action="store_true",
                     help="verify FortiSOAR's and the gates' TLS certificates (off by default: lab boxes are self-signed)")
     ap.add_argument("--connector-dir", type=Path, help="install fortigatev2 from this source folder if missing")
+    ap.add_argument("--reboot-stuck", action="store_true",
+                    help="reboot a gate ONCE when it accepts the new key itself but still refuses FortiSOAR after "
+                         "the full health-check backoff (its auth state is wedged; only a reboot clears it). "
+                         "NO_GATE_REBOOT=1 in the environment turns this off, e.g. during a live class")
     a = ap.parse_args()
     password = os.environ.get("FGT_PASSWORD")
     if not password:
@@ -348,6 +393,8 @@ def main() -> int:
                 c.connectors.upsert_configuration("fortigate-firewall", scfg, name=name, default=bool(stock.default))
                 print(f"[{name}] stock fortigate-firewall '{name}': key updated")
         ok, h = healthcheck_with_backoff(c, name)
+        if not ok and a.reboot_stuck:
+            ok, h = heal_stuck_gate(c, name, host, port, https_ports.get(name, "443"), key, password, h)
         failed += 0 if ok else 1
         print(f"[{name}] fortigatev2 '{name}': {h.status}" + ("" if ok else f" | {str(h.message)[:120]}"))
     return 1 if failed else 0

@@ -5,6 +5,37 @@
 # logins come from its environment). Push new steps here; no device config rebuild needed.
 # Keep steps idempotent: they run on every boot, for every gate.
 
+# FIRST: the controller boots while the rest of the fabric is still installing, and nothing re-runs this after
+# the install finishes. So wait until every VM answers its real service (gates, FMG/FAZ JSON-RPC login,
+# FortiSOAR API, the other guests) before any step below touches the lab. Quick once the fabric is up.
+# On timeout it logs what was missing and lets the later steps try anyway (each has its own waits): a
+# half-healed lab beats one nobody touched.
+- name: Wait until the whole fabric is installed and serving
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Wait until pyfsr is importable (fsh-py builds its venv in the background at boot)
+      ansible.builtin.command: /opt/fsh-py/bin/python -c 'import pyfsr'
+      register: pyfsr_ready
+      changed_when: false
+      failed_when: false
+      retries: 45
+      delay: 20
+      until: pyfsr_ready.rc == 0
+
+    - name: Wait for every fabric VM (logs to /fabric/logs/ext-fabric-ready.log)
+      ansible.builtin.command:
+        cmd: /opt/fsh-py/bin/python files/fabric_ready.py
+        chdir: "{{ playbook_dir }}"
+      register: fabric_ready
+      changed_when: false
+      failed_when: false
+
+    - name: Report fabric readiness
+      ansible.builtin.debug:
+        msg: "{{ fabric_ready.stdout_lines[-1] | default('fabric_ready.py printed nothing') }}"
+
 - name: Record that the GitHub extension phase ran
   hosts: localhost
   connection: local
@@ -48,7 +79,8 @@
     # The gate's hostname is its device name everywhere in the lab (FortiAnalyzer rows, deep-health's
     # expected gates, the fortigatev2 configuration name), so it comes from the gate itself -- nothing
     # lab-specific is written here. Each run ROTATES this gate's key and rewrites its configuration,
-    # mirroring the packed gate-keys step this conf predates.
+    # mirroring the packed gate-keys step this conf predates. --reboot-stuck: a gate that accepts its new key
+    # itself but still refuses FortiSOAR after the full backoff is rebooted once (NO_GATE_REBOOT=1 skips it).
     - name: Ensure FortiSOAR's API key and the fortigatev2 configuration on this gate
       ansible.builtin.command:
         cmd: >-
@@ -58,6 +90,7 @@
           --host {{ status.meta.results.hostname }}={{ ansible_host }}
           --address {{ status.meta.results.hostname }}={{ ansible_host }}
           --https {{ status.meta.results.hostname }}=443
+          --reboot-stuck
         chdir: "{{ playbook_dir }}"
       delegate_to: localhost
       register: gate_keys_result
