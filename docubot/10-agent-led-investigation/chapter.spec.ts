@@ -168,6 +168,14 @@ const OPEN_WORK = 'Agent Lab Open Work';
 const WIDGET_DEC = String.raw`(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
 // Claude Code tells every session to keep temporary files in its own scratchpad, so a widget build writes a
 // check script there; the policy refuses it (lab writes stay in the lab folder) and the agent carries on.
+// macOS temp paths on an agent's screen (its lab folder, the page check's screenshots), as each line shows them.
+const tempPaths = (screen: string): string[] =>
+  [...new Set(screen.match(/(?:\/private)?\/var\/folders\/[^\s)\]`'"]+|(?<![\w.~-])(?:\/private)?\/tmp\/[^\s)\]`'"]+/g) ?? [])];
+// The lab box's own name: an agent that checks where it deployed may print it in its answer.
+const labHostTerms = (): string[] => {
+  const url = pyfsrEnv().FSR_BASE_URL ?? '';
+  try { const host = new URL(url.includes('://') ? url : `https://${url}`).hostname; return host ? [host] : []; } catch { return []; }
+};
 const WIDGET_POKES = /^(Bash|Monitor|McpTask\w*|Write|Edit)$/;
 const WIDGET_SHELL = { segments: [
   String.raw`npm (?:install|i|test)(?: [\w@./=-]+)*${WIDGET_DEC}`,
@@ -861,17 +869,32 @@ export default chapter('10-agent-led-investigation', {
           { tool: 'create_dashboard', args: { name: OPEN_WORK }, required: 'dashboard' },
           { tool: 'update_dashboard', args: { dashboard: OPEN_WORK } },
         // A full widget build's transcript ran 615 rows; the picture must start at the prompt.
-        ], { tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL });
+        ], { tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
+          // The answer names the lab folder and the render's temp files. Full redaction also refuses the widget's
+          // picklist ids as key-like tokens, so box only the temp paths the screen shows (each line's piece of them).
+          snap: (run) => run.real.snap({ startAt: TOOL_ROW, lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }) });
         const placed = openWorkTile();
-        const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: placed ? openWorkRecount() : null, shown: '' };
+        const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: null as OpenWork | null, shown: '' };
         if (!placed) return evidence;   // verify names the failure
         const soar = await open(ctx);
         await gotoDashboards(soar.page);
         await selectDashboard(soar.page, OPEN_WORK);
-        const want = String(evidence.truth!.expected);
-        await expect(soar.page.getByText(want, { exact: true }).first()).toBeVisible({ timeout: 60_000 });
-        evidence.shown = want;
-        await soar.shot('fsa10-13-dashboard-widget-dashboard', { expect: want });
+        // The lab box raises alerts on its own (system playbooks), so the count can move during the step: read the
+        // tile's number, then recount; the number must equal the recount from just before or just after the read.
+        const tileNumber = async (): Promise<string> => {
+          for (const end = Date.now() + 60_000; Date.now() < end; await soar.page.waitForTimeout(1000)) {
+            for (const text of await soar.page.locator('.widget-placement').allInnerTexts()) {
+              const line = text.split('\n').map((l) => l.trim()).find((l) => /^\d[\d,]*$/.test(l));
+              if (line) return line.replace(/,/g, '');
+            }
+          }
+          return '';
+        };
+        const before = openWorkRecount();
+        evidence.shown = await tileNumber();
+        const after = openWorkRecount();
+        evidence.truth = String(after.expected) === evidence.shown ? after : before;
+        await soar.shot('fsa10-13-dashboard-widget-dashboard', { expect: evidence.shown || /\d/ });
         // The settings form, opened from edit mode and discarded: nothing is saved.
         await enterEditMode(soar.page);
         await soar.page.locator(`#edit-widget-${placed.wid}`).first().evaluate((b: HTMLElement) => b.click());
@@ -1110,19 +1133,29 @@ def count(module, query):
     body = {"logic": q.get("logic") or "AND", "filters": q.get("filters") or [], "aggregates": COUNT}
     rows = c.post(f"/api/query/{module}", data=body).get("hydra:member") or [{}]
     return int(rows[0].get("total") or 0)
-low = high = 0
-for module in ("alerts", "incidents"):
-    rows = c.post(f"/api/query/{module}?$limit=5000", data={"logic": "AND", "filters": [], "aggregates": COUNT + [
-        {"operator": "groupby", "field": "status.itemValue", "alias": "grp"}]}).get("hydra:member") or []
-    for r in rows:
-        name = str(r.get("grp") or "").strip().lower()
-        if name in CLOSING:
-            continue
-        high += int(r["total"])
-        if name and name != "none":
-            low += int(r["total"])
-print(json.dumps({"type": tile.type, "sources": [s["module"] for s in sources],
-                  "expected": sum(count(s["module"], s.get("query")) for s in sources), "low": low, "high": high}))
+def bounds():
+    low = high = 0
+    for module in ("alerts", "incidents"):
+        rows = c.post(f"/api/query/{module}?$limit=5000", data={"logic": "AND", "filters": [], "aggregates": COUNT + [
+            {"operator": "groupby", "field": "status.itemValue", "alias": "grp"}]}).get("hydra:member") or []
+        for r in rows:
+            name = str(r.get("grp") or "").strip().lower()
+            # high: the prompt read literally, anything not named Closed (an empty status included).
+            # low: the strict reading, a real status that is not a finishing one (Closed, Resolved, Inactive).
+            if name != "closed":
+                high += int(r["total"])
+            if name and name != "none" and name not in CLOSING:
+                low += int(r["total"])
+    return low, high
+expected = lambda: sum(count(s["module"], s.get("query")) for s in sources)
+# The lab box keeps creating alerts: take the tile's count and the bounds in one quiet window
+# (the tile's count the same before and after the bounds), up to five tries.
+for _ in range(5):
+    before = expected()
+    low, high = bounds()
+    if expected() == before:
+        break
+print(json.dumps({"type": tile.type, "sources": [s["module"] for s in sources], "expected": before, "low": low, "high": high}))
 `;
 
 const SCHED_ABSENT_PY = String.raw`

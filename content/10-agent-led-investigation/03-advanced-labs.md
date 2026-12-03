@@ -443,6 +443,7 @@ The same prompt does not always produce the same build. These differences are no
 | The widget's version is 1.0.1 or 1.0.2, not 1.0.0 | The agent looked at the page, fixed something it did not like, and redeployed. The toolkit raises the version by itself. |
 | The agent creates the dashboard with the widget already on it, instead of creating it and then adding the widget | Both ways end with the same dashboard. FortiAgent asks before either one. |
 | The number counts alerts with no status as not closed, or leaves them out | An alert with an empty status is not closed, so most agents count it. Ask the agent which rule it used; it answers from the filters it saved. |
+| A **Resolved** case counts as not closed, or it does not | Cases have no **Closed** status. Some agents treat **Resolved** as closed; others count only a status named **Closed**. The agent says which it chose. |
 | The agent asks to create test records | Your box has no cases, so the agent wants something to count. Decline, or create a case yourself, then ask it to continue. |
 
 ### Troubleshooting
