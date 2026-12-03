@@ -64,7 +64,9 @@ export const recommended = async (q: { options: { label: string }[] }) =>
 export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown> }) {
   const host = boxHost();
   const who = boxIdentity();
-  const showAs = { ...Object.fromEntries(toolkitVenvMasks()), [os.homedir()]: '/Users/student',
+  // The macOS temp root (the page check's screenshots, an agent's scratch folder), in both spellings an answer prints.
+  const tmp = fs.realpathSync(os.tmpdir()).replace(/\/+$/, '');
+  const showAs = { ...Object.fromEntries(toolkitVenvMasks()), [tmp]: '/tmp', [tmp.replace(/^\/private/, '')]: '/tmp', [os.homedir()]: '/Users/student',
     [host]: 'fortisoar.example.com', [host.replace(/:\d+$/, '')]: 'fortisoar.example.com', [who.loginid]: 'agentlab', [who.name]: 'Agent Lab' };
   return (app: FortiagentApp, id: string) => capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'] });
 }

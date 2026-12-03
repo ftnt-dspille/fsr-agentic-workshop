@@ -19,6 +19,10 @@ const LABS = '03-advanced-labs';
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
 const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent', 'fsa10-04-registered-mcp-tool-fortiagent', 'fsa10-13-dashboard-widget-fortiagent'];
 const OPEN_WORK = 'Agent Lab Open Work';
+const WIDGET_CMD = /^(?:pwd|ls(?: -[a-zA-Z]+)?(?: [\w./*-]+)*|mkdir -p [\w./-]+|cat [\w./-]+|npm (?:install|i|test)(?: [\w@./=-]+)*|npx (?:--yes )?jest(?: [\w@./=-]+)*|node [\w./-]+(?: [\w./=-]+)*)(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?)?$/;
+/** Every segment of the command (split on ; && ||) is a build command, and no path climbs out (.., ~, or absolute outside /tmp). */
+const widgetShellOk = (cmd: string): boolean =>
+  !/\.\.|~|(?:^|\s)\/(?!tmp\/|private\/tmp\/)/.test(cmd) && cmd.split(/\s*(?:;|&&|\|\|)\s*/).filter(Boolean).every((seg) => WIDGET_CMD.test(seg.trim()));
 const log = stamp('fsa10-fortiagent');
 
 type Staged = { uuid?: string; name?: string; severity?: unknown; description?: string };
@@ -52,8 +56,18 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
   const server = prepareFortiagent(log);
 
   await waitForFortiagentLock(() => withFortiagentApp(server, 'prompt', async (app, proof) => {
+    // The operator's FortiAgent may hold a second FortiSOAR-type server beside the lab's (a student's has one): a
+    // "which box?" question is answered with the lab, every other question as the page's rule (Recommended or decline).
+    const labOrRecommended = async (q: { prompt: string; options: { label: string }[] }): Promise<{ answer: RegExp } | undefined> =>
+      (/\bbox|instance|server\b/i.test(q.prompt) && q.options.some((o) => /\blab\b/i.test(o.label)) ? { answer: /\blab\b/i }
+        // FortiAgent asks what "not closed" means for cases (they have no Closed status); the page tells the student to take
+        // the first choice, the agent's own reading, which the step's recount accepts.
+        // An older wording said "cases"; an agent that still asks which module that is gets Incidents.
+        : /\bcases?\b/i.test(q.prompt) && q.options.some((o) => /^incidents?$/i.test(o.label)) ? { answer: /^incidents?$/i }
+        : /closed/i.test(q.prompt) && q.options.length ? { answer: new RegExp(`^${q.options[0].label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }
+        : recommended(q));
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
-      const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: recommended });
+      const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: labOrRecommended });
       log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
       return r;
     };
@@ -108,6 +122,11 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, LABS, 10));
         // The box writes the page allows: installing a widget, and placing or changing tiles on its one dashboard.
         await turn(allowOnly([
+          // Local writes in the agent's own folder: the widget's files, and its version bump before a redeploy.
+          [/scaffold_widget|bump_widget/, () => true],
+          // The build's own shell work in the agent's folder (look around, make the folder, the widget's tests); anything
+          // else, and any path that leaves the folder, is declined.
+          [/^bash$/, (i) => widgetShellOk(String(i.command ?? ''))],
           [/deploy_widget/, () => true],
           [/place_widget|update_dashboard/, (i) => i.dashboard === OPEN_WORK],
           [/create_dashboard/, (i) => i.name === OPEN_WORK],

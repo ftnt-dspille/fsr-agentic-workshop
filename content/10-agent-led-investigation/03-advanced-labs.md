@@ -394,8 +394,8 @@ playwright install chromium
 Give your agent this prompt:
 
 ```text
-I want one number on a dashboard: how many alerts and cases are not closed
-yet, added together. Make it a widget where I can choose the modules and add my
+I want one number on a dashboard: how many alerts and incidents are not
+closed yet, added together. Make it a widget where I can choose the modules and add my
 own filters for each one. Put it on a new dashboard called "Agent Lab Open
 Work", then show me it working: the number on the page, its settings, and
 proof that the number is right.
@@ -405,11 +405,14 @@ proof that the number is right.
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-FortiAgent asks before each step that changes the box: installing the widget, and creating the dashboard. Read what each one changes, then click **Allow once**.
+FortiAgent asks before each step that runs or writes something: creating the widget's files, running shell commands in its folder (making the folder, listing it, running the widget's tests), installing the widget, and creating the dashboard. Read what each one changes, then click **Allow once**.
+
+FortiAgent may first ask what "not closed" means for incidents, because incidents have no **Closed** status. Pick the first choice, or the one that matches how your team works; the agent builds the filters from your answer.
 
 <!-- step: fsa10-13-dashboard-widget-fortiagent -->
 <!-- capture: fsa10-13-dashboard-widget-fortiagent -->
 ![fsa10-13-dashboard-widget-fortiagent](fsa10-13-dashboard-widget-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-13-dashboard-widget -->
@@ -418,7 +421,7 @@ FortiAgent asks before each step that changes the box: installing the widget, an
 {{% /tab %}}
 {{% /tabs %}}
 
-The agent counts the open alerts and open cases through the API before it writes any code, so it knows the number the widget must show. It then builds the widget, runs its tests, installs it and places it on the dashboard. Last, it opens the dashboard in a browser and reads back the number on the tile, the widget's settings form, and any error the widget caused on the page.
+The agent counts the alerts and incidents that are not closed through the API before it writes any code, so it knows the number the widget must show. It then builds the widget, runs its tests, installs it and places it on the dashboard. Last, it opens the dashboard in a browser and reads back the number on the tile, the widget's settings form, and any error the widget caused on the page.
 
 The dashboard the agent built, in FortiSOAR:
 
@@ -432,7 +435,7 @@ Open the widget's settings (the dashboard menu, then **Edit Dashboard**, then th
 
 Why the page check matters: a widget can pass its tests and an API count and still break in the real page. Ask the agent what it would have missed without opening the dashboard.
 
-**You are done when:** the **Agent Lab Open Work** dashboard shows one number, that number equals the alerts plus the cases that are not closed, as the agent counted them, and the widget's settings list both modules.
+**You are done when:** the **Agent Lab Open Work** dashboard shows one number, that number equals the alerts plus the incidents that are not closed, as the agent counted them, and the widget's settings list both modules.
 
 ### What can vary between runs
 
@@ -443,8 +446,8 @@ The same prompt does not always produce the same build. These differences are no
 | The widget's version is 1.0.1 or 1.0.2, not 1.0.0 | The agent looked at the page, fixed something it did not like, and redeployed. The toolkit raises the version by itself. |
 | The agent creates the dashboard with the widget already on it, instead of creating it and then adding the widget | Both ways end with the same dashboard. FortiAgent asks before either one. |
 | The number counts alerts with no status as not closed, or leaves them out | An alert with an empty status is not closed, so most agents count it. Ask the agent which rule it used; it answers from the filters it saved. |
-| A **Resolved** case counts as not closed, or it does not | Cases have no **Closed** status. Some agents treat **Resolved** as closed; others count only a status named **Closed**. The agent says which it chose. |
-| The agent asks to create test records | Your box has no cases, so the agent wants something to count. Decline, or create a case yourself, then ask it to continue. |
+| A **Resolved** incident counts as not closed, or it does not | Incidents have no **Closed** status. Some agents treat **Resolved** as closed; others count only a status named **Closed**. The agent says which it chose. |
+| The agent asks to create test records | Your box has no incidents, so the agent wants something to count. Decline, or create an incident yourself, then ask it to continue. |
 
 ### Troubleshooting
 
