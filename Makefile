@@ -3,7 +3,7 @@
 HUGO ?= hugo
 PYTHON ?= python3
 
-.PHONY: help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test audit-pictures picture-review reset-lab reset-lab-check page-venv
+.PHONY: fa-restore help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test audit-pictures picture-review reset-lab reset-lab-check page-venv
 
 help:
 	@echo "serve            preview the site with drafts (hugo server -D)"
@@ -93,3 +93,9 @@ reset-lab:
 
 reset-lab-check:
 	$(PYTHON) tools/reset_lab.py --check-only
+
+fa-restore: ## Turn back on the FortiAgent MCP servers the FortiAgent tabs turned off for a wave (~/.docubot/fa-quieted.json)
+	@python3 -c "import json,os,subprocess,sys; f=os.path.expanduser('~/.docubot/fa-quieted.json'); \
+	ids=json.load(open(f)).get('ids',[]) if os.path.exists(f) else []; \
+	[subprocess.run(['fortiagent','mcp','enable',i],check=True,stdout=subprocess.DEVNULL) for i in ids]; \
+	os.path.exists(f) and os.remove(f); print('fa-restore: turned', ', '.join(ids) or 'nothing', 'back on')"

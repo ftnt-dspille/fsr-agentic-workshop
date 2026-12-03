@@ -10,6 +10,7 @@
 // is the scratch target, deleted before and after); "Always" and "Allow for this thread" are never pressed.
 //
 // Spends FortiAI turns: rides SPEND_AI=1 like the other agent turns.
+import { finishFortiagent } from '../lib/fortiagent-page';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -232,6 +233,6 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
     }, { launch: true, dismissUpdateNotice: true, log, rule: { log } }), { log });
   } finally {
     labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);
-    await FortiagentApp.quitApp();   // the normal Quit; never a kill
+    await finishFortiagent();
   }
 });

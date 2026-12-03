@@ -6,9 +6,12 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { spawn, spawnSync } from 'child_process';
 import { expect } from 'docubot';
-import type { ApprovalSheet, FortiagentApp } from 'docubot/agents';
+import { FortiagentApp, type ApprovalSheet } from 'docubot/agents';
 import { boxHost, boxIdentity, toolkitVenvMasks } from 'docubot/products/fortisoar';
 import './pageToolkit';
+
+// Every FortiAgent spec leaves the app open for the next one (see finishFortiagent); FORTIAGENT_QUIT_AFTER=1 opts out.
+if (process.env.FORTIAGENT_QUIT_AFTER !== '1') process.env.FORTIAGENT_KEEP_OPEN ??= '1';
 
 const FA = process.env.FORTIAGENT_BIN || '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent';
 
@@ -67,13 +70,52 @@ export function prepareFortiagent(log: (m: string) => void): string {
     let hit = mine();
     if (hit.length !== 1) throw new Error(`need exactly one enabled FortiAgent server running ${bin} (chapter 6 adds it); found ${hit.map((s) => s.id).join(', ') || 'none'}`);
     // A server that never connects leaves every turn without its tools: fail here, not after a silent turn.
+    // 1.0.2 reports a running server as "ready" (no app attached) or "connected" (the app open): both mean its tools are listed.
+    const up = (st?: string) => st === 'ready' || st === 'connected';
     const until = Date.now() + 60_000;
-    while (hit[0]?.status !== 'ready' && Date.now() < until) { spawnSync('sleep', ['2']); hit = mine(); } // deliberate: poll the server's status
-    if (hit[0]?.status !== 'ready') throw new Error(`FortiAgent server ${hit[0]?.id} is "${hit[0]?.status}", not ready, after 60 s; see the engine log (mcp-bridge lines)`);
+    while (!up(hit[0]?.status) && Date.now() < until) { spawnSync('sleep', ['2']); hit = mine(); } // deliberate: poll the server's status
+    if (!up(hit[0]?.status)) throw new Error(`FortiAgent server ${hit[0]?.id} is "${hit[0]?.status}", not ready or connected, after 60 s; see the engine log (mcp-bridge lines)`);
     return hit[0].id;
   });
+  phase(log, 'other servers off', 30_000, () => quietOtherServers(id, log));
   log(`server ${id}; skills: ${sk.stdout.split('\n').filter(Boolean).length} lines`);
   return id;
+}
+
+/** Servers this wave turned off, so `make fa-restore` turns exactly those back on. */
+export const QUIETED = path.join(os.homedir(), '.docubot', 'fa-quieted.json');
+
+/**
+ * Turn off every enabled MCP server except `keep` (the toolkit's). The app starts each enabled server when it connects, and
+ * live 1.0.2 the operator's built-ins (Mantis, PMDB, Outlook) held a cold start for ~35 s and the first turn ~10 s more. They
+ * stay off for the wave; each id is recorded in QUIETED first, and `make fa-restore` turns them back on.
+ */
+export function quietOtherServers(keep: string, log: (m: string) => void): void {
+  const rows = JSON.parse(fa(['mcp', 'list', '--json'])) as { id: string; enabled?: boolean }[];
+  const off = rows.filter((s) => s.enabled !== false && s.id !== keep).map((s) => s.id);
+  if (!off.length) return;
+  const had: string[] = fs.existsSync(QUIETED) ? JSON.parse(fs.readFileSync(QUIETED, 'utf8')).ids ?? [] : [];
+  fs.mkdirSync(path.dirname(QUIETED), { recursive: true });
+  fs.writeFileSync(QUIETED, JSON.stringify({ ids: [...new Set([...had, ...off])] }));   // recorded before any change
+  for (const id of off) fa(['mcp', 'disable', id]);
+  log(`preflight: turned off ${off.join(', ')} for this wave (make fa-restore turns them back on)`);
+}
+
+/** Turn the servers quietOtherServers recorded back on, then forget them. */
+export function restoreOtherServers(log: (m: string) => void = console.log): void {
+  if (!fs.existsSync(QUIETED)) { log('fa-restore: nothing recorded'); return; }
+  const ids: string[] = JSON.parse(fs.readFileSync(QUIETED, 'utf8')).ids ?? [];
+  for (const id of ids) fa(['mcp', 'enable', id]);
+  fs.rmSync(QUIETED);
+  log(`fa-restore: turned ${ids.join(', ') || 'nothing'} back on`);
+}
+
+/**
+ * End of a FortiAgent spec. The app stays open (with its debug port) for the next spec: a relaunch cost ~35 s plus ~10 s on the
+ * first turn (live 1.0.2). FORTIAGENT_QUIT_AFTER=1 quits it normally (never a kill).
+ */
+export async function finishFortiagent(): Promise<void> {
+  if (process.env.FORTIAGENT_QUIT_AFTER === '1') await FortiagentApp.quitApp();
 }
 
 /** The step's own writes, and nothing else: tool name plus a check on the engine's real input. */
