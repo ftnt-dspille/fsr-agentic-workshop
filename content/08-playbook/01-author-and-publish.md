@@ -25,8 +25,19 @@ compiled result. Do not publish yet.
 
 <!-- step: fsa08-01-compile-yaml -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the same prompt in FortiAgent. Compiling runs on your laptop and changes nothing on the box.
+
+<!-- step: fsa08-01-compile-yaml-fortiagent -->
+<!-- capture: fsa08-01-compile-yaml-fortiagent -->
+![fsa08-01-compile-yaml-fortiagent](fsa08-01-compile-yaml-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa08-01-compile-yaml -->
 ![fsa08-01-compile-yaml](fsa08-01-compile-yaml.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The agent writes YAML close to the example below and checks it with compile_playbook_yaml. You do not type this YAML. It shows what a correct result looks like.
 
@@ -70,8 +81,19 @@ collection you just compiled to the box, then confirm it exists and is active.
 
 <!-- step: fsa08-02-publish-playbook -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the second prompt in the same FortiAgent chat. FortiAgent asks with an approval card before it publishes. Click **Allow once**, never **Always**.
+
+<!-- step: fsa08-02-publish-playbook-fortiagent -->
+<!-- capture: fsa08-02-publish-playbook-fortiagent -->
+![fsa08-02-publish-playbook-fortiagent](fsa08-02-publish-playbook-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa08-02-publish-playbook -->
 ![fsa08-02-publish-playbook](fsa08-02-publish-playbook.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 **Verify in the UI:** open **Playbooks** in the left navigation. Open the "Agent Lab" collection, then "Tag Agent Lab Alerts". The canvas shows three steps, starting with the on-create trigger.
 

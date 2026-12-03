@@ -18,8 +18,19 @@ then name one that is configured and healthy (confirm it is healthy).
 
 <!-- step: fsa09-01-discover-connectors -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the same prompt in FortiAgent. Listing connectors and a health check are reads, so FortiAgent asks nothing.
+
+<!-- step: fsa09-01-discover-connectors-fortiagent -->
+<!-- capture: fsa09-01-discover-connectors-fortiagent -->
+![fsa09-01-discover-connectors-fortiagent](fsa09-01-discover-connectors-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa09-01-discover-connectors -->
 ![fsa09-01-discover-connectors](fsa09-01-discover-connectors.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The agent lists the connectors. A configured connector shows a config count. It then runs a health check on the one it picks. **Available** means healthy.
 
@@ -40,8 +51,19 @@ connector to evaluate 2+2 as a demonstration.
 
 <!-- step: fsa09-02-run-operation -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the second prompt in the same FortiAgent chat. FortiAgent asks before it runs the operation. Click **Allow once** for a read-only operation; decline anything that changes a device.
+
+<!-- step: fsa09-02-run-operation-fortiagent -->
+<!-- capture: fsa09-02-run-operation-fortiagent -->
+![fsa09-02-run-operation-fortiagent](fsa09-02-run-operation-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa09-02-run-operation -->
 ![fsa09-02-run-operation](fsa09-02-run-operation.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 **You are done when:** the agent names the operation it chose, shows the parameters it sent, and explains the result in plain words. If a call fails, the error shows the HTTP method, the path and the response body. The agent should quote it.
 

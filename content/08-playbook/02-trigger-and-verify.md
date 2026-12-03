@@ -21,8 +21,19 @@ again to prove its description was updated by the playbook.
 
 <!-- step: fsa08-03-trigger-and-verify -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks with an approval card before it creates the test alert. Click **Allow once**. It then waits for the run and reads the alert back.
+
+<!-- step: fsa08-03-trigger-and-verify-fortiagent -->
+<!-- capture: fsa08-03-trigger-and-verify-fortiagent -->
+![fsa08-03-trigger-and-verify-fortiagent](fsa08-03-trigger-and-verify-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa08-03-trigger-and-verify -->
 ![fsa08-03-trigger-and-verify](fsa08-03-trigger-and-verify.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The agent creates the alert, waits for the playbook run, and reads the alert back.
 

@@ -29,8 +29,19 @@ tool that answered, and the answer.
 
 <!-- step: fsa10-04-registered-mcp-tool -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks before it calls the registered server's tool. Click **Allow once**.
+
+<!-- step: fsa10-04-registered-mcp-tool-fortiagent -->
+<!-- capture: fsa10-04-registered-mcp-tool-fortiagent -->
+![fsa10-04-registered-mcp-tool-fortiagent](fsa10-04-registered-mcp-tool-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa10-04-registered-mcp-tool -->
 ![fsa10-04-registered-mcp-tool](fsa10-04-registered-mcp-tool.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The agent lists the registrations, lists the server's tools, and then calls the question tool. The call is a write, with `confirm: true`, so your coding agent's approval prompt asks you first. A registered tool can do anything on its server, so read the server and tool in the prompt before you approve.
 

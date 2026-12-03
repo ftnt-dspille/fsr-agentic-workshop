@@ -266,7 +266,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   const val = (v: any) => (v && typeof v === 'object' ? v.itemValue ?? v['@id'] : v);
   const alertsLike = (prefix: string): any[] =>
     rows(toolkit('search_records', {
-      module: 'alerts', term: prefix, fields: ['name', 'status', 'severity', 'hostIPAddress'], summary: false, limit: 50,
+      module: 'alerts', term: prefix, fields: ['name', 'status', 'severity', 'sourceIp'], summary: false, limit: 50,
     })).filter((r: any) => String(r?.name ?? '').startsWith(prefix));
   const fresh = (prefix: string, playbook: string) => {
     labSeed('delete-prefix', 'alerts', 'name', prefix);
@@ -305,7 +305,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
 
   if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Agent Lab ioc', 'Agent Lab IOC Extract', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab IOC Extract') }, { tool: 'run_playbook_yaml', anyTarget: true, check: yamlNames('Agent Lab IOC Extract') }, alertNamed('Agent Lab')], () => {
     const rows = alertsLike('Agent Lab ioc');
-    expect(rows.some((r) => r.hostIPAddress === '198.51.100.23'), JSON.stringify(rows)).toBe(true);
+    expect(rows.some((r) => r.sourceIp === '198.51.100.23'), JSON.stringify(rows)).toBe(true);
   }));
 
   if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 3, 'Agent Lab sweep', 'Agent Lab Sweep', [alertNamed('Agent Lab'), { tool: 'run_playbook_yaml', anyTarget: true, required: true, check: yamlNames('Agent Lab Sweep') }], () => {

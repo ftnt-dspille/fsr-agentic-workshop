@@ -22,8 +22,19 @@ web-server-01 to 203.0.113.99 since 02:00 UTC."
 
 <!-- step: fsa10-01-stage-alert -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the same prompt in FortiAgent. It asks with an approval card before it creates the alert. Click **Allow once**.
+
+<!-- step: fsa10-01-stage-alert-fortiagent -->
+<!-- capture: fsa10-01-stage-alert-fortiagent -->
+![fsa10-01-stage-alert-fortiagent](fsa10-01-stage-alert-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa10-01-stage-alert -->
 ![fsa10-01-stage-alert](fsa10-01-stage-alert.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The playbook from chapter 8 tags the alert within seconds. That is expected. It is the first entry in the alert's history.
 
@@ -51,8 +62,19 @@ its severity if your verdict warrants it. Do not close the alert.
 
 Let the agent run. The write-back is an update to the alert, so your coding agent's approval prompt asks you before it runs. A good transcript shows each claim with the tool result behind it. It also states gaps, for example "no reputation connector is configured, so the destination is unverified."
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent investigates with reads, asks before any connector lookup, and asks once more before it writes the findings back to the alert. Allow the lookups and the write-back once each.
+
+<!-- step: fsa10-02-investigate-fortiagent -->
+<!-- capture: fsa10-02-investigate-fortiagent -->
+![fsa10-02-investigate-fortiagent](fsa10-02-investigate-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa10-02-investigate -->
 ![fsa10-02-investigate](fsa10-02-investigate.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 ## 3. Review the investigation result
 

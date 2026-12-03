@@ -29,8 +29,19 @@ it and report whether it landed.
 
 <!-- step: fsa09-06-install-from-hub -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent says what it will install, then asks with an approval card before install_connector. Click **Allow once**, never **Always**.
+
+<!-- step: fsa09-06-install-from-hub-fortiagent -->
+<!-- capture: fsa09-06-install-from-hub-fortiagent -->
+![fsa09-06-install-from-hub-fortiagent](fsa09-06-install-from-hub-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa09-06-install-from-hub -->
 ![fsa09-06-install-from-hub](fsa09-06-install-from-hub.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The agent passes the connector's name, not a file path. The toolkit finds the name in the Content Hub and installs the latest version.
 
@@ -47,8 +58,19 @@ which fields it wants rather than guessing.
 
 <!-- step: fsa09-07-configure-and-health -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the second prompt in the same FortiAgent chat. FortiAgent asks before it saves the configuration. Click **Allow once**.
+
+<!-- step: fsa09-07-configure-and-health-fortiagent -->
+<!-- capture: fsa09-07-configure-and-health-fortiagent -->
+![fsa09-07-configure-and-health-fortiagent](fsa09-07-configure-and-health-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa09-07-configure-and-health -->
 ![fsa09-07-configure-and-health](fsa09-07-configure-and-health.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The agent reads the expected configuration, saves a default configuration, and runs the health check. A connector that needs credentials reports unhealthy until you give it valid ones. That is the correct result, not an agent failure.
 

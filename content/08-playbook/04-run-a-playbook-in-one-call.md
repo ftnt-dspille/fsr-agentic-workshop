@@ -40,8 +40,19 @@ Tell me the status, each step's result, and whether anything was left on the box
 
 <!-- step: fsa08-05-run-in-one-call -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks once, for the run_playbook_yaml call. Click **Allow once**.
+
+<!-- step: fsa08-05-run-in-one-call-fortiagent -->
+<!-- capture: fsa08-05-run-in-one-call-fortiagent -->
+![fsa08-05-run-in-one-call-fortiagent](fsa08-05-run-in-one-call-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa08-05-run-in-one-call -->
 ![fsa08-05-run-in-one-call](fsa08-05-run-in-one-call.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 **You are done when:**
 

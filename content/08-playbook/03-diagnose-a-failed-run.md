@@ -51,8 +51,19 @@ published.
 
 <!-- step: fsa08-04-diagnose-run -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks before each write: the publish of the practice playbook, the test alert and the fixed publish. Allow each one once.
+
+<!-- step: fsa08-04-diagnose-run-fortiagent -->
+<!-- capture: fsa08-04-diagnose-run-fortiagent -->
+![fsa08-04-diagnose-run-fortiagent](fsa08-04-diagnose-run-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa08-04-diagnose-run -->
 ![fsa08-04-diagnose-run](fsa08-04-diagnose-run.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 Your agent publishes the broken playbook, triggers it, waits for the failure, diagnoses it, and then republishes the fixed version.
 

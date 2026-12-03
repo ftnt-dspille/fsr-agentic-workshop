@@ -14,44 +14,16 @@
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa07-02-create-module-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/07-users-modules-records/fortiagent.spec.ts
-import * as os from 'os';
-import * as path from 'path';
-import { spawnSync } from 'child_process';
 import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
-import { FortiagentApp, withFortiagentApp, waitForFortiagentLock, type ApprovalSheet } from 'docubot/agents';
-import { boxHost, boxIdentity, labSeed, moduleExists, queryRows, toolkit, toolkitVenvMasks } from 'docubot/products/fortisoar';
-import '../lib/pageToolkit';
+import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
+import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text } from '../lib/fortiagent-page';
 
 const CHAPTER = '07-users-modules-records';
 const MODULE = 'agentlab_assets';
-const FA = process.env.FORTIAGENT_BIN || '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent';
 const IDS = ['fsa07-01-bulk-triage-fortiagent', 'fsa07-02-create-module-fortiagent', 'fsa07-03-seed-records-fortiagent', 'fsa07-04-record-lifecycle-fortiagent'];
 const SEEDS = ['db-server-01', 'web-server-01', 'jump-host-01'];
-const log = (m: string) => console.log(`[fsa07-fortiagent ${new Date().toISOString().slice(11, 19)}] ${m}`);
-const text = (v: unknown) => JSON.stringify(v ?? '');
-
-function fa(args: string[]): string {
-  const r = spawnSync(FA, args, { encoding: 'utf8', input: '', timeout: 60_000 });
-  if (r.status !== 0) throw new Error(`fortiagent ${args.join(' ')}: ${r.stderr || r.stdout}`);
-  return r.stdout;
-}
-
-/** The enabled FortiAgent server that runs the pinned toolkit (chapter 6 adds it). */
-function pageServer(): string {
-  const bin = path.join(path.dirname(process.env.DOCUBOT_PYTHON || process.env.FSR_PYTHON || ''), 'fsr-agentic-toolkit');
-  const rows = JSON.parse(fa(['mcp', 'list', '--json'])) as { id: string; enabled?: boolean; userConfig?: { command?: string } }[];
-  const hit = rows.filter((s) => s.enabled !== false && String(s.userConfig?.command || '') === bin);
-  if (hit.length !== 1) throw new Error(`need exactly one enabled FortiAgent server running ${bin} (chapter 6 adds it); found ${hit.map((s) => s.id).join(', ') || 'none'}`);
-  return hit[0].id;
-}
-
-/** The step's own write, and nothing else: tool name plus a check on the engine's real input. */
-/** A question card: take the option the agent marks (Recommended); anything else is declined by the driver's policy. */
-const recommended = async (q: { options: { label: string }[] }) =>
-  (q.options.some((o) => /Recommended/i.test(o.label)) ? { answer: /Recommended/i } : undefined);
-
-const allowOnly = (rules: Array<[RegExp, (i: Record<string, any>) => boolean]>) =>
-  (s: ApprovalSheet, input?: Record<string, unknown>) => rules.some(([tool, ok]) => tool.test(s.tool) && !!input && ok(input as Record<string, any>));
+const log = stamp('fsa07-fortiagent');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -59,22 +31,8 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
   test.skip(!env.flag('SPEND_AI'), 'FortiAgent turns: set SPEND_AI=1');
   test.skip(!IDS.some((id) => shouldRunStep(id)), 'no FortiAgent step selected');
   test.setTimeout(60 * 60_000);
-  const host = boxHost();
-  const who = boxIdentity();
-  const showAs = { ...Object.fromEntries(toolkitVenvMasks()), [os.homedir()]: '/Users/student',
-    [host]: 'fortisoar.example.com', [host.replace(/:\d+$/, '')]: 'fortisoar.example.com', [who.loginid]: 'agentlab', [who.name]: 'Agent Lab' };
-  const shot = (app: FortiagentApp, id: string) => capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'] });
-
-  const bin = path.join(path.dirname(process.env.DOCUBOT_PYTHON || process.env.FSR_PYTHON || ''), 'fsr-agentic-toolkit');
-  // The engine can be slow right after a restart; the install is idempotent, so a second try only finishes it.
-  let sk = spawnSync(bin, ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8', timeout: 300_000 });
-  for (let i = 0; i < 2 && sk.status !== 0; i++) {
-    log(`skills install exited ${sk.status}; retrying`);
-    sk = spawnSync(bin, ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8', timeout: 300_000 });
-  }
-  expect(sk.status, `skills --install --client fortiagent: ${sk.stdout}${sk.stderr}`).toBe(0);
-  const server = pageServer();
-  log(`server ${server}; skills: ${sk.stdout.split('\n').filter(Boolean).length} lines`);
+  const shot = fortiagentShot(capture);
+  const server = prepareFortiagent(log);
 
   await waitForFortiagentLock(() => withFortiagentApp(server, 'prompt', async (app, proof) => {
     try {
