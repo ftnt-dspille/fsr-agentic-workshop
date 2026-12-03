@@ -99,6 +99,11 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
 
       if (shouldRunStep('fsa10-13-dashboard-widget-fortiagent')) await test.step('fsa10-13-dashboard-widget-fortiagent', async () => {
         try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
+        // As chapter.spec.ts: three cases (two open), so the agent has cases to count and no reason to make its own.
+        labSeed('delete-prefix', 'incidents', 'name', 'Agent Lab open case');
+        for (const [n, status] of [[1, 'Open'], [2, 'In Progress'], [3, 'Resolved']] as const) {
+          toolkit('create_record', { module: 'incidents', data: { name: `Agent Lab open case ${n}`, status }, confirm: true });
+        }
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 10));
         // The box writes the page allows: installing a widget, and placing or changing tiles on its one dashboard.

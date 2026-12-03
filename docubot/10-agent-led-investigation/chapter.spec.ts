@@ -160,8 +160,9 @@ const termPage = async (ctx: StepCtx) => (await open(ctx)).page;
 // SOPs already ship on the box; demo alerts give the correlation step (search
 // for related alerts) something to find.
 let seeded = false;
-// Lab 10's dashboard, and the independent truth its tile must show: alerts plus cases whose status is
-// not Closed (count_by groups every status, empties included, so nothing is guessed from a filter).
+// Lab 10's dashboard, and the independent truth its tile must show: alerts plus cases whose status is not a
+// closing one (Closed, Resolved, Inactive; an empty status is open). count_by groups every status, empties
+// included, so nothing is guessed from a filter. A mapping run counted it exactly this way.
 const OPEN_WORK = 'Agent Lab Open Work';
 const BUILT_IN_TILE = /^(cardCount|chart|grid|simpleGrid|cardList|summary|performanceMetrics|relationshipCount)/i;
 function openWorkTile(): { type: string; wid: string } | null {
@@ -173,11 +174,20 @@ function openWorkTile(): { type: string; wid: string } | null {
   } catch { /* no dashboard */ }
   return null;
 }
+// The lab box starts with no cases, and an agent with none to count makes its own test records unasked
+// (seen in a mapping run). Seed three, two of them open, so the number has something to add.
+const OPEN_CASE = 'Agent Lab open case';
+function seedOpenCases(): void {
+  labSeed('delete-prefix', 'incidents', 'name', OPEN_CASE);
+  for (const [n, status] of [[1, 'Open'], [2, 'In Progress'], [3, 'Resolved']] as const) {
+    toolkit('create_record', { module: 'incidents', data: { name: `${OPEN_CASE} ${n}`, status }, confirm: true });
+  }
+}
 function openWorkTruth(): number {
   let total = 0;
   for (const module of ['alerts', 'incidents']) {
     const r = toolkit('count_by', { module, field: 'status' });
-    for (const g of r.groups ?? []) if (!/^closed$/i.test(String(g.value ?? ''))) total += Number(g.count ?? 0);
+    for (const g of r.groups ?? []) if (!/^(closed|resolved|inactive)$/i.test(String(g.value ?? ''))) total += Number(g.count ?? 0);
   }
   return total;
 }
@@ -829,6 +839,7 @@ export default chapter('10-agent-led-investigation', {
         seed();
         // Start from no dashboard of that name, so the dashboard and its tile are this run's.
         try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
+        seedOpenCases();
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 10), [
           // Local file writes (scaffold, bump) are the agent's own folder; the box writes are the widget
           // install and the one dashboard the page names.
