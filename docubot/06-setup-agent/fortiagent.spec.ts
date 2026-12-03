@@ -10,6 +10,7 @@
 // is the scratch target, deleted before and after); "Always" and "Allow for this thread" are never pressed.
 //
 // Spends FortiAI turns: rides SPEND_AI=1 like the other agent turns.
+import { finishFortiagent } from '../lib/fortiagent-page';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -119,7 +120,8 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
           return { h, a, b };
         };
         const viewport = () => w.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
-        const origVp = w.viewportSize();
+        // FortiAgent's page starts with no emulated viewport (viewportSize() is null): restore to the window's own size then.
+        const origVp = w.viewportSize() ?? await w.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
         let m = await measure();
         let vp = await viewport();
         const bottom = (x: { b: { y: number; height: number } }) => x.b.y + x.b.height + pad;
@@ -141,7 +143,17 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
         // password is ever typed into the window that is being photographed.
         await w.keyboard.press('Escape');
         await app.closeSettings();
-        const envArgs = Object.entries(tk.env).flatMap(([k, v]) => ['--env', `${k}=${v}`]);
+        // The lab's registry (agentlab.ts pins it): without it the server reads the operator's default pyfsr instance, another box.
+        // A stable file: the server outlives this run (chapters 7-10 drive it), so a temp registry would vanish under it.
+        const envFile = process.env.DOCUBOT_FSR_ENV_FILE;
+        let labEnv: Record<string, string> = {};
+        if (envFile) {
+          const reg = path.join(os.homedir(), '.docubot', 'fsa-lab-instances.toml');
+          fs.mkdirSync(path.dirname(reg), { recursive: true });
+          fs.writeFileSync(reg, `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(path.resolve(envFile))}\n`, { mode: 0o600 });
+          labEnv = { PYFSR_INSTANCES: reg };
+        }
+        const envArgs = Object.entries({ ...tk.env, ...labEnv }).flatMap(([k, v]) => ['--env', `${k}=${v}`]);
         fa(['mcp', 'add', NAME, ...envArgs, '--', tk.command, 'mcp']);
         const ids = servers().map((s) => s.id);
         fs.mkdirSync(path.dirname(OURS), { recursive: true });
@@ -167,7 +179,7 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
       });
 
       if (shouldRunStep('fsa06-16-fortiagent-mcp-list')) await test.step('fsa06-16-fortiagent-mcp-list', async () => {
-        expect(fa(['mcp', 'list']), 'the engine reads the server connected').toMatch(/FortiSOAR[^\n]*connected/i);
+        expect(fa(['mcp', 'list']), 'the engine reads the server connected').toMatch(/FortiSOAR[^\n]*\b(connected|ready)\b/i)   // 1.0.2 prints "ready"; earlier builds "connected";
         await app.settings('MCP servers');
         // Our row is the one running the toolkit binary (the operator's own rows
         // carry their endpoints and home paths -- barred: a public capture shows
@@ -221,6 +233,6 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
     }, { launch: true, dismissUpdateNotice: true, log, rule: { log } }), { log });
   } finally {
     labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);
-    await FortiagentApp.quitApp();   // the normal Quit; never a kill
+    await finishFortiagent();
   }
 });

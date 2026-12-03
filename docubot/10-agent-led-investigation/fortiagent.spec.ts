@@ -11,7 +11,7 @@
 import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 
 const CHAPTER = '10-agent-led-investigation';
 const PAGE = '01-investigation';
@@ -140,5 +140,5 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       await app.cleanup();
     }
   }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
-  await FortiagentApp.quitApp();
+  await finishFortiagent();
 });

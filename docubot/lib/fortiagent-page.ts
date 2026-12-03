@@ -6,9 +6,12 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { spawn, spawnSync } from 'child_process';
 import { expect } from 'docubot';
-import type { ApprovalSheet, FortiagentApp } from 'docubot/agents';
+import { FortiagentApp, type ApprovalSheet } from 'docubot/agents';
 import { boxHost, boxIdentity, toolkitVenvMasks } from 'docubot/products/fortisoar';
 import './pageToolkit';
+
+// Every FortiAgent spec leaves the app open for the next one (see finishFortiagent); FORTIAGENT_QUIT_AFTER=1 opts out.
+if (process.env.FORTIAGENT_QUIT_AFTER !== '1') process.env.FORTIAGENT_KEEP_OPEN ??= '1';
 
 const FA = process.env.FORTIAGENT_BIN || '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent';
 
@@ -26,30 +29,93 @@ function fa(args: string[]): string {
 }
 
 /** Install the pinned toolkit's skills into FortiAgent (page 06-02 section 4) and return the server that runs it. */
+/** One `GET /v1/health` to the engine in runtime.json (about 50 ms). A runtime.json left by a dead engine reads as down. */
+function engineHealthy(runtime: string): boolean {
+  if (!fs.existsSync(runtime)) return false;
+  // A child node: prepareFortiagent is synchronous, and the token stays out of any command line.
+  const probe = `const rt=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));try{process.kill(rt.pid,0)}catch{process.exit(1)}
+fetch('http://'+rt.host+':'+rt.port+'/v1/health',{headers:{Authorization:'Bearer '+rt.token},signal:AbortSignal.timeout(3000)})
+.then(r=>r.json()).then(j=>process.exit(j.status==='ok'?0:1),()=>process.exit(1))`;
+  return spawnSync(process.execPath, ['-e', probe, runtime], { timeout: 10_000 }).status === 0;
+}
+
+/** Run one setup phase, log how long it took, and fail with the phase name when it runs past its limit. */
+function phase<T>(log: (m: string) => void, name: string, limitMs: number, fn: () => T): T {
+  const t0 = Date.now();
+  const out = fn();
+  const ms = Date.now() - t0;
+  log(`preflight: ${name} ${(ms / 1000).toFixed(1)}s`);
+  if (ms > limitMs) log(`preflight: ${name} took over ${limitMs / 1000}s (a healthy run takes far less); see the engine log`);
+  return out;
+}
+
 export function prepareFortiagent(log: (m: string) => void): string {
   const bin = pageToolkitBin();
-  // The skills install talks to the running engine. A cold start (app quit) has none: launch the app the way docubot does
-  // (debug port 9334; 9333 is often another program's), then wait for the engine's runtime file.
   const runtime = path.join(os.homedir(), 'Library', 'Application Support', 'ftnt-ai-agent-harness', 'engine', 'runtime.json');
-  if (!fs.existsSync(runtime)) {
-    log('FortiAgent is not running; launching it');
+  phase(log, 'engine answers', 5_000, () => {
+    if (engineHealthy(runtime)) return;
+    // A cold start (app quit) has no engine: launch the app the way docubot does (9334; 9333 is often another program's).
+    log('preflight: no engine answers; launching FortiAgent');
     spawn('/Applications/FortiAgent.app/Contents/MacOS/FortiAgent', ['--remote-debugging-port=9334'], { detached: true, stdio: 'ignore' }).unref();
     const until = Date.now() + 120_000;
-    while (!fs.existsSync(runtime) && Date.now() < until) spawnSync('sleep', ['2']); // deliberate: poll for the engine's file
-    expect(fs.existsSync(runtime), 'FortiAgent engine did not start within 120 s').toBe(true);
-  }
-  // The engine can be slow right after a restart; the install is idempotent, so a second try only finishes it.
-  let sk = spawnSync(bin, ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8', timeout: 300_000 });
-  for (let i = 0; i < 2 && sk.status !== 0; i++) {
-    log(`skills install exited ${sk.status}; retrying`);
-    sk = spawnSync(bin, ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8', timeout: 300_000 });
-  }
+    while (!engineHealthy(runtime) && Date.now() < until) spawnSync('sleep', ['2']); // deliberate: poll the engine's health
+    expect(engineHealthy(runtime), 'FortiAgent engine did not answer within 120 s of launching the app').toBe(true);
+  });
+  // Idempotent: a skill already filed by this toolkit version costs one read (0.1 s live); a full install is about 5 s.
+  const sk = phase(log, 'skills install', 30_000, () => spawnSync(bin, ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8', timeout: 120_000 }));
   expect(sk.status, `skills --install --client fortiagent: ${sk.stdout}${sk.stderr}`).toBe(0);
-  const rows = JSON.parse(fa(['mcp', 'list', '--json'])) as { id: string; enabled?: boolean; userConfig?: { command?: string } }[];
-  const hit = rows.filter((s) => s.enabled !== false && String(s.userConfig?.command || '') === bin);
-  if (hit.length !== 1) throw new Error(`need exactly one enabled FortiAgent server running ${bin} (chapter 6 adds it); found ${hit.map((s) => s.id).join(', ') || 'none'}`);
-  log(`server ${hit[0].id}; skills: ${sk.stdout.split('\n').filter(Boolean).length} lines`);
-  return hit[0].id;
+  const id = phase(log, 'lab server ready', 60_000, () => {
+    type Row = { id: string; enabled?: boolean; status?: string; userConfig?: { command?: string } };
+    const mine = (): Row[] => (JSON.parse(fa(['mcp', 'list', '--json'])) as Row[]).filter((s) => s.enabled !== false && String(s.userConfig?.command || '') === bin);
+    let hit = mine();
+    if (hit.length !== 1) throw new Error(`need exactly one enabled FortiAgent server running ${bin} (chapter 6 adds it); found ${hit.map((s) => s.id).join(', ') || 'none'}`);
+    // A server that never connects leaves every turn without its tools: fail here, not after a silent turn.
+    // 1.0.2 reports a running server as "ready" (no app attached) or "connected" (the app open): both mean its tools are listed.
+    const up = (st?: string) => st === 'ready' || st === 'connected';
+    const until = Date.now() + 60_000;
+    while (!up(hit[0]?.status) && Date.now() < until) { spawnSync('sleep', ['2']); hit = mine(); } // deliberate: poll the server's status
+    if (!up(hit[0]?.status)) throw new Error(`FortiAgent server ${hit[0]?.id} is "${hit[0]?.status}", not ready or connected, after 60 s; see the engine log (mcp-bridge lines)`);
+    return hit[0].id;
+  });
+  phase(log, 'other servers off', 30_000, () => quietOtherServers(id, log));
+  log(`server ${id}; skills: ${sk.stdout.split('\n').filter(Boolean).length} lines`);
+  return id;
+}
+
+/** Servers this wave turned off, so `make fa-restore` turns exactly those back on. */
+export const QUIETED = path.join(os.homedir(), '.docubot', 'fa-quieted.json');
+
+/**
+ * Turn off every enabled MCP server except `keep` (the toolkit's). The app starts each enabled server when it connects, and
+ * live 1.0.2 the operator's built-ins (Mantis, PMDB, Outlook) held a cold start for ~35 s and the first turn ~10 s more. They
+ * stay off for the wave; each id is recorded in QUIETED first, and `make fa-restore` turns them back on.
+ */
+export function quietOtherServers(keep: string, log: (m: string) => void): void {
+  const rows = JSON.parse(fa(['mcp', 'list', '--json'])) as { id: string; enabled?: boolean }[];
+  const off = rows.filter((s) => s.enabled !== false && s.id !== keep).map((s) => s.id);
+  if (!off.length) return;
+  const had: string[] = fs.existsSync(QUIETED) ? JSON.parse(fs.readFileSync(QUIETED, 'utf8')).ids ?? [] : [];
+  fs.mkdirSync(path.dirname(QUIETED), { recursive: true });
+  fs.writeFileSync(QUIETED, JSON.stringify({ ids: [...new Set([...had, ...off])] }));   // recorded before any change
+  for (const id of off) fa(['mcp', 'disable', id]);
+  log(`preflight: turned off ${off.join(', ')} for this wave (make fa-restore turns them back on)`);
+}
+
+/** Turn the servers quietOtherServers recorded back on, then forget them. */
+export function restoreOtherServers(log: (m: string) => void = console.log): void {
+  if (!fs.existsSync(QUIETED)) { log('fa-restore: nothing recorded'); return; }
+  const ids: string[] = JSON.parse(fs.readFileSync(QUIETED, 'utf8')).ids ?? [];
+  for (const id of ids) fa(['mcp', 'enable', id]);
+  fs.rmSync(QUIETED);
+  log(`fa-restore: turned ${ids.join(', ') || 'nothing'} back on`);
+}
+
+/**
+ * End of a FortiAgent spec. The app stays open (with its debug port) for the next spec: a relaunch cost ~35 s plus ~10 s on the
+ * first turn (live 1.0.2). FORTIAGENT_QUIT_AFTER=1 quits it normally (never a kill).
+ */
+export async function finishFortiagent(): Promise<void> {
+  if (process.env.FORTIAGENT_QUIT_AFTER === '1') await FortiagentApp.quitApp();
 }
 
 /** The step's own writes, and nothing else: tool name plus a check on the engine's real input. */
@@ -68,5 +134,5 @@ export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown
   const tmp = fs.realpathSync(os.tmpdir()).replace(/\/+$/, '');
   const showAs = { ...Object.fromEntries(toolkitVenvMasks()), [tmp]: '/tmp', [tmp.replace(/^\/private/, '')]: '/tmp', [os.homedir()]: '/Users/student',
     [host]: 'fortisoar.example.com', [host.replace(/:\d+$/, '')]: 'fortisoar.example.com', [who.loginid]: 'agentlab', [who.name]: 'Agent Lab' };
-  return (app: FortiagentApp, id: string) => capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'] });
+  return async (app: FortiagentApp, id: string) => { await app.scrollToLatest(); return capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'] }); };
 }

@@ -13,7 +13,7 @@
 import { env, expect, test, shouldRunStep, promptFor, pollUntil, pageYaml as pageYamlOf } from 'docubot';
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, queryRows, rows, toolkit } from 'docubot/products/fortisoar';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 import { FELL_BACK_TO_HANDS } from '../lib/fsr-lab';
 
 const CHAPTER = '08-playbook';
@@ -165,5 +165,5 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
       await app.cleanup();
     }
   }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
-  await FortiagentApp.quitApp();
+  await finishFortiagent();
 });
