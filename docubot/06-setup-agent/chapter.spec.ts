@@ -37,6 +37,7 @@ import { openPeopleList, fortisoar, fortisoarPolicy, alertsNamed, boxHost, boxId
 import { AGENT_CWD, CODEX_HOME, SHOWN_LOGIN, laptopAgentReal, runReal, shellReal, startClaudeApproval, startCodexApproval, startCodexReal } from '../lib/agentlab';
 import { READ_BUILTINS } from '../lib/approve';
 import * as fs from 'fs';
+import { spawnSync } from 'child_process';
 import * as os from 'os';
 import * as path from 'path';
 
@@ -291,6 +292,15 @@ export default chapter('06-setup-agent', {
     // CLAUDE_CONFIG_DIR, so a user-level fortisoar server cannot shadow the project file
     // the page tells the student to save.
     'fsa06-02-instances-check': async (ctx) => {
+      // The page's own install in a neutral path, so the warning lines name a student-shaped venv (built once, then reused).
+      const studentVenv = '/tmp/fsa-student-venv';
+      if (!fs.existsSync(path.join(studentVenv, 'bin', 'pyfsr'))) {
+        const pins = ['fsr-agentic-toolkit==0.3.6', 'pyfsr>=0.37.0'];
+        for (const args of [['venv', '-q', '--python', '3.14', studentVenv], ['pip', 'install', '-q', '--python', path.join(studentVenv, 'bin', 'python'), ...pins]]) {
+          const r = spawnSync('uv', args, { encoding: 'utf8', timeout: 300_000 });
+          expect(r.status, `uv ${args.join(' ')}: ${r.stderr}`).toBe(0);
+        }
+      }
       const reg = fs.mkdtempSync(path.join(os.tmpdir(), 'fsa-pyfsr-'));
       const fsr = Object.entries(pyfsrEnv()).filter(([k]) => k.startsWith('FSR_'));
       fs.writeFileSync(path.join(reg, 'lab.env'), fsr.map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
@@ -298,7 +308,8 @@ export default chapter('06-setup-agent', {
       try {
         await shellReal(null, cap(ctx), 'fsa06-02-instances-check', {
           command: 'pyfsr instances check lab',
-          env: { PYFSR_INSTANCES: path.join(reg, 'instances.toml'), FSR_BASE_URL: '' },
+          // A real page-style venv first (/tmp/fsa-student-venv: the page's pinned install): the urllib3 warning lines name the venv, and a linked venv still prints the checkout path.
+          env: { PYFSR_INSTANCES: path.join(reg, 'instances.toml'), FSR_BASE_URL: '', PATH: `/tmp/fsa-student-venv/bin:${process.env.PATH ?? ''}` },
           // The line the page says a good registration shows.
           expect: [/^lab\s+\S+\s+ok\s+\d/m],
         });
@@ -313,7 +324,11 @@ export default chapter('06-setup-agent', {
       // A clean folder each run: the saved .mcp.json and an empty Claude config dir.
       fs.rmSync(folder, { recursive: true, force: true });
       fs.mkdirSync(isolated, { recursive: true });
-      writeClaudeMcpJson(folder);
+      // The pictured command is the page's venv shape (/tmp/fsa-venv, the lab's short link), not the capture checkout's path.
+      const mcpFile = writeClaudeMcpJson(folder);
+      const mcpJson = JSON.parse(fs.readFileSync(mcpFile, 'utf8'));
+      mcpJson.mcpServers.fortisoar.command = '/tmp/fsa-venv/bin/fsr-agentic-toolkit';
+      fs.writeFileSync(mcpFile, JSON.stringify(mcpJson, null, 2) + '\n');
       await shellReal(null, cap(ctx), 'fsa06-03-claude-mcp-list', {
         command: 'claude mcp list',
         cwd: folder,
