@@ -81,6 +81,8 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
 
       if (shouldRunStep('fsa07-03-seed-records-fortiagent')) await test.step('fsa07-03-seed-records-fortiagent', async () => {
         expect(moduleExists(MODULE), `${MODULE} missing: run fsa07-02 first`).toBe(true);
+        // The page creates these three; left over from a rerun, the agent only reports "already existed".
+        for (const h of [...SEEDS, 'build-server-01']) labSeed('delete-records', MODULE, 'hostname', h);
         await app.newChat();
         await app.send(promptFor(CHAPTER, '03-work-with-records', 1));
         await app.runTurn({

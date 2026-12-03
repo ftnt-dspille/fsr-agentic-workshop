@@ -3,7 +3,8 @@
 // Driving, locking and rule restore stay in docubot's FortiagentApp / withFortiagentApp.
 import * as os from 'os';
 import * as path from 'path';
-import { spawnSync } from 'child_process';
+import * as fs from 'fs';
+import { spawn, spawnSync } from 'child_process';
 import { expect } from 'docubot';
 import type { ApprovalSheet, FortiagentApp } from 'docubot/agents';
 import { boxHost, boxIdentity, toolkitVenvMasks } from 'docubot/products/fortisoar';
@@ -27,6 +28,16 @@ function fa(args: string[]): string {
 /** Install the pinned toolkit's skills into FortiAgent (page 06-02 section 4) and return the server that runs it. */
 export function prepareFortiagent(log: (m: string) => void): string {
   const bin = pageToolkitBin();
+  // The skills install talks to the running engine. A cold start (app quit) has none: launch the app the way docubot does
+  // (debug port 9334; 9333 is often another program's), then wait for the engine's runtime file.
+  const runtime = path.join(os.homedir(), 'Library', 'Application Support', 'ftnt-ai-agent-harness', 'engine', 'runtime.json');
+  if (!fs.existsSync(runtime)) {
+    log('FortiAgent is not running; launching it');
+    spawn('/Applications/FortiAgent.app/Contents/MacOS/FortiAgent', ['--remote-debugging-port=9334'], { detached: true, stdio: 'ignore' }).unref();
+    const until = Date.now() + 120_000;
+    while (!fs.existsSync(runtime) && Date.now() < until) spawnSync('sleep', ['2']); // deliberate: poll for the engine's file
+    expect(fs.existsSync(runtime), 'FortiAgent engine did not start within 120 s').toBe(true);
+  }
   // The engine can be slow right after a restart; the install is idempotent, so a second try only finishes it.
   let sk = spawnSync(bin, ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8', timeout: 300_000 });
   for (let i = 0; i < 2 && sk.status !== 0; i++) {
