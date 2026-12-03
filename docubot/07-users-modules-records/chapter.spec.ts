@@ -223,8 +223,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     // Effect: the lifecycle of db-server-01 has a create event.
     const rec = query(MODULE, [{ field: 'hostname', operator: 'eq', value: 'db-server-01' }])[0];
     expect(rec, 'db-server-01 not found').toBeTruthy();
-    const life = toolkit('record_lifecycle', { entity_uuid: rec.uuid || String(rec['@id']).split('/').pop() });
-    expect(life.summary).toBeTruthy();
+    const life = toolkit('get_record_history', { entity_uuid: rec.uuid || String(rec['@id']).split('/').pop(), entity_type: MODULE });
     expect(text(life)).toMatch(/creat/i);
   });
 });

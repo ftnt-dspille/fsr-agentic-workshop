@@ -25,8 +25,19 @@ criticality High, and show me that record.
 
 <!-- step: fsa07-02-create-module -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent loads its **module-building** skill, shows you the plan, then asks with an approval card before provision_module publishes. Click **Allow once**, never **Always**. The same happens for the build-server-01 test record.
+
+<!-- step: fsa07-02-create-module-fortiagent -->
+<!-- capture: fsa07-02-create-module-fortiagent -->
+![fsa07-02-create-module-fortiagent](fsa07-02-create-module-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa07-02-create-module -->
 ![fsa07-02-create-module](fsa07-02-create-module.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The agent makes one workflow call, provision_module. The first call has no confirm, returns **confirmation_required** and changes nothing. The agent then shows you what will change. It calls again with `confirm: true`, and that call is the one your coding agent's approval prompt asks you about. Approve it. The workflow then does these steps in order:
 

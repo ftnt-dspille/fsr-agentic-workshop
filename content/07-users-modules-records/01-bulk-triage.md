@@ -20,8 +20,19 @@ list their names.
 
 <!-- step: fsa07-01-bulk-triage -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent finds the alerts, then shows one approval card for the status change. Check that it names the **alerts** module and **Investigating**, then click **Allow once**.
+
+<!-- step: fsa07-01-bulk-triage-fortiagent -->
+<!-- capture: fsa07-01-bulk-triage-fortiagent -->
+![fsa07-01-bulk-triage-fortiagent](fsa07-01-bulk-triage-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa07-01-bulk-triage -->
 ![fsa07-01-bulk-triage](fsa07-01-bulk-triage.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The agent makes one query_records call to find the batch, then one update_record call for each match. It reports the count and the names. Check the count against the grid.
 

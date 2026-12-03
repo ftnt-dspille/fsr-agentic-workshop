@@ -23,8 +23,19 @@ and show me a table of what you found.
 
 <!-- step: fsa07-03-seed-records -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent checks which hosts already exist, asks before each record it creates, and answers with the High and Critical hosts.
+
+<!-- step: fsa07-03-seed-records-fortiagent -->
+<!-- capture: fsa07-03-seed-records-fortiagent -->
+![fsa07-03-seed-records-fortiagent](fsa07-03-seed-records-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa07-03-seed-records -->
 ![fsa07-03-seed-records](fsa07-03-seed-records.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The agent should match on hostname before it adds a record. An upsert or get-or-create call does that, so a re-run does not add duplicates. A plain create call adds a new copy each time. The IP addresses are documentation examples, not real hosts.
 
@@ -50,8 +61,19 @@ record's uuid.
 
 <!-- step: fsa07-04-record-lifecycle -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+This only reads, so FortiAgent shows no approval card. It answers from the record's history and audit log.
+
+<!-- step: fsa07-04-record-lifecycle-fortiagent -->
+<!-- capture: fsa07-04-record-lifecycle-fortiagent -->
+![fsa07-04-record-lifecycle-fortiagent](fsa07-04-record-lifecycle-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa07-04-record-lifecycle -->
 ![fsa07-04-record-lifecycle](fsa07-04-record-lifecycle.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 **You are done when:** the timeline shows a create event for `db-server-01`, and the login that made it is your agent's login.
 
