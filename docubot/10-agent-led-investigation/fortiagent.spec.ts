@@ -1,7 +1,8 @@
 // Chapter 10, FortiAgent tabs: the investigation page's staging and investigate prompts and the registered-MCP-tool lab,
 // driven in the FortiAgent desktop app with the same effect checks as chapter.spec.ts. Not here yet: the labs that save
 // files or need extra environment (repair, connector review, staging vs production) stay Claude Code only until FortiAgent's
-// folder handling is mapped by hand; the native compare and the manual gates are FortiSOAR UI steps.
+// folder handling is mapped by hand; the native compare and the manual gates are FortiSOAR UI steps. Lab 10's
+// widget build runs here too (its folder is the agent's own scratch).
 //
 // Setup is lib/fortiagent-page.ts; writes are approved only when they are the step's own (allowOnly). SPEND_AI=1.
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
@@ -16,7 +17,8 @@ const CHAPTER = '10-agent-led-investigation';
 const PAGE = '01-investigation';
 const LABS = '03-advanced-labs';
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
-const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent', 'fsa10-04-registered-mcp-tool-fortiagent'];
+const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent', 'fsa10-04-registered-mcp-tool-fortiagent', 'fsa10-13-dashboard-widget-fortiagent'];
+const OPEN_WORK = 'Agent Lab Open Work';
 const log = stamp('fsa10-fortiagent');
 
 type Staged = { uuid?: string; name?: string; severity?: unknown; description?: string };
@@ -93,6 +95,21 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         const reply = await app.lastReply();
         expect(reply, 'the answer does not name SSE').toMatch(/SSE|Server-Sent/i);
         await shot(app, 'fsa10-04-registered-mcp-tool-fortiagent');
+      });
+
+      if (shouldRunStep('fsa10-13-dashboard-widget-fortiagent')) await test.step('fsa10-13-dashboard-widget-fortiagent', async () => {
+        try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, LABS, 10));
+        // The box writes the page allows: installing a widget, and placing or changing tiles on its one dashboard.
+        await turn(allowOnly([
+          [/deploy_widget/, () => true],
+          [/place_widget|update_dashboard/, (i) => i.dashboard === OPEN_WORK],
+        ]));
+        const d = toolkit('get_dashboard', { dashboard: OPEN_WORK });
+        const tiles = (d.rows ?? []).flatMap((r: any) => (r.columns ?? []).flatMap((c: any) => c.tiles ?? []));
+        expect(tiles.length, `no tile on ${OPEN_WORK}`).toBeGreaterThan(0);
+        await shot(app, 'fsa10-13-dashboard-widget-fortiagent');
       });
     } finally {
       await app.cleanup();

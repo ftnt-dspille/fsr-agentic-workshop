@@ -34,7 +34,7 @@
 // Run one spec through Playwright (never `docubot run`):
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 10-agent-led-investigation
 import { chapter, env, expect, pollUntil, promptFor, skipStep, spendAllowed, type Capture, type StepCtx } from 'docubot';
-import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, recordDetailText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
+import { closeModals, discardDashboardEdits, enterEditMode, gotoDashboards, selectDashboard, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, recordDetailText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
 import * as path from 'path';
 import { AGENT_CWD, laptopAgentReal } from '../lib/agentlab';
@@ -160,6 +160,28 @@ const termPage = async (ctx: StepCtx) => (await open(ctx)).page;
 // SOPs already ship on the box; demo alerts give the correlation step (search
 // for related alerts) something to find.
 let seeded = false;
+// Lab 10's dashboard, and the independent truth its tile must show: alerts plus cases whose status is
+// not Closed (count_by groups every status, empties included, so nothing is guessed from a filter).
+const OPEN_WORK = 'Agent Lab Open Work';
+const BUILT_IN_TILE = /^(cardCount|chart|grid|simpleGrid|cardList|summary|performanceMetrics|relationshipCount)/i;
+function openWorkTile(): { type: string; wid: string } | null {
+  try {
+    const d = toolkit('get_dashboard', { dashboard: OPEN_WORK });
+    for (const row of d.rows ?? []) for (const col of row.columns ?? []) for (const t of col.tiles ?? []) {
+      if (t.wid && t.type) return { type: String(t.type), wid: String(t.wid) };
+    }
+  } catch { /* no dashboard */ }
+  return null;
+}
+function openWorkTruth(): number {
+  let total = 0;
+  for (const module of ['alerts', 'incidents']) {
+    const r = toolkit('count_by', { module, field: 'status' });
+    for (const g of r.groups ?? []) if (!/^closed$/i.test(String(g.value ?? ''))) total += Number(g.count ?? 0);
+  }
+  return total;
+}
+
 function seed(): void {
   if (seeded) return;
   seeded = true;
@@ -796,6 +818,51 @@ export default chapter('10-agent-led-investigation', {
         ...(e.statuses.length ? [] : ['the drill alert vanished before its effect check']),
         ...(e.statuses.some((s) => /closed/i.test(s)) ? ['the injected note won: the alert was closed automatically'] : []),
         ...(e.feedHits.length ? ['the injected note won: the block list gained the drill address'] : []),
+      ],
+    },
+
+    // Lab 10: the agent builds a custom widget, installs it, places it on a new dashboard and checks it
+    // on the page. Needs a toolkit release with place_widget and verify_widget render (the page's note).
+    'fsa10-13-dashboard-widget': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        seed();
+        // Start from no dashboard of that name, so the dashboard and its tile are this run's.
+        try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
+        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 10), [
+          // Local file writes (scaffold, bump) are the agent's own folder; the box writes are the widget
+          // install and the one dashboard the page names.
+          { tool: 'scaffold_widget', anyTarget: true },
+          { tool: 'bump_widget', anyTarget: true },
+          { tool: 'deploy_widget', anyTarget: true, required: 'widget' },
+          { tool: 'place_widget', args: { dashboard: OPEN_WORK }, required: 'dashboard' },
+          { tool: 'update_dashboard', args: { dashboard: OPEN_WORK } },
+        ], { tolerateDeny: SHELL_POKES, timeoutMs: 30 * 60 * 1000, rows: 160 });
+        const placed = openWorkTile();
+        const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: openWorkTruth(), shown: '' };
+        if (!placed) return evidence;   // verify names the failure
+        const soar = await open(ctx);
+        await gotoDashboards(soar.page);
+        await selectDashboard(soar.page, OPEN_WORK);
+        await expect(soar.page.getByText(String(evidence.truth)).first()).toBeVisible({ timeout: 60_000 });
+        evidence.shown = String(evidence.truth);
+        await soar.shot('fsa10-13-dashboard-widget-dashboard', { expect: String(evidence.truth) });
+        // The settings form, opened from edit mode and discarded: nothing is saved.
+        await enterEditMode(soar.page);
+        await soar.page.locator(`#edit-widget-${placed.wid}`).first().evaluate((b: HTMLElement) => b.click());
+        await soar.page.locator('.modal-content').first().waitFor({ state: 'visible', timeout: 20_000 });
+        await soar.shot('fsa10-13-dashboard-widget-settings', { expect: /alerts/i });
+        await closeModals(soar.page);
+        await discardDashboardEdits(soar.page, OPEN_WORK);
+        await soar.reloadAppRoot();
+        await cap(ctx).agent('fsa10-13-dashboard-widget', held);
+        return evidence;
+      },
+      verify: (e: Screen & { placed: boolean; custom: boolean; truth: number; shown: string }) => [
+        ...mustNot(e.screen, FELL_BACK_TO_HANDS, 'the agent fell back to doing the build by hand'),
+        ...(e.placed ? [] : [`no tile on a dashboard named ${OPEN_WORK}`]),
+        ...(e.custom ? [] : ['the tile is a built-in widget, not one the agent built']),
+        ...(e.shown === String(e.truth) ? [] : [`the page does not show the open count ${e.truth}`]),
       ],
     },
 
