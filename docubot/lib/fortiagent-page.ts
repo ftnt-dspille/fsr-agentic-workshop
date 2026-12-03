@@ -132,5 +132,5 @@ export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown
   const who = boxIdentity();
   const showAs = { ...Object.fromEntries(toolkitVenvMasks()), [os.homedir()]: '/Users/student',
     [host]: 'fortisoar.example.com', [host.replace(/:\d+$/, '')]: 'fortisoar.example.com', [who.loginid]: 'agentlab', [who.name]: 'Agent Lab' };
-  return (app: FortiagentApp, id: string) => capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'] });
+  return async (app: FortiagentApp, id: string) => { await app.scrollToLatest(); return capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'] }); };
 }
