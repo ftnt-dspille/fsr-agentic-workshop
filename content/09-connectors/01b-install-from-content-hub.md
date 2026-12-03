@@ -20,9 +20,14 @@ Installing a connector puts executable code on the appliance. Your coding agent'
 {{% notice info %}}
 **On FortiSOC:** the agent cannot install from the Content Hub. An install hands the caller's session to FortiSOC's
 integration service, and the agent signs in with an API key, which has no session to hand over; the toolkit refuses
-the call and says so. Install the connector yourself in the FortiSOC UI (**Content Hub**, find whois-rdap, **Install**),
-then give the agent the prompt in step 2: configuring and health-checking work with the API key.
+the call and says so. Install the connector yourself in the FortiSOC UI: open **Content Hub** > **Discover**, search for
+`whois`, open **Whois RDAP** and click **Install** (a tick on its card means it is already installed). Then give the
+agent the prompt in step 2: configuring and health-checking work with the API key.
 {{% /notice %}}
+
+<!-- step: fsa09-30-fsoc-hub-search -->
+<!-- capture: fsa09-30-fsoc-hub-search -->
+![fsa09-30-fsoc-hub-search](fsa09-30-fsoc-hub-search.png?height=600px)
 
 ## 1. Install
 

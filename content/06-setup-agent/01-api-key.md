@@ -53,6 +53,11 @@ without touching your own access.
 2. Name it `agentlab`. Under **Teams**, check **SOC Team**. Under **Roles**, check **Full Admin**: FortiSOC has no
    separate Application, Security or Playbook Administrator roles, and the later chapters change modules, playbooks
    and connectors. Click **Save**, then **Copy API Key**. FortiSOC never shows the key again.
+
+   <!-- step: fsa06-30-fsoc-api-key -->
+   <!-- capture: fsa06-30-fsoc-api-key -->
+   ![fsa06-30-fsoc-api-key](fsa06-30-fsoc-api-key.png?height=600px)
+
 3. Register the key with pyfsr as the box your agent signs in to:
 
    ```bash
