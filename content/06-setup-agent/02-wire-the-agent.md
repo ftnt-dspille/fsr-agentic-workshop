@@ -11,9 +11,10 @@ Your agent connects to FortiSOAR through the fsr-agentic-toolkit MCP server. The
 
 <!-- step: fsa06-02-install-tooling manual: installs tooling on the learner workstation, not on the box -->
 
-You need Python 3.10 or later, and [uv](https://docs.astral.sh/uv/) or pip. Then run:
+You need Python 3.10 or later. If you did chapter 1 on this machine, the toolkit is already in the workshop's `.venv`: activate it (`source .venv/bin/activate`) and go to section 2. Otherwise make a virtual environment first, because many systems refuse a `pip install` outside one:
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install "fsr-agentic-toolkit==0.3.1" "pyfsr>=0.37.0"
 ```
 
@@ -29,7 +30,7 @@ pyfsr instances check lab
 <!-- capture: fsa06-02-instances-check -->
 ![fsa06-02-instances-check](fsa06-02-instances-check.png)
 
-The **status** column should read **ok**, with your box version. If you skipped chapter 1, or this is another machine, register the box first with `pyfsr instances add lab` (see [Prepare Your Box](../../01-intro/02-prepare-your-box/)). The first box you add is the default, and the MCP server signs in to the default box.
+The **status** column should read **ok**, with your box version. On a box with a self-signed certificate, `InsecureRequestWarning` lines print above the table; they are expected. If you skipped chapter 1, or this is another machine, register the box first with `pyfsr instances add lab` (see [Prepare Your Box](../../01-intro/02-prepare-your-box/)). The first box you add is the default, and the MCP server signs in to the default box.
 
 Then find the toolkit's full path. Every agent config below starts it by this path:
 
@@ -139,7 +140,7 @@ From a shell, the same thing is:
 fortiagent mcp add FortiSOAR -- /your/venv/bin/fsr-agentic-toolkit mcp
 ```
 
-7. Open a **New chat**, so the engine starts the server. Back in **Settings > MCP servers**, the `FortiSOAR` row shows a green dot when it is connected. Hover over a dot that is not green for the reason. In a shell, `fortiagent mcp list` shows **connected**.
+7. Open a **New chat**, so the engine starts the server. Back in **Settings > MCP servers**, the `FortiSOAR` row shows a green dot when it is connected. Hover over a dot that is not green for the reason. In a shell, `fortiagent mcp list` shows the row as **on** and **ready** (it connects when a chat next uses it).
 
 <!-- step: fsa06-16-fortiagent-mcp-list -->
 <!-- capture: fsa06-16-fortiagent-mcp-list -->
