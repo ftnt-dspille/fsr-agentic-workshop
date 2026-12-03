@@ -119,7 +119,8 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
           return { h, a, b };
         };
         const viewport = () => w.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
-        const origVp = w.viewportSize();
+        // FortiAgent's page starts with no emulated viewport (viewportSize() is null): restore to the window's own size then.
+        const origVp = w.viewportSize() ?? await w.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
         let m = await measure();
         let vp = await viewport();
         const bottom = (x: { b: { y: number; height: number } }) => x.b.y + x.b.height + pad;
@@ -177,7 +178,7 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
       });
 
       if (shouldRunStep('fsa06-16-fortiagent-mcp-list')) await test.step('fsa06-16-fortiagent-mcp-list', async () => {
-        expect(fa(['mcp', 'list']), 'the engine reads the server connected').toMatch(/FortiSOAR[^\n]*connected/i);
+        expect(fa(['mcp', 'list']), 'the engine reads the server connected').toMatch(/FortiSOAR[^\n]*\b(connected|ready)\b/i)   // 1.0.2 prints "ready"; earlier builds "connected";
         await app.settings('MCP servers');
         // Our row is the one running the toolkit binary (the operator's own rows
         // carry their endpoints and home paths -- barred: a public capture shows
