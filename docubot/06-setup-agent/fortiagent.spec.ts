@@ -141,7 +141,17 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
         // password is ever typed into the window that is being photographed.
         await w.keyboard.press('Escape');
         await app.closeSettings();
-        const envArgs = Object.entries(tk.env).flatMap(([k, v]) => ['--env', `${k}=${v}`]);
+        // The lab's registry (agentlab.ts pins it): without it the server reads the operator's default pyfsr instance, another box.
+        // A stable file: the server outlives this run (chapters 7-10 drive it), so a temp registry would vanish under it.
+        const envFile = process.env.DOCUBOT_FSR_ENV_FILE;
+        let labEnv: Record<string, string> = {};
+        if (envFile) {
+          const reg = path.join(os.homedir(), '.docubot', 'fsa-lab-instances.toml');
+          fs.mkdirSync(path.dirname(reg), { recursive: true });
+          fs.writeFileSync(reg, `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(path.resolve(envFile))}\n`, { mode: 0o600 });
+          labEnv = { PYFSR_INSTANCES: reg };
+        }
+        const envArgs = Object.entries({ ...tk.env, ...labEnv }).flatMap(([k, v]) => ['--env', `${k}=${v}`]);
         fa(['mcp', 'add', NAME, ...envArgs, '--', tk.command, 'mcp']);
         const ids = servers().map((s) => s.id);
         fs.mkdirSync(path.dirname(OURS), { recursive: true });
