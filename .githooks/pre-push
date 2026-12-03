@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Local gate before a push: the page lint (step and capture markers, dashes, lab strings, pins) and the
+# Hugo build CI deploys from. Both take seconds here; a broken page otherwise shows up only after the
+# Pages deploy. `make hooks` links this into .git/hooks, where the machine's global hooks chain to it.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+echo "pre-push: make lint" >&2
+make --no-print-directory lint >/dev/null || { make --no-print-directory lint 2>&1 | grep -E "ERROR|Error" | head -20 >&2; echo "pre-push: lint failed" >&2; exit 1; }
+echo "pre-push: hugo build" >&2
+out="$(hugo --quiet --destination "$(mktemp -d)" 2>&1)" || { printf '%s\n' "$out" | tail -20 >&2; echo "pre-push: hugo build failed (the Pages deploy would too)" >&2; exit 1; }
+echo "pre-push: ok" >&2

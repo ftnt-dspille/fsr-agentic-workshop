@@ -24,7 +24,8 @@ const LAB_SETTINGS_JSON = (() => {
 })();
 
 /** Argument names that name a target on the FortiSOAR toolkit, beside `module` and `instance`. */
-const TOOLKIT_TARGET_KEYS = ['module', 'connector', 'server', 'name'];
+// `dashboard` names the one dashboard a widget lab places on (place_widget, update_dashboard).
+const TOOLKIT_TARGET_KEYS = ['module', 'connector', 'server', 'name', 'dashboard'];
 /** Claude's own tools that never change anything on the box or the machine; every other built-in is denied unless the step lists it. */
 export const READ_BUILTINS = ['Read', 'Glob', 'Grep', 'TodoWrite', 'ToolSearch', 'Skill', 'WaitForMcpServers'];
 
@@ -222,12 +223,13 @@ export async function approvedTurnOnce(
   page: Page,
   prompt: string,
   allowed: Allowed[],
-  o: { nudge?: string; timeoutMs?: number; tolerateDeny?: RegExp } & Parameters<typeof startClaude>[1] = {},
+  // snap: where the picture starts (default: the prompt). A long build passes its own, e.g. the last tool row.
+  o: { nudge?: string; timeoutMs?: number; tolerateDeny?: RegExp; snap?: (run: ClaudeRun) => ReturnType<typeof snapFrom> } & Parameters<typeof startClaude>[1] = {},
 ) {
   const run = await startClaude(page, o);
   try {
     await approvedTurn(run, prompt, allowed, { nudge: o.nudge, timeoutMs: o.timeoutMs, tolerateDeny: o.tolerateDeny });
-    return { run, held: await snapFrom(run, prompt), plain: run.real.term.plainScreen() };
+    return { run, held: await (o.snap ? o.snap(run) : snapFrom(run, prompt)), plain: run.real.term.plainScreen() };
   } finally {
     run.session.kill();
   }

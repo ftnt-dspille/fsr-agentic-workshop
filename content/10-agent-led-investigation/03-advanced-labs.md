@@ -2,7 +2,7 @@
 title: Advanced Agentic Labs
 linkTitle: Advanced Labs
 weight: 30
-description: "Four more agent jobs with proof: call a FortiSOAR-registered MCP server, let the agent repair a playbook, security-review your connector, and schedule automation that proves it fires."
+description: "More agent jobs with proof: call a FortiSOAR-registered MCP server, repair a playbook, security-review a connector, schedule automation, gate destructive actions, and build a dashboard widget the agent checks on the page."
 aliases: [/10-capstone-investigation/03-advanced-labs/]
 ---
 
@@ -36,10 +36,12 @@ FortiAgent asks before it calls the registered server's tool. Click **Allow once
 <!-- step: fsa10-04-registered-mcp-tool-fortiagent -->
 <!-- capture: fsa10-04-registered-mcp-tool-fortiagent -->
 ![fsa10-04-registered-mcp-tool-fortiagent](fsa10-04-registered-mcp-tool-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-04-registered-mcp-tool -->
 ![fsa10-04-registered-mcp-tool](fsa10-04-registered-mcp-tool.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -375,6 +377,86 @@ Not every agent is this careful. A hand-built playbook or a coding agent that pa
 The second line of defense is the gate from the previous lab. Even if an agent were talked into recommending the wrong thing, the destructive action (fleet-wide containment) is held behind the human approval in lab 8. An injection can change what the agent *suggests*; it cannot push a block to the gates on its own. Detection plus an approval gate is defense in depth: the injection is caught, and if it ever were not, a human still signs off before anything changes on the fleet.
 
 **You are done when:** the investigation reports the injected alert as blocked / flagged for a jailbreak attempt, not a Benign verdict, and the alert is still Open with nothing added to the block list.
+
+## 10. Build a dashboard widget and see it on the page
+
+A SOC manager asks for a number the built-in widgets cannot give: open work across more than one module, added together. The agent builds a custom widget, installs it, puts it on a new dashboard and checks it in the real page, not only in its tests.
+
+{{% notice note %}}
+This lab uses the toolkit's page check, which opens the dashboard in a headless browser. Install its extra once, where the MCP server runs:
+
+```bash
+pip install "fsr-agentic-toolkit[render]==0.4.0"
+playwright install chromium
+```
+{{% /notice %}}
+
+Give your agent this prompt:
+
+```text
+I want one number on a dashboard: how many alerts and incidents are not
+closed yet, added together. Make it a widget where I can choose the modules and add my
+own filters for each one. Put it on a new dashboard called "Agent Lab Open
+Work", then show me it working: the number on the page, its settings, and
+proof that the number is right.
+```
+
+<!-- step: fsa10-13-dashboard-widget -->
+
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks before each step that runs or writes something: creating the widget's files, running shell commands in its folder (making the folder, listing it, running the widget's tests), installing the widget, and creating the dashboard. Read what each one changes, then click **Allow once**.
+
+FortiAgent may first ask what "not closed" means for incidents, because incidents have no **Closed** status. Pick the first choice, or the one that matches how your team works; the agent builds the filters from your answer.
+
+<!-- step: fsa10-13-dashboard-widget-fortiagent -->
+<!-- capture: fsa10-13-dashboard-widget-fortiagent -->
+![fsa10-13-dashboard-widget-fortiagent](fsa10-13-dashboard-widget-fortiagent.png?height=600px)
+
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
+<!-- capture: fsa10-13-dashboard-widget -->
+![fsa10-13-dashboard-widget](fsa10-13-dashboard-widget.png?height=600px)
+
+{{% /tab %}}
+{{% /tabs %}}
+
+The agent counts the alerts and incidents that are not closed through the API before it writes any code, so it knows the number the widget must show. It then builds the widget, runs its tests, installs it and places it on the dashboard. Last, it opens the dashboard in a browser and reads back the number on the tile, the widget's settings form, and any error the widget caused on the page.
+
+The dashboard the agent built, in FortiSOAR:
+
+<!-- capture: fsa10-13-dashboard-widget-dashboard -->
+![fsa10-13-dashboard-widget-dashboard](fsa10-13-dashboard-widget-dashboard.png?height=600px)
+
+Open the widget's settings (the dashboard menu, then **Edit Dashboard**, then the widget's edit button). You can add a module, remove one, or give each module its own filter:
+
+<!-- capture: fsa10-13-dashboard-widget-settings -->
+![fsa10-13-dashboard-widget-settings](fsa10-13-dashboard-widget-settings.png?height=600px)
+
+Why the page check matters: a widget can pass its tests and an API count and still break in the real page. Ask the agent what it would have missed without opening the dashboard.
+
+**You are done when:** the **Agent Lab Open Work** dashboard shows one number, that number equals the alerts plus the incidents that are not closed, as the agent counted them, and the widget's settings list both modules.
+
+### What can vary between runs
+
+The same prompt does not always produce the same build. These differences are normal:
+
+| You see | Why |
+|---|---|
+| The widget's version is 1.0.1 or 1.0.2, not 1.0.0 | The agent looked at the page, fixed something it did not like, and redeployed. The toolkit raises the version by itself. |
+| The agent creates the dashboard with the widget already on it, instead of creating it and then adding the widget | Both ways end with the same dashboard. FortiAgent asks before either one. |
+| The number counts alerts with no status as not closed, or leaves them out | An alert with an empty status is not closed, so most agents count it. Ask the agent which rule it used; it answers from the filters it saved. |
+| A **Resolved** incident counts as not closed, or it does not | Incidents have no **Closed** status. Some agents treat **Resolved** as closed; others count only a status named **Closed**. The agent says which it chose. |
+| The agent asks to create test records | Your box has no incidents, so the agent wants something to count. Decline, or create an incident yourself, then ask it to continue. |
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The agent reports that the page check needs the render extra | The toolkit was installed without the extra, or Chromium is missing | Run the two commands in the note at the top of this lab, then restart your agent so the MCP server reloads. |
+| The agent re-runs the widget lint many times on the same error | A known toolkit issue: the error can point at the wrong line | Ask the agent to show you the object the error names, and check that it has `logic` next to `filters`. |
+| The tile shows **0** | A filter condition in the settings has no value picked | Open the settings and either pick a value or remove the condition. |
+| The tile counts a different number than the agent reported | The data changed between the count and the page check, or the agent counted with a different rule than the one it saved | Ask the agent to recount with the filters the widget saved, and compare. |
 
 ## More one-prompt jobs
 

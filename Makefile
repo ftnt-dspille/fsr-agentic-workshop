@@ -53,6 +53,9 @@ serve:
 build:
 	$(HUGO)
 
+hooks: ## Link .githooks/pre-push (make lint + hugo build) into this clone's hooks
+	$(PYTHON) tools/install_hooks.py
+
 lint:
 	$(PYTHON) tools/lint-steps.py
 	$(PYTHON) tools/lint-pins.py
