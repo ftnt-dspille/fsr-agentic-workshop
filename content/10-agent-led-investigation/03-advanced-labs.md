@@ -36,10 +36,12 @@ FortiAgent asks before it calls the registered server's tool. Click **Allow once
 <!-- step: fsa10-04-registered-mcp-tool-fortiagent -->
 <!-- capture: fsa10-04-registered-mcp-tool-fortiagent -->
 ![fsa10-04-registered-mcp-tool-fortiagent](fsa10-04-registered-mcp-tool-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-04-registered-mcp-tool -->
 ![fsa10-04-registered-mcp-tool](fsa10-04-registered-mcp-tool.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -412,6 +414,7 @@ FortiAgent asks before each step that changes the box: installing the widget, an
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-13-dashboard-widget -->
 ![fsa10-13-dashboard-widget](fsa10-13-dashboard-widget.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -430,6 +433,26 @@ Open the widget's settings (the dashboard menu, then **Edit Dashboard**, then th
 Why the page check matters: a widget can pass its tests and an API count and still break in the real page. Ask the agent what it would have missed without opening the dashboard.
 
 **You are done when:** the **Agent Lab Open Work** dashboard shows one number, that number equals the alerts plus the cases that are not closed, as the agent counted them, and the widget's settings list both modules.
+
+### What can vary between runs
+
+The same prompt does not always produce the same build. These differences are normal:
+
+| You see | Why |
+|---|---|
+| The widget's version is 1.0.1 or 1.0.2, not 1.0.0 | The agent looked at the page, fixed something it did not like, and redeployed. The toolkit raises the version by itself. |
+| The agent creates the dashboard with the widget already on it, instead of creating it and then adding the widget | Both ways end with the same dashboard. FortiAgent asks before either one. |
+| The number counts alerts with no status as not closed, or leaves them out | An alert with an empty status is not closed, so most agents count it. Ask the agent which rule it used; it answers from the filters it saved. |
+| The agent asks to create test records | Your box has no cases, so the agent wants something to count. Decline, or create a case yourself, then ask it to continue. |
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The agent reports that the page check needs the render extra | The toolkit was installed without the extra, or Chromium is missing | Run the two commands in the note at the top of this lab, then restart your agent so the MCP server reloads. |
+| The agent re-runs the widget lint many times on the same error | A known toolkit issue: the error can point at the wrong line | Ask the agent to show you the object the error names, and check that it has `logic` next to `filters`. |
+| The tile shows **0** | A filter condition in the settings has no value picked | Open the settings and either pick a value or remove the condition. |
+| The tile counts a different number than the agent reported | The data changed between the count and the page check, or the agent counted with a different rule than the one it saved | Ask the agent to recount with the filters the widget saved, and compare. |
 
 ## More one-prompt jobs
 

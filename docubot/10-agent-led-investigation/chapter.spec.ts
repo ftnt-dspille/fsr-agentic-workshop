@@ -856,7 +856,9 @@ export default chapter('10-agent-led-investigation', {
           { tool: 'scaffold_widget', args: {}, anyTarget: true },
           { tool: 'bump_widget', args: {}, anyTarget: true },
           { tool: 'deploy_widget', args: { confirm: true }, anyTarget: true, required: 'widget' },
+          // The dashboard is made either way: place_widget creates it, or create_dashboard with the tile in its rows.
           { tool: 'place_widget', args: { dashboard: OPEN_WORK }, required: 'dashboard' },
+          { tool: 'create_dashboard', args: { name: OPEN_WORK }, required: 'dashboard' },
           { tool: 'update_dashboard', args: { dashboard: OPEN_WORK } },
         // A full widget build's transcript ran 615 rows; the picture must start at the prompt.
         ], { tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL });

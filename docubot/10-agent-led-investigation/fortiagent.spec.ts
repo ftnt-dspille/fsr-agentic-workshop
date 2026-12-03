@@ -110,6 +110,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         await turn(allowOnly([
           [/deploy_widget/, () => true],
           [/place_widget|update_dashboard/, (i) => i.dashboard === OPEN_WORK],
+          [/create_dashboard/, (i) => i.name === OPEN_WORK],
         ]));
         const d = toolkit('get_dashboard', { dashboard: OPEN_WORK });
         const tiles = (d.rows ?? []).flatMap((r: any) => (r.columns ?? []).flatMap((c: any) => c.tiles ?? []));
