@@ -24,7 +24,8 @@ const LAB_SETTINGS_JSON = (() => {
 })();
 
 /** Argument names that name a target on the FortiSOAR toolkit, beside `module` and `instance`. */
-const TOOLKIT_TARGET_KEYS = ['module', 'connector', 'server', 'name'];
+// `dashboard` names the one dashboard a widget lab places on (place_widget, update_dashboard).
+const TOOLKIT_TARGET_KEYS = ['module', 'connector', 'server', 'name', 'dashboard'];
 /** Claude's own tools that never change anything on the box or the machine; every other built-in is denied unless the step lists it. */
 export const READ_BUILTINS = ['Read', 'Glob', 'Grep', 'TodoWrite', 'ToolSearch', 'Skill', 'WaitForMcpServers'];
 

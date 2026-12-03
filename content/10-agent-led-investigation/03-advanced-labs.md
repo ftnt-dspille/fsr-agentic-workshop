@@ -392,8 +392,8 @@ playwright install chromium
 Give your agent this prompt:
 
 ```text
-I want one number on a dashboard: how many alerts and cases are still open,
-added together. Make it a widget where I can choose the modules and add my
+I want one number on a dashboard: how many alerts and cases are not closed
+yet, added together. Make it a widget where I can choose the modules and add my
 own filters for each one. Put it on a new dashboard called "Agent Lab Open
 Work", then show me it working: the number on the page, its settings, and
 proof that the number is right.
@@ -429,7 +429,7 @@ Open the widget's settings (the dashboard menu, then **Edit Dashboard**, then th
 
 Why the page check matters: a widget can pass its tests and an API count and still break in the real page. Ask the agent what it would have missed without opening the dashboard.
 
-**You are done when:** the **Agent Lab Open Work** dashboard shows one number, that number equals the open alerts plus the open cases the agent counted, and the widget's settings list both modules.
+**You are done when:** the **Agent Lab Open Work** dashboard shows one number, that number equals the alerts plus the cases that are not closed, as the agent counted them, and the widget's settings list both modules.
 
 ## More one-prompt jobs
 

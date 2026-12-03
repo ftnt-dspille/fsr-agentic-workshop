@@ -164,6 +164,17 @@ let seeded = false;
 // closing one (Closed, Resolved, Inactive; an empty status is open). count_by groups every status, empties
 // included, so nothing is guessed from a filter. A mapping run counted it exactly this way.
 const OPEN_WORK = 'Agent Lab Open Work';
+// The widget's own unit tests, run in the lab folder (the mapping run used npm install and npx jest).
+const WIDGET_DEC = String.raw`(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
+// Claude Code tells every session to keep temporary files in its own scratchpad, so a widget build writes a
+// check script there; the policy refuses it (lab writes stay in the lab folder) and the agent carries on.
+const WIDGET_POKES = /^(Bash|Monitor|McpTask\w*|Write|Edit)$/;
+const WIDGET_SHELL = { segments: [
+  String.raw`npm (?:install|i|test)(?: [\w@./=-]+)*${WIDGET_DEC}`,
+  String.raw`npx (?:--yes )?jest(?: [\w@./=-]+)*${WIDGET_DEC}`,
+  String.raw`node [\w./-]+(?: [\w./=-]+)*${WIDGET_DEC}`,
+  String.raw`ls(?: -[a-zA-Z]+)?(?: [\w./*-]+)*${WIDGET_DEC}`,
+] };
 const BUILT_IN_TILE = /^(cardCount|chart|grid|simpleGrid|cardList|summary|performanceMetrics|relationshipCount)/i;
 function openWorkTile(): { type: string; wid: string } | null {
   try {
@@ -183,13 +194,10 @@ function seedOpenCases(): void {
     toolkit('create_record', { module: 'incidents', data: { name: `${OPEN_CASE} ${n}`, status }, confirm: true });
   }
 }
-function openWorkTruth(): number {
-  let total = 0;
-  for (const module of ['alerts', 'incidents']) {
-    const r = toolkit('count_by', { module, field: 'status' });
-    for (const g of r.groups ?? []) if (!/^(closed|resolved|inactive)$/i.test(String(g.value ?? ''))) total += Number(g.count ?? 0);
-  }
-  return total;
+type OpenWork = { type: string; sources: string[]; expected: number; low: number; high: number };
+function openWorkRecount(): OpenWork {
+  return JSON.parse(execFileSync(PY(), ['-c', OPEN_WORK_PY, OPEN_WORK],
+    { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 }));
 }
 
 function seed(): void {
@@ -843,21 +851,25 @@ export default chapter('10-agent-led-investigation', {
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 10), [
           // Local file writes (scaffold, bump) are the agent's own folder; the box writes are the widget
           // install and the one dashboard the page names.
-          { tool: 'scaffold_widget', anyTarget: true },
-          { tool: 'bump_widget', anyTarget: true },
-          { tool: 'deploy_widget', anyTarget: true, required: 'widget' },
+          // Only destructive tools take confirm (deploy_widget ships code to the box); the others write the
+          // agent's own folder (scaffold, bump) or the one dashboard the page names.
+          { tool: 'scaffold_widget', args: {}, anyTarget: true },
+          { tool: 'bump_widget', args: {}, anyTarget: true },
+          { tool: 'deploy_widget', args: { confirm: true }, anyTarget: true, required: 'widget' },
           { tool: 'place_widget', args: { dashboard: OPEN_WORK }, required: 'dashboard' },
           { tool: 'update_dashboard', args: { dashboard: OPEN_WORK } },
-        ], { tolerateDeny: SHELL_POKES, timeoutMs: 30 * 60 * 1000, rows: 160 });
+        // A full widget build's transcript ran 615 rows; the picture must start at the prompt.
+        ], { tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL });
         const placed = openWorkTile();
-        const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: openWorkTruth(), shown: '' };
+        const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: placed ? openWorkRecount() : null, shown: '' };
         if (!placed) return evidence;   // verify names the failure
         const soar = await open(ctx);
         await gotoDashboards(soar.page);
         await selectDashboard(soar.page, OPEN_WORK);
-        await expect(soar.page.getByText(String(evidence.truth)).first()).toBeVisible({ timeout: 60_000 });
-        evidence.shown = String(evidence.truth);
-        await soar.shot('fsa10-13-dashboard-widget-dashboard', { expect: String(evidence.truth) });
+        const want = String(evidence.truth!.expected);
+        await expect(soar.page.getByText(want, { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+        evidence.shown = want;
+        await soar.shot('fsa10-13-dashboard-widget-dashboard', { expect: want });
         // The settings form, opened from edit mode and discarded: nothing is saved.
         await enterEditMode(soar.page);
         await soar.page.locator(`#edit-widget-${placed.wid}`).first().evaluate((b: HTMLElement) => b.click());
@@ -869,11 +881,13 @@ export default chapter('10-agent-led-investigation', {
         await cap(ctx).agent('fsa10-13-dashboard-widget', held);
         return evidence;
       },
-      verify: (e: Screen & { placed: boolean; custom: boolean; truth: number; shown: string }) => [
+      verify: (e: Screen & { placed: boolean; custom: boolean; truth: OpenWork | null; shown: string }) => [
         ...mustNot(e.screen, FELL_BACK_TO_HANDS, 'the agent fell back to doing the build by hand'),
         ...(e.placed ? [] : [`no tile on a dashboard named ${OPEN_WORK}`]),
         ...(e.custom ? [] : ['the tile is a built-in widget, not one the agent built']),
-        ...(e.shown === String(e.truth) ? [] : [`the page does not show the open count ${e.truth}`]),
+        ...(!e.truth ? [] : ['alerts', 'incidents'].every((m) => e.truth!.sources.includes(m)) ? [] : [`the tile counts ${e.truth.sources.join(', ') || 'no module'}, not alerts and cases`]),
+        ...(!e.truth ? [] : e.truth.expected >= e.truth.low && e.truth.expected <= e.truth.high ? [] : [`the tile's filters count ${e.truth.expected}, outside the open range ${e.truth.low}-${e.truth.high}`]),
+        ...(!e.truth || e.shown === String(e.truth.expected) ? [] : [`the page does not show ${e.truth?.expected}, the recount of the tile's own filters`]),
       ],
     },
 
@@ -1076,6 +1090,39 @@ main()
 // the fsa10-07 step runs before its agent turn (a leftover schedule flips the
 // capture's story from create to reuse). pyfsr schedules.get returns None
 // when the name is absent.
+// Lab 10's proof, independent of the widget's code: recount the tile's own saved filters through the query API,
+// and bound it between "a status that is not a closing one" and "not closed, an empty status included". Three
+// runs read the page's first wording ("still open") three ways (111, 121, 129 on one box); the prompt now says
+// "not closed yet". The page must equal the recount of what the agent saved, inside the bounds.
+const OPEN_WORK_PY = String.raw`
+import json, os, sys
+from pyfsr import FortiSOAR
+c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
+CLOSING = {"closed", "resolved", "inactive"}
+tile = next(c.dashboards.layout(sys.argv[1]).tiles())
+cfg = tile.widget.get("config") or {}
+sources = [s for s in (cfg.get("sources") or cfg.get("modules") or []) if isinstance(s, dict) and s.get("module")]
+COUNT = [{"operator": "countdistinct", "field": "*", "alias": "total"}]
+def count(module, query):
+    q = query if isinstance(query, dict) else {}
+    body = {"logic": q.get("logic") or "AND", "filters": q.get("filters") or [], "aggregates": COUNT}
+    rows = c.post(f"/api/query/{module}", data=body).get("hydra:member") or [{}]
+    return int(rows[0].get("total") or 0)
+low = high = 0
+for module in ("alerts", "incidents"):
+    rows = c.post(f"/api/query/{module}?$limit=5000", data={"logic": "AND", "filters": [], "aggregates": COUNT + [
+        {"operator": "groupby", "field": "status.itemValue", "alias": "grp"}]}).get("hydra:member") or []
+    for r in rows:
+        name = str(r.get("grp") or "").strip().lower()
+        if name in CLOSING:
+            continue
+        high += int(r["total"])
+        if name and name != "none":
+            low += int(r["total"])
+print(json.dumps({"type": tile.type, "sources": [s["module"] for s in sources],
+                  "expected": sum(count(s["module"], s.get("query")) for s in sources), "low": low, "high": high}))
+`;
+
 const SCHED_ABSENT_PY = String.raw`
 import json, os, sys
 from pyfsr import FortiSOAR
