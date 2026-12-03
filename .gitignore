@@ -39,3 +39,4 @@ docs/plans/
 
 # local-only: everything docubot writes under .docubot/
 .docubot/
+/.page-venv/

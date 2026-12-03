@@ -19,6 +19,7 @@
 //
 // Verify on a box with
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=playwright.config.ts 03-investigation-insights/assistants
+import '../lib/pageToolkit';  // refuse a run whose DOCUBOT_PYTHON is not the pages' pinned install
 import { expect, test, skipStep } from 'docubot';
 import {
   apiViaApp, askFortiSOARAssistant, askAgenticAssistant, closeAgenticAssistant, decideAgenticCard, findAlert,

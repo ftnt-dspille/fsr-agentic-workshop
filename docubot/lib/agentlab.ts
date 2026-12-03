@@ -1,6 +1,7 @@
 // Workshop-local helpers layered on docubot's device modules. Everything product-generic (the toolkit CLI, the
 // lab seeder, the agent launcher, login, nav, capture, pty) comes from docubot; this file holds only what is
 // specific to THIS workshop: the persona the shots show and the connector the ch09 lab builds.
+import './pageToolkit';  // refuse a run whose DOCUBOT_PYTHON is not the pages' pinned install
 import { claudeTmpMasks, createAgentLab } from 'docubot/agents';
 import type { BrowserSource } from 'docubot/agents';
 import * as fs from 'fs';

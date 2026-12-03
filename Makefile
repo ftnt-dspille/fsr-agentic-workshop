@@ -3,7 +3,7 @@
 HUGO ?= hugo
 PYTHON ?= python3
 
-.PHONY: help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test audit-pictures picture-review reset-lab reset-lab-check
+.PHONY: help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test audit-pictures picture-review reset-lab reset-lab-check page-venv
 
 help:
 	@echo "serve            preview the site with drafts (hugo server -D)"
@@ -17,6 +17,7 @@ help:
 	@echo "agent-drive-test fake-run tests of selection, behavior checks and preflight (no credits)"
 	@echo "reset-lab        LIVE + DESTRUCTIVE: remove agentlab_ objects (user runs it, types RESET)"
 	@echo "reset-lab-check  LIVE, read-only: report what reset-lab would remove"
+	@echo "page-venv        build .page-venv from the pages' own pip install line (chapter runs: DOCUBOT_PYTHON=.page-venv/bin/python)"
 	@echo "lint-strict      lint-steps --strict: also fails on pending captures"
 	@echo "e2e-install      install the browser proof harness (tools/e2e) dependencies"
 	@echo "workshop-proof   LIVE: reset-lab check, chapter specs, strict lint, hugo; writes tools/proof-report.md"
@@ -54,8 +55,17 @@ build:
 
 lint:
 	$(PYTHON) tools/lint-steps.py
+	$(PYTHON) tools/lint-pins.py
 	@if [ -f scripts/lint-docs-contract.py ]; then $(PYTHON) scripts/lint-docs-contract.py; fi
 	@if [ -f scripts/lint-code-snippets.py ]; then $(PYTHON) scripts/lint-code-snippets.py; fi
+
+# The toolkit a proof run uses must be what the pages tell a student to install (tools/lint-pins.py --print),
+# not the operator's dev checkout: docubot/lib/agentlab.ts refuses any other DOCUBOT_PYTHON unless DEV_TOOLKIT=1.
+page-venv:
+	uv venv -q --allow-existing .page-venv
+	uv pip install -q -p .page-venv --reinstall --refresh $$($(PYTHON) tools/lint-pins.py --print)
+	@.page-venv/bin/python -c "import importlib.metadata as m; print('page-venv:', ', '.join(p + ' ' + m.version(p) for p in ('fsr-agentic-toolkit', 'pyfsr', 'fsr-playbooks', 'mcp')))"
+	@echo "run chapters with DOCUBOT_PYTHON=$(CURDIR)/.page-venv/bin/python"
 
 lint-strict:
 	$(PYTHON) tools/lint-steps.py --strict

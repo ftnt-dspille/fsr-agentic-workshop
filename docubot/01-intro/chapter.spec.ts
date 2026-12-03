@@ -11,6 +11,7 @@
 //
 // Verify on a box with
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=playwright.config.ts 01-intro/chapter
+import '../lib/pageToolkit';  // refuse a run whose DOCUBOT_PYTHON is not the pages' pinned install
 import { expect, pollUntil, test } from 'docubot';
 import { runReal } from 'docubot/agents';
 import {

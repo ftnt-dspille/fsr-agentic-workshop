@@ -24,10 +24,14 @@ export FSR_API_KEY=<key>             # Full App Permissions key
 export FSR_USERNAME=<ui-user>        # for UI captures (soarKit logs in via the UI)
 export FSR_PASSWORD=<ui-pass>
 export SOAR_KIT_DIR=~/PycharmProjects/Miscellaneous/fortisoar/repro/js
-export FSR_PYTHON=~/PycharmProjects/fsr-agentic-toolkit/.venv/bin/python  # the toolkit venv
+make page-venv                                   # the pages' own pip install line, into .page-venv
+export FSR_PYTHON=$PWD/.page-venv/bin/python     # the toolkit a student installs
 ```
 
-`FSR_PYTHON` must point at the interpreter in the `fsr-agentic-toolkit` venv: its
+`FSR_PYTHON` (or `DOCUBOT_PYTHON`) must be the venv `make page-venv` builds from the pages' own
+`pip install` line. The docubot specs refuse any other venv (`docubot/lib/pageToolkit.ts`), so a run
+proves what a student installs, not a dev checkout. `DEV_TOOLKIT=1` proves a dev checkout on purpose.
+Its
 bin directory holds the `fsr-agentic-toolkit` CLI that the specs' effect checks and
 the pyfsr CLI steps call. Without it the effect checks fail with a "toolkit not
 found" message (the harness falls back to `uvx` only if that is installed). Agent
