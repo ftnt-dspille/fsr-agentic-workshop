@@ -17,6 +17,13 @@ The lab image ships with whois-rdap already installed. The agent sees this and r
 Installing a connector puts executable code on the appliance. Your coding agent's approval prompt asks you before the install runs, and again before the configuration is saved. Read each prompt, then approve. Run this page in the lab working folder from chapter 6, and turn off the read-only guard first (chapter 7 shows how).
 {{% /notice %}}
 
+{{% notice info %}}
+**On FortiSOC:** the agent cannot install from the Content Hub. An install hands the caller's session to FortiSOC's
+integration service, and the agent signs in with an API key, which has no session to hand over; the toolkit refuses
+the call and says so. Install the connector yourself in the FortiSOC UI (**Content Hub**, find whois-rdap, **Install**),
+then give the agent the prompt in step 2: configuring and health-checking work with the API key.
+{{% /notice %}}
+
 ## 1. Install
 
 Give your agent this prompt:

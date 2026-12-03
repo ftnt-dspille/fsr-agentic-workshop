@@ -12,6 +12,10 @@ Labs 3, 6 and 7 only read. Lab 3 needs the `agentlab-dadjoke` folder from chapte
 
 ## 1. Call a tool on an MCP server registered in FortiSOAR
 
+{{% notice info %}}
+**On FortiSOC:** this lab needs an MCP server registered in FortiSOAR (chapter 5), which needs 8.0.1. Skip to lab 2; the rest of this page works on FortiSOC.
+{{% /notice %}}
+
 In chapter 5 you registered agentlab-deepwiki with FortiSOAR. Your coding agent can use the same registration. The toolkit reads the server's URL and login from FortiSOAR and calls the tool.
 
 {{% notice note %}}

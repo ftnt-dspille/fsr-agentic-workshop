@@ -38,6 +38,13 @@ Review the diff. The operation name in `info.json` must match the one in `operat
 
 ## 2. Package and deploy
 
+{{% notice info %}}
+**On FortiSOC:** the agent packages the connector, but it cannot upload it: like a Content Hub install, an upload
+needs a user session, and the agent signs in with an API key. Ask it to package only and tell you where the .tgz is,
+then upload that file in the FortiSOC UI under **Content Hub**. Then go to step 3: configuring and running the
+connector work with the API key.
+{{% /notice %}}
+
 Give your agent this prompt:
 
 ```text
