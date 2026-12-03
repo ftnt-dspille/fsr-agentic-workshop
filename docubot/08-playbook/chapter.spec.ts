@@ -284,7 +284,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
       }
       fresh(prefix, playbook);
       const prompt = promptFor(CHAPTER, GALLERY, n);
-      const { held, plain } = await approvedTurnOnce(page, prompt, allowed, { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60 * 1000 });
+      const { held, plain } = await approvedTurnOnce(page, prompt, allowed, { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60 * 1000, tolerateDeny: /^(Bash|Monitor)$/ });
       expect(plain).not.toMatch(FELL_BACK_TO_HANDS);
       // Triggers run server-side after the agent's last call: give them a moment.
       // pollUntil retries until check() stops throwing; the deadline fails loudly.
@@ -303,9 +303,9 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     expect(low.every((r) => val(r.status) === 'Open')).toBe(true);
   }));
 
-  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Agent Lab ioc', 'Agent Lab IOC Extract', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab IOC Extract') }, { tool: 'run_playbook_yaml', anyTarget: true, check: yamlNames('Agent Lab IOC Extract') }, alertNamed('Agent Lab')], () => {
+  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Agent Lab ioc', 'Agent Lab IOC Extract', [{ tool: 'publish_playbook', anyTarget: true, required: 'publish', check: yamlNames('Agent Lab IOC Extract') }, { tool: 'run_playbook_yaml', anyTarget: true, required: 'publish', check: yamlNames('Agent Lab IOC Extract') }, alertNamed('Agent Lab')], () => {
     const rows = alertsLike('Agent Lab ioc');
-    expect(rows.some((r) => r.sourceIp === '198.51.100.23'), JSON.stringify(rows)).toBe(true);
+    expect(rows.some((r) => r.sourceIp === '198.51.100.23'), `no 'Agent Lab ioc' alert carries the IP (${JSON.stringify(rows)}); an empty list means the alert is gone, not unparsed`).toBe(true);
   }));
 
   if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 3, 'Agent Lab sweep', 'Agent Lab Sweep', [alertNamed('Agent Lab'), { tool: 'run_playbook_yaml', anyTarget: true, required: true, check: yamlNames('Agent Lab Sweep') }], () => {

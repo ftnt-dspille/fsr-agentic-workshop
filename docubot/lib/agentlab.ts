@@ -31,8 +31,12 @@ export const boxMasks = () => boxMasksFor({ login: SHOWN_LOGIN, name: 'Agent Lab
 function pinLabBox(): void {
   const mcp = process.env.DOCUBOT_MCP_CONFIG;
   const envFile = process.env.DOCUBOT_FSR_ENV_FILE;
-  if (!mcp || !envFile) return;   // no lab env configured: nothing to pin
-  const registry = path.join(path.dirname(path.resolve(mcp)), 'instances.toml');
+  if (!envFile) return;   // no lab env configured: nothing to pin
+  // Without DOCUBOT_MCP_CONFIG the registry still has to be pinned: unpinned, the agent's server falls back to the operator's
+  // own default pyfsr instance and the run writes to that box (2026-12-03: four ch08 gallery runs built on the wrong box while
+  // the checks read the lab, so every check found nothing). A private temp folder holds it instead.
+  const dir = mcp ? path.dirname(path.resolve(mcp)) : fs.mkdtempSync(path.join(os.tmpdir(), 'fsa-lab-registry-'));
+  const registry = path.join(dir, 'instances.toml');
   fs.writeFileSync(
     registry,
     `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(path.resolve(envFile))}\n`,
