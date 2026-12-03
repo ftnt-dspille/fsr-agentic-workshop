@@ -381,7 +381,12 @@ The second line of defense is the gate from the previous lab. Even if an agent w
 A SOC manager asks for a number the built-in widgets cannot give: open work across more than one module, added together. The agent builds a custom widget, installs it, puts it on a new dashboard and checks it in the real page, not only in its tests.
 
 {{% notice note %}}
-This lab needs a toolkit release with the dashboard and widget preview tools. Run `fsr-agentic-toolkit tools` and look for **place_widget** in the list. If it is missing, upgrade the toolkit first.
+This lab uses the toolkit's page check, which opens the dashboard in a headless browser. Install its extra once, where the MCP server runs:
+
+```bash
+pip install "fsr-agentic-toolkit[render]==0.4.0"
+playwright install chromium
+```
 {{% /notice %}}
 
 Give your agent this prompt:
