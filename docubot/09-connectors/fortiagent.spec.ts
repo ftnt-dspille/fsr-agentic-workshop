@@ -62,11 +62,13 @@ const SHELL_SEGMENT = [
   // A backup copy of the scaffold's files into /tmp (the agent keeps the originals to diff against): a file, never a folder.
   /^cp( (?!.*\.\.)[\w.-]+(\/[\w.-]+)*)+ \/tmp\/[\w.-]+$/,
   /^(which|command -v|type) [\w-]+$/,
+  // A read-only search, anywhere: find with tests only, never an action (-exec, -delete, -ok, -fprint, -fls).
+  /^find(?!.*(?:^|\s)-(?:exec|execdir|delete|ok|okdir|fprint0?|fprintf|fls)\b)( (?:[\w./~*-]+|"[^"]*"|'[^']*'|!|\\?[()]))+$/,
   /^cd( ["']?[\w ./~-]+["']?)?$/,
   /^(ls|cat|head|tail|diff|wc)( -[a-zA-Z0-9]+)*( ["']?[\w ./~*-]+["']?)*$/,
   /^git( -C ["']?[\w ./~-]+["']?)? (status|diff)( -[a-zA-Z-]+)*( ["']?[\w ./~*-]+["']?)*$/,
 ];
-const PIPE_TAIL = /\s*(2>&1)?\s*(\|\s*(head|tail)( -n)? ?-?\d+)?\s*$/;
+const PIPE_TAIL = /\s*(2>&1|2>\s*\/dev\/null)?\s*(\|\s*(head|tail)(( -n)? ?-?\d+)?)?\s*$/;
 const shellOk = (i: Record<string, any>) => {
   const ok = shellOkNow(i);
   // A declined command, in full (the card and the decisions log cut it short): the evidence for widening the rule.
@@ -89,9 +91,11 @@ const shellOkNow = (i: Record<string, any>) => {
   return masked.split(/&&|;/).map((x) => x.trim()).filter(Boolean).every((seg) => {
     const core = seg.replace(PIPE_TAIL, '').trim();
     // pyfsr writes only where it is pointed: a relative path inside the chat's folder (no absolute path, ~ or ..).
-    if (/^pyfsr connector (scaffold|package)\b/.test(core) && /(^|\s)(\/|~)|\.\./.test(core.replace(/"[^"]*"|'[^']*'/g, ''))) return false;
-    if (/[|&]/.test(core) || (/>/.test(core.replace(/ > [\w./-]+$/, '')))) return false;
-    return SHELL_SEGMENT.some((r) => r.test(core));
+    // A scratch copy in /tmp (the agent scaffolds a pristine one to diff against) is allowed too.
+    if (/^pyfsr connector (scaffold|package)\b/.test(core) && /(^|\s)(\/(?!tmp\/[\w.-]+(\s|$))|~)|\.\./.test(core.replace(/"[^"]*"|'[^']*'/g, ''))) return false;
+    const bare = core.replace(/\s*2>\s*\/dev\/null/g, '');
+    if (/[|&]/.test(bare) || (/>/.test(bare.replace(/ > [\w./-]+$/, '')))) return false;
+    return SHELL_SEGMENT.some((r) => r.test(bare));
   });
 };
 const CONFIG_TOOLS = /setup_connector|upsert_connector_configuration|create_connector_configuration|update_connector_configuration|set_default_connector_config/;
