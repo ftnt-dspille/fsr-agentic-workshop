@@ -23,4 +23,4 @@ Part 1 agents run inside FortiSOAR, for analysts. The Part 2 agent runs on your 
 
 - Harden what you built. Give the Part 2 agent an explicit tool allowlist, keep it read-only except when a lab needs a write, and keep its `.mcp.json` out of version control.
 - Chain the pieces. Have the agent wrap a real API in a connector (chapter 9), call it from a playbook (chapter 8), and gate the playbook on an investigation verdict (chapter 3).
-- For connector development at production depth, see the separate FortiSOAR Connectors workshop. For playbook authoring in depth, see the references in chapter 11.
+- For connector development at production depth, see the separate FortiSOAR Connectors workshop. For playbook authoring in depth, see the references in chapter 13.

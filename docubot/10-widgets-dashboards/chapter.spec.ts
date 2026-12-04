@@ -1,0 +1,190 @@
+// Chapter 10 - widgets and dashboards: the agent builds a custom widget, installs it, places it on a new dashboard
+// and checks it on the page. The step proves the number on the tile against an independent recount of the tile's
+// own saved filters, and pictures the dashboard and the widget's settings form.
+//
+// Spend gate: spend 'subscription' (DOCUBOT_SPEND_SUBSCRIPTION=1 or DOCUBOT_SPEND_AI=1) for the Claude turn. Its
+// outcome is saved as evidence and judged by a pure `verify`, so `make replay T=<repo>
+// CHAPTER=10-widgets-dashboards` re-checks an assertion change offline.
+//
+// Needs a toolkit release with place_widget and verify_widget render (the page's note).
+// Run one spec through Playwright (never `docubot run`):
+//   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 10-widgets-dashboards/chapter
+import { chapter, env, promptFor, type Capture, type StepCtx } from 'docubot';
+import { closeModals, discardDashboardEdits, enterEditMode, gotoDashboards, selectDashboard, fortisoar, fortisoarPolicy, pyfsrEnv, labSeed, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
+import { execFileSync } from 'child_process';
+import { approvedTurnOnce } from '../lib/approve';
+import { FELL_BACK_TO_HANDS } from '../lib/fsr-lab';
+
+const CHAPTER = '10-widgets-dashboards';
+const PAGE = '01-dashboard-widget';
+const TOOL_ROW = /Called fortisoar-lab/;
+const DONE_ROW = /for (?:\d+h )?(?:\d+m )?\d+s.*\bdone\b/i;
+const PY = (): string => env.value('DOCUBOT_PYTHON', 'python3');
+const mustNot = (text: string, re: RegExp, why: string): string[] => (re.test(text ?? '') ? [why] : []);
+const open = (ctx: StepCtx): Promise<FortisoarSession> => ctx.open(fortisoar, 'soar');
+const cap = (ctx: StepCtx): Capture => ctx.capture as unknown as Capture;
+const termPage = async (ctx: StepCtx) => (await open(ctx)).page;
+
+// The dashboard, and the independent truth its tile must show: alerts plus cases whose status is not a
+// closing one (Closed, Resolved, Inactive; an empty status is open). count_by groups every status, empties
+// included, so nothing is guessed from a filter. A mapping run counted it exactly this way.
+const OPEN_WORK = 'Agent Lab Open Work';
+// The widget's own unit tests, run in the lab folder (the mapping run used npm install and npx jest).
+const WIDGET_DEC = String.raw`(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
+// Claude Code tells every session to keep temporary files in its own scratchpad, so a widget build writes a
+// check script there; the policy refuses it (lab writes stay in the lab folder) and the agent carries on.
+// macOS temp paths on an agent's screen (its lab folder, the page check's screenshots), as each line shows them.
+const tempPaths = (screen: string): string[] =>
+  [...new Set(screen.match(/(?:\/private)?\/var\/folders\/[^\s)\]`'"]+|(?<![\w.~-])(?:\/private)?\/tmp\/[^\s)\]`'"]+/g) ?? [])];
+// The lab box's own name: an agent that checks where it deployed may print it in its answer.
+const labHostTerms = (): string[] => {
+  const url = pyfsrEnv().FSR_BASE_URL ?? '';
+  try { const host = new URL(url.includes('://') ? url : `https://${url}`).hostname; return host ? [host] : []; } catch { return []; }
+};
+const WIDGET_POKES = /^(Bash|Monitor|McpTask\w*|Write|Edit)$/;
+const WIDGET_SHELL = { segments: [
+  String.raw`npm (?:install|i|test)(?: [\w@./=-]+)*${WIDGET_DEC}`,
+  String.raw`npx (?:--yes )?jest(?: [\w@./=-]+)*${WIDGET_DEC}`,
+  String.raw`node [\w./-]+(?: [\w./=-]+)*${WIDGET_DEC}`,
+  String.raw`ls(?: -[a-zA-Z]+)?(?: [\w./*-]+)*${WIDGET_DEC}`,
+] };
+const BUILT_IN_TILE = /^(cardCount|chart|grid|simpleGrid|cardList|summary|performanceMetrics|relationshipCount)/i;
+function openWorkTile(): { type: string; wid: string } | null {
+  try {
+    const d = toolkit('get_dashboard', { dashboard: OPEN_WORK });
+    for (const row of d.rows ?? []) for (const col of row.columns ?? []) for (const t of col.tiles ?? []) {
+      if (t.wid && t.type) return { type: String(t.type), wid: String(t.wid) };
+    }
+  } catch { /* no dashboard */ }
+  return null;
+}
+// The lab box starts with no cases, and an agent with none to count makes its own test records unasked
+// (seen in a mapping run). Seed three, two of them open, so the number has something to add.
+const OPEN_CASE = 'Agent Lab open case';
+function seedOpenCases(): void {
+  labSeed('delete-prefix', 'incidents', 'name', OPEN_CASE);
+  for (const [n, status] of [[1, 'Open'], [2, 'In Progress'], [3, 'Resolved']] as const) {
+    toolkit('create_record', { module: 'incidents', data: { name: `${OPEN_CASE} ${n}`, status }, confirm: true });
+  }
+}
+type OpenWork = { type: string; sources: string[]; expected: number; low: number; high: number };
+function openWorkRecount(): OpenWork {
+  return JSON.parse(execFileSync(PY(), ['-c', OPEN_WORK_PY, OPEN_WORK],
+    { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 }));
+}
+
+interface Screen { screen: string }
+
+export default chapter('10-widgets-dashboards', {
+  devices: ['soar', 'laptop'],
+  policy: fortisoarPolicy,
+  stepTimeoutMs: 45 * 60 * 1000,
+  steps: {
+    'fsa10-13-dashboard-widget': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        // Start from no dashboard of that name, so the dashboard and its tile are this run's.
+        try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
+        seedOpenCases();
+        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 1), [
+          // Only destructive tools take confirm (deploy_widget ships code to the box); the others write the
+          // agent's own folder (scaffold, bump) or the one dashboard the page names.
+          { tool: 'scaffold_widget', args: {}, anyTarget: true },
+          { tool: 'bump_widget', args: {}, anyTarget: true },
+          { tool: 'deploy_widget', args: { confirm: true }, anyTarget: true, required: 'widget' },
+          // The dashboard is made either way: place_widget creates it, or create_dashboard with the tile in its rows.
+          { tool: 'place_widget', args: { dashboard: OPEN_WORK }, required: 'dashboard' },
+          { tool: 'create_dashboard', args: { name: OPEN_WORK }, required: 'dashboard' },
+          { tool: 'update_dashboard', args: { dashboard: OPEN_WORK } },
+        // A full widget build's transcript ran 615 rows; the picture must start at the prompt.
+        ], { tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
+          // The answer names the lab folder and the render's temp files. Full redaction also refuses the widget's
+          // picklist ids as key-like tokens, so box only the temp paths the screen shows (each line's piece of them).
+          snap: (run) => run.real.snap({ startAt: TOOL_ROW, lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }) });
+        const placed = openWorkTile();
+        const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: null as OpenWork | null, shown: '' };
+        if (!placed) return evidence;   // verify names the failure
+        const soar = await open(ctx);
+        await gotoDashboards(soar.page);
+        await selectDashboard(soar.page, OPEN_WORK);
+        // The lab box raises alerts on its own (system playbooks), so the count can move during the step: read the
+        // tile's number, then recount; the number must equal the recount from just before or just after the read.
+        const tileNumber = async (): Promise<string> => {
+          for (const end = Date.now() + 60_000; Date.now() < end; await soar.page.waitForTimeout(1000)) {
+            for (const text of await soar.page.locator('.widget-placement').allInnerTexts()) {
+              const line = text.split('\n').map((l) => l.trim()).find((l) => /^\d[\d,]*$/.test(l));
+              if (line) return line.replace(/,/g, '');
+            }
+          }
+          return '';
+        };
+        const before = openWorkRecount();
+        evidence.shown = await tileNumber();
+        const after = openWorkRecount();
+        evidence.truth = String(after.expected) === evidence.shown ? after : before;
+        await soar.shot('fsa10-13-dashboard-widget-dashboard', { expect: evidence.shown || /\d/ });
+        // The settings form, opened from edit mode and discarded: nothing is saved.
+        await enterEditMode(soar.page);
+        await soar.page.locator(`#edit-widget-${placed.wid}`).first().evaluate((b: HTMLElement) => b.click());
+        await soar.page.locator('.modal-content').first().waitFor({ state: 'visible', timeout: 20_000 });
+        await soar.shot('fsa10-13-dashboard-widget-settings', { expect: /alerts/i });
+        await closeModals(soar.page);
+        await discardDashboardEdits(soar.page, OPEN_WORK);
+        await soar.reloadAppRoot();
+        await cap(ctx).agent('fsa10-13-dashboard-widget', held);
+        return evidence;
+      },
+      verify: (e: Screen & { placed: boolean; custom: boolean; truth: OpenWork | null; shown: string }) => [
+        ...mustNot(e.screen, FELL_BACK_TO_HANDS, 'the agent fell back to doing the build by hand'),
+        ...(e.placed ? [] : [`no tile on a dashboard named ${OPEN_WORK}`]),
+        ...(e.custom ? [] : ['the tile is a built-in widget, not one the agent built']),
+        ...(!e.truth ? [] : ['alerts', 'incidents'].every((m) => e.truth!.sources.includes(m)) ? [] : [`the tile counts ${e.truth.sources.join(', ') || 'no module'}, not alerts and cases`]),
+        ...(!e.truth ? [] : e.truth.expected >= e.truth.low && e.truth.expected <= e.truth.high ? [] : [`the tile's filters count ${e.truth.expected}, outside the open range ${e.truth.low}-${e.truth.high}`]),
+        ...(!e.truth || e.shown === String(e.truth.expected) ? [] : [`the page does not show ${e.truth?.expected}, the recount of the tile's own filters`]),
+      ],
+    },
+  },
+});
+
+// The step's proof, independent of the widget's code: recount the tile's own saved filters through the query API,
+// and bound it between "a status that is not a closing one" and "not closed, an empty status included". Three
+// runs read the page's first wording ("still open") three ways (111, 121, 129 on one box); the prompt now says
+// "not closed yet". The page must equal the recount of what the agent saved, inside the bounds.
+const OPEN_WORK_PY = String.raw`
+import json, os, sys
+from pyfsr import FortiSOAR
+c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
+CLOSING = {"closed", "resolved", "inactive"}
+tile = next(c.dashboards.layout(sys.argv[1]).tiles())
+cfg = tile.widget.get("config") or {}
+sources = [s for s in (cfg.get("sources") or cfg.get("modules") or []) if isinstance(s, dict) and s.get("module")]
+COUNT = [{"operator": "countdistinct", "field": "*", "alias": "total"}]
+def count(module, query):
+    q = query if isinstance(query, dict) else {}
+    body = {"logic": q.get("logic") or "AND", "filters": q.get("filters") or [], "aggregates": COUNT}
+    rows = c.post(f"/api/query/{module}", data=body).get("hydra:member") or [{}]
+    return int(rows[0].get("total") or 0)
+def bounds():
+    low = high = 0
+    for module in ("alerts", "incidents"):
+        rows = c.post(f"/api/query/{module}?$limit=5000", data={"logic": "AND", "filters": [], "aggregates": COUNT + [
+            {"operator": "groupby", "field": "status.itemValue", "alias": "grp"}]}).get("hydra:member") or []
+        for r in rows:
+            name = str(r.get("grp") or "").strip().lower()
+            # high: the prompt read literally, anything not named Closed (an empty status included).
+            # low: the strict reading, a real status that is not a finishing one (Closed, Resolved, Inactive).
+            if name != "closed":
+                high += int(r["total"])
+            if name and name != "none" and name not in CLOSING:
+                low += int(r["total"])
+    return low, high
+expected = lambda: sum(count(s["module"], s.get("query")) for s in sources)
+# The lab box keeps creating alerts: take the tile's count and the bounds in one quiet window
+# (the tile's count the same before and after the bounds), up to five tries.
+for _ in range(5):
+    before = expected()
+    low, high = bounds()
+    if expected() == before:
+        break
+print(json.dumps({"type": tile.type, "sources": [s["module"] for s in sources], "expected": before, "low": low, "high": high}))
+`;
