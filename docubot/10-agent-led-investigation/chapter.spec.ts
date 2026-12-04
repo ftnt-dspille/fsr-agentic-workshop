@@ -68,6 +68,7 @@ const snapOutcome = (run: ClaudeRun) =>
 const CHAPTER = '10-agent-led-investigation';
 const PAGE = '01-investigation';
 const LABS = '03-advanced-labs';
+const WIDGET = '04-dashboard-widget';
 const PY = (): string => env.value('DOCUBOT_PYTHON', 'python3');
 
 interface StagedAlert { uuid?: string; name?: string; severity?: unknown; description?: string }
@@ -856,7 +857,7 @@ export default chapter('10-agent-led-investigation', {
         // Start from no dashboard of that name, so the dashboard and its tile are this run's.
         try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
         seedOpenCases();
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 10), [
+        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, WIDGET, 0), [
           // Local file writes (scaffold, bump) are the agent's own folder; the box writes are the widget
           // install and the one dashboard the page names.
           // Only destructive tools take confirm (deploy_widget ships code to the box); the others write the

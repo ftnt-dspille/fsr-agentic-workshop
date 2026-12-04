@@ -16,6 +16,7 @@ import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text,
 const CHAPTER = '10-agent-led-investigation';
 const PAGE = '01-investigation';
 const LABS = '03-advanced-labs';
+const WIDGET = '04-dashboard-widget';
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
 const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent', 'fsa10-04-registered-mcp-tool-fortiagent', 'fsa10-13-dashboard-widget-fortiagent'];
 const OPEN_WORK = 'Agent Lab Open Work';
@@ -119,7 +120,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
           toolkit('create_record', { module: 'incidents', data: { name: `Agent Lab open case ${n}`, status }, confirm: true });
         }
         await app.newChat();
-        await app.send(promptFor(CHAPTER, LABS, 10));
+        await app.send(promptFor(CHAPTER, WIDGET, 0));
         // The box writes the page allows: installing a widget, and placing or changing tiles on its one dashboard.
         await turn(allowOnly([
           // Local writes in the agent's own folder: the widget's files, and its version bump before a redeploy.
