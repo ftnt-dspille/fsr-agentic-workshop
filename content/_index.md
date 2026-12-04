@@ -14,11 +14,11 @@ This workshop shows you how to put an AI agent to work on FortiSOAR, two ways: t
 The workshop has two parts that share one idea: an agent is only as useful as the guardrails and verification around it.
 
 - **Part 1 - Out of the box (chapters 2-5):** the agentic AI capabilities that ship with FortiSOAR 8.0.1, driven from the FortiSOAR UI: the built-in investigation and insight agents, building your own FortiAI agent, and registering external MCP servers.
-- **Part 2 - Do it yourself with the agentic toolkit (chapters 6-10):** point an external coding agent (Claude Code is the primary path; Codex and OpenCode also work) at FortiSOAR and have it automate real SOC work. The agent reaches the platform through the fsr-agentic-toolkit, whose ready-made workflows make a general coding agent competent on FortiSOAR (chapter 1 lists them). You will update alerts, create a module and its records, author and publish a playbook, explore and build connectors, and run a full investigation that writes its findings back.
+- **Part 2 - Do it yourself with the agentic toolkit (chapters 6-11):** point an external coding agent (Claude Code is the primary path; Codex and OpenCode also work) at FortiSOAR and have it automate real SOC work. The agent reaches the platform through the fsr-agentic-toolkit, whose ready-made workflows make a general coding agent competent on FortiSOAR (chapter 1 lists them). You will update alerts, create a module and its records, author and publish a playbook, explore and build connectors, have the agent build a dashboard widget, and run a full investigation that writes its findings back.
 
 **Do chapter 1 first.** Then:
 - **Part 1 is optional** and its chapters stand alone: take the ones that interest you.
-- **Part 2 chapters are sequential** (6 then 7 then 8 then 9 then 10). Chapter 10 builds on the module from chapter 7, the playbook from chapter 8, and the connector from chapter 9, so do them in order.
+- **Part 2 chapters are sequential** (6 then 7 then 8 then 9 then 11). Chapter 10 (widgets and dashboards) stands alone after chapter 6. Chapter 11 builds on the module from chapter 7, the playbook from chapter 8, and the connector from chapter 9, so do them in order.
 
 ## Before you start
 
@@ -37,6 +37,6 @@ For **Part 2** (on your own workstation), check each of these before chapter 6:
 - **On FortiSOC?** Part 2 runs on a FortiSOC tenant with an API key in place of a user login. A few steps that need a
   user session (a Content Hub install and a connector upload) move to the FortiSOC UI, and each page says where. Part 1
   needs 8.0.1, which FortiSOC tenants do not run yet.
-- Basic familiarity with FortiSOAR alerts, records and playbooks. New to these? The glossary in chapter 11 defines every term this workshop uses.
+- Basic familiarity with FortiSOAR alerts, records and playbooks. New to these? The glossary in chapter 13 defines every term this workshop uses.
 
 {{% children %}}

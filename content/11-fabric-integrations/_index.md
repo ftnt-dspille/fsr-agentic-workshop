@@ -1,6 +1,6 @@
 ---
 title: Wide-Fabric Agentic Labs
-linkTitle: 11. Wide-Fabric Agentic
+linkTitle: 12. Wide-Fabric Agentic
 weight: 105
 description: "Optional advanced track: the agent closes the loop across a live Fortinet fabric (FortiGate, FortiAnalyzer, FortiManager and a red-team host), not just inside FortiSOAR."
 tags: ["fabric"]
