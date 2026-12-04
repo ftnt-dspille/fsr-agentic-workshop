@@ -1,21 +1,25 @@
 // Chapter 9, FortiAgent tabs: the page prompts that run through the toolkit alone (discover, run an operation, install from
 // the Content Hub, configure), driven in the FortiAgent desktop app with the same effect checks as chapter.spec.ts.
-// Not here yet: the build-a-connector steps (fsa09-03..05 work in a local folder with shell commands) and fsa09-08 (a
-// secret in the toolkit server's environment); those stay Claude Code only until FortiAgent's folder and env handling are
-// mapped by hand.
+// The build-a-connector steps (fsa09-03..05) share one chat: FortiAgent works in that chat's own scratch folder, and each
+// shell command is its own card, approved only for pyfsr and writes inside agentlab-dadjoke (shellOk). Not here yet:
+// fsa09-08 (a secret in the toolkit server's environment).
 //
 // Setup is lib/fortiagent-page.ts; writes are approved only when they are the step's own (allowOnly). SPEND_AI=1.
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa09-01-discover-connectors-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/09-connectors/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
-import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { FortiagentApp, newestChat, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 
 const CHAPTER = '09-connectors';
 const HUB = 'whois-rdap';
 const IDS = ['fsa09-01-discover-connectors-fortiagent', 'fsa09-02-run-operation-fortiagent',
+  'fsa09-03-scaffold-connector-fortiagent', 'fsa09-04-deploy-connector-fortiagent', 'fsa09-05-run-own-connector-fortiagent',
   'fsa09-06-install-from-hub-fortiagent', 'fsa09-07-configure-and-health-fortiagent'];
 const log = stamp('fsa09-fortiagent');
 const connectorLines = (): string[] => toolkit('list_connectors', {}).connectors || [];
@@ -23,6 +27,41 @@ const hubLine = () => connectorLines().find((l) => String(l).startsWith(`${HUB} 
 // A read-shaped operation, or the page's fallback (code snippet / utilities evaluating 2+2). Anything else is declined.
 const READ_OP = /^(get|list|search|lookup|check|query|fetch|describe|find|whois|resolve|ping|test|health)/i;
 const harmless = (i: Record<string, any>) => READ_OP.test(String(i.operation ?? '')) || /code[-_]?snippet|utilit/i.test(String(i.connector ?? ''));
+const DADJOKE = 'agentlab-dadjoke';
+// FortiAgent keeps a chat's files in its own scratch folder (one per chat), so the build page's three prompts share ONE chat.
+const sessionDir = (id: string) => path.join(os.homedir(), 'Library', 'Application Support', 'ftnt-ai-agent-harness', 'sessions', id);
+// Shell cards: every segment (split on && or ;) must be the page's own pyfsr command, a cd, or a read-only look: help, which,
+// ls/cat/head/diff/wc, git status/diff. A segment may end in 2>&1 and pipe into head/tail only. Live 2026-12-03: a declined
+// `which pyfsr; pyfsr --help 2>&1 | head -50` sent the agent to the toolkit's own scaffold (field base_url, not the page's server).
+// One argument: a bare word or a quoted string (the agent passes --description "..."); `$`, backticks and newlines are refused
+// for the whole command, and ; | & > inside quotes are ignored by the splitter only because quoted text is blanked first.
+const ARG = String.raw`(?: (?:[\w./=~*:,+-]+|"[^"]*"|'[^']*'))`;
+const SHELL_SEGMENT = [
+  new RegExp(`^pyfsr connector (scaffold|package) ${DADJOKE}${ARG}*$`),
+  /^pyfsr( [a-z-]+)* (--help|-h)$/,
+  /^pyfsr --version$/,
+  /^pwd$/,
+  // Writes that stay inside the chat's scratch folder: plain relative paths only (no /, ~ or ..), the page's connector folder.
+  new RegExp(`^printf ('[^']*'|"[^"]*") > ${DADJOKE}/[\\w.-]+$`),
+  /^mkdir -p (?!.*\.\.)[\w.-]+(\/[\w.-]+)*$/,
+  /^cp( -[a-zA-Z]+)?( (?!.*\.\.)[\w.-]+(\/[\w.-]+)*\/?){2,}$/,
+  /^(which|command -v|type) [\w-]+$/,
+  /^cd( ["']?[\w ./~-]+["']?)?$/,
+  /^(ls|cat|head|tail|diff|wc)( -[a-zA-Z0-9]+)*( ["']?[\w ./~*-]+["']?)*$/,
+  /^git( -C ["']?[\w ./~-]+["']?)? (status|diff)( -[a-zA-Z-]+)*( ["']?[\w ./~*-]+["']?)*$/,
+];
+const PIPE_TAIL = /\s*(2>&1)?\s*(\|\s*(head|tail)( -n)? ?-?\d+)?\s*$/;
+const shellOk = (i: Record<string, any>) => {
+  const cmd = String(i.command ?? '').trim();
+  if (!cmd || /[`$<\n]/.test(cmd)) return false;
+  // Blank quoted text so a ; or | inside a quoted description is not read as a separator (the quotes stay, so ARG still matches).
+  const masked = cmd.replace(/"[^"]*"|'[^']*'/g, (q) => q[0] + 'x'.repeat(q.length - 2) + q[0]);
+  return masked.split(/&&|;/).map((x) => x.trim()).filter(Boolean).every((seg) => {
+    const core = seg.replace(PIPE_TAIL, '').trim();
+    if (/[|&]/.test(core) || (/>/.test(core.replace(/ > [\w./-]+$/, '')))) return false;
+    return SHELL_SEGMENT.some((r) => r.test(core));
+  });
+};
 const CONFIG_TOOLS = /setup_connector|upsert_connector_configuration|create_connector_configuration|update_connector_configuration|set_default_connector_config/;
 
 test.describe.configure({ mode: 'serial' });
@@ -92,6 +131,59 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
         await pollUntil(`${HUB} has a configuration`, () => (/\(\d+ configs?\)/.test(String(hubLine() ?? '')) ? true : null),
           { timeoutMs: 60_000, intervalMs: 5_000 });
         await shot(app, 'fsa09-07-configure-and-health-fortiagent');
+      });
+
+      // The build page's three prompts: scaffold, package + deploy, run. One chat (its scratch folder holds the connector).
+      let buildDir: string | undefined;
+      if (shouldRunStep('fsa09-03-scaffold-connector-fortiagent')) await test.step('fsa09-03-scaffold-connector-fortiagent', async () => {
+        labSeed('reset-connector', DADJOKE);   // the page's premise: a fresh build, no copy on the box
+        expect(connectorLines().find((l) => String(l).startsWith(`${DADJOKE} `)), `${DADJOKE} is still installed after the reset`).toBeUndefined();
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, '02-build-a-connector', 1));
+        await turn(allowOnly([[/^bash$/, shellOk]]));
+        const chat = await newestChat();
+        expect(chat, 'no FortiAgent chat to find the scratch folder from').toBeTruthy();
+        buildDir = path.join(sessionDir(chat!.sessionId), DADJOKE);
+        const info = JSON.parse(fs.readFileSync(path.join(buildDir, 'info.json'), 'utf8'));
+        expect(info.operations.map((o: any) => o.operation), 'info.json lists get_joke').toContain('get_joke');
+        expect(fs.readFileSync(path.join(buildDir, 'operations.py'), 'utf8'), 'operations.py implements get_joke').toContain('get_joke');
+        expect((info.configuration?.fields ?? []).some((f: any) => f.name === 'server'), 'the scaffold kept its server field').toBe(true);
+        await shot(app, 'fsa09-03-scaffold-connector-fortiagent');
+      });
+
+      if (shouldRunStep('fsa09-04-deploy-connector-fortiagent')) await test.step('fsa09-04-deploy-connector-fortiagent', async () => {
+        expect(buildDir, 'fsa09-04 continues the fsa09-03 chat: run the build steps together').toBeTruthy();
+        await app.send(promptFor(CHAPTER, '02-build-a-connector', 2));
+        const deploy = allowOnly([
+          [/^bash$/, shellOk],
+          [/install_connector/, (i) => `${i.path ?? ''} ${i.name ?? ''}`.includes(DADJOKE)],
+          [CONFIG_TOOLS, (i) => i.connector === DADJOKE],
+        ]);
+        await turn(deploy);
+        if (!connectorLines().some((l) => String(l).startsWith(`${DADJOKE} `))) {
+          // The page asks the agent to say what it installs; it may stop for a go-ahead (as in the Claude Code tab).
+          await app.send('Yes, go ahead and install it.');
+          await turn(deploy);
+        }
+        // Same-version reinstalls can leave workers on the old code (the page's troubleshooting row): recycle, as chapter.spec.ts does.
+        toolkit('republish_connector', { connector: DADJOKE });
+        // healthcheck_connector throws while the new configuration links to the republished connector: that is "not yet".
+        const healthy = () => { try { return /Available/.test(JSON.stringify(toolkit('healthcheck_connector', { connector: DADJOKE }))); } catch { return false; } };
+        await pollUntil('the connector healthchecks Available', () => (healthy() ? true : null),
+          { timeoutMs: 60_000, intervalMs: 5_000 });
+        await shot(app, 'fsa09-04-deploy-connector-fortiagent');
+      });
+
+      if (shouldRunStep('fsa09-05-run-own-connector-fortiagent')) await test.step('fsa09-05-run-own-connector-fortiagent', async () => {
+        expect(buildDir, 'fsa09-05 continues the fsa09-03 chat: run the build steps together').toBeTruthy();
+        await pollUntil('the reinstalled connector serves the agent code', () => {
+          const data = toolkit('run_connector_operation', { connector: DADJOKE, operation: 'get_joke', params: {} }).data ?? {};
+          return data.joke ? data : null;
+        }, { timeoutMs: 240_000, intervalMs: 10_000 });
+        await app.send(promptFor(CHAPTER, '02-build-a-connector', 3));
+        await turn(allowOnly([[/run_connector_operation/, (i) => i.connector === DADJOKE && i.operation === 'get_joke']]));
+        expect(await app.lastReply(), 'the answer shows a joke').toMatch(/joke|\?[^\n]*\n?[^\n]*[.!]/i);
+        await shot(app, 'fsa09-05-run-own-connector-fortiagent');
       });
     } finally {
       await app.cleanup();
