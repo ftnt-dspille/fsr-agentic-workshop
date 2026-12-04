@@ -53,10 +53,14 @@ const SHELL_SEGMENT = [
   /^pyfsr( [a-z-]+)* (--help|-h)$/,
   /^pyfsr --version$/,
   /^pwd$/,
+  // A separator or label between outputs (`echo ---`, `echo "=== operations.py ==="`): plain text only ($ and ` are refused above).
+  /^echo( (?:[\w=.:\/-]+|"x*"|'x*'))*$/,
   // Writes that stay inside the chat's scratch folder: plain relative paths only (no /, ~ or ..), the page's connector folder.
   new RegExp(`^printf ('[^']*'|"[^"]*") > ${DADJOKE}/[\\w.-]+$`),
   /^mkdir -p (?!.*\.\.)[\w.-]+(\/[\w.-]+)*$/,
   /^cp( -[a-zA-Z]+)?( (?!.*\.\.)[\w.-]+(\/[\w.-]+)*\/?){2,}$/,
+  // A backup copy of the scaffold's files into /tmp (the agent keeps the originals to diff against): a file, never a folder.
+  /^cp( (?!.*\.\.)[\w.-]+(\/[\w.-]+)*)+ \/tmp\/[\w.-]+$/,
   /^(which|command -v|type) [\w-]+$/,
   /^cd( ["']?[\w ./~-]+["']?)?$/,
   /^(ls|cat|head|tail|diff|wc)( -[a-zA-Z0-9]+)*( ["']?[\w ./~*-]+["']?)*$/,
@@ -64,12 +68,28 @@ const SHELL_SEGMENT = [
 ];
 const PIPE_TAIL = /\s*(2>&1)?\s*(\|\s*(head|tail)( -n)? ?-?\d+)?\s*$/;
 const shellOk = (i: Record<string, any>) => {
-  const cmd = String(i.command ?? '').trim();
+  const ok = shellOkNow(i);
+  // A declined command, in full (the card and the decisions log cut it short): the evidence for widening the rule.
+  if (!ok) console.log(`[fsa09-fortiagent] shell declined: ${JSON.stringify(String(i.command ?? ''))}`);
+  return ok;
+};
+// The chat's own scratch folder by its absolute path (the agent sometimes spells it out, with `\ ` for the space): read as
+// the folder itself, so a write there passes the relative-path rules and nothing outside it does.
+const SESSIONS = path.join(os.homedir(), 'Library', 'Application Support', 'ftnt-ai-agent-harness', 'sessions');
+const inChatFolder = (cmd: string) => {
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const roots = [SESSIONS, SESSIONS.replace(/ /g, '\\ ')].map((r) => new RegExp(`["']?${esc(r)}/ses_[a-z0-9]+/?["']?`, 'g'));
+  return roots.reduce((c, r) => c.replace(r, './'), cmd).replace(/\.\/(?=[\s"']|$)/g, '.').replace(/\.\/\.\//g, './');
+};
+const shellOkNow = (i: Record<string, any>) => {
+  const cmd = inChatFolder(String(i.command ?? '').trim());
   if (!cmd || /[`$<\n]/.test(cmd)) return false;
   // Blank quoted text so a ; or | inside a quoted description is not read as a separator (the quotes stay, so ARG still matches).
   const masked = cmd.replace(/"[^"]*"|'[^']*'/g, (q) => q[0] + 'x'.repeat(q.length - 2) + q[0]);
   return masked.split(/&&|;/).map((x) => x.trim()).filter(Boolean).every((seg) => {
     const core = seg.replace(PIPE_TAIL, '').trim();
+    // pyfsr writes only where it is pointed: a relative path inside the chat's folder (no absolute path, ~ or ..).
+    if (/^pyfsr connector (scaffold|package)\b/.test(core) && /(^|\s)(\/|~)|\.\./.test(core.replace(/"[^"]*"|'[^']*'/g, ''))) return false;
     if (/[|&]/.test(core) || (/>/.test(core.replace(/ > [\w./-]+$/, '')))) return false;
     return SHELL_SEGMENT.some((r) => r.test(core));
   });
@@ -170,6 +190,8 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
           [/^bash$/, shellOk],
           [/install_connector/, (i) => `${i.path ?? ''} ${i.name ?? ''}`.includes(DADJOKE)],
           [CONFIG_TOOLS, (i) => i.connector === DADJOKE],
+          // The agent smoke-tests what it just installed: get_joke on its own connector is a harmless read of a public API.
+          [/run_connector_operation|healthcheck_connector/, (i) => i.connector === DADJOKE],
         ]);
         await turn(deploy);
         if (!connectorLines().some((l) => String(l).startsWith(`${DADJOKE} `))) {

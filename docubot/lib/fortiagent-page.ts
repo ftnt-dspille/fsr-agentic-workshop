@@ -126,6 +126,9 @@ export const allowOnly = (rules: Array<[RegExp, (i: Record<string, any>) => bool
 export const recommended = async (q: { options: { label: string }[] }) =>
   (q.options.some((o) => /Recommended/i.test(o.label)) ? { answer: /Recommended/i } : undefined);
 
+/** What FortiAgent and the agent print for a call the person declined or cancelled (tool rows and reply prose). */
+export const SHOWS_A_REFUSAL = /\b(?:was|were|got|been) (?:denied|declined|cancell?ed|rejected)\b|\b(?:denied|declined) at the approval\b|\bdeclined (?:a|one|the) step\b|\bstep declined\b|\boperation was denied\b|\bcheck denied\b|\byou (?:denied|declined|cancell?ed)\b/i;
+
 /** The picture policy every FortiAgent tab uses: box host, login and home paths shown as placeholders. */
 export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown> }) {
   const host = boxHost();
@@ -134,5 +137,13 @@ export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown
   const tmp = fs.realpathSync(os.tmpdir()).replace(/\/+$/, '');
   const showAs = { ...Object.fromEntries(toolkitVenvMasks()), [tmp]: '/tmp', [tmp.replace(/^\/private/, '')]: '/tmp', [os.homedir()]: '/Users/student',
     [host]: 'fortisoar.example.com', [host.replace(/:\d+$/, '')]: 'fortisoar.example.com', [who.loginid]: 'agentlab', [who.name]: 'Agent Lab' };
-  return async (app: FortiagentApp, id: string) => { await app.scrollToLatest(); return capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'] }); };
+  return async (app: FortiagentApp, id: string) => {
+    // A picture shows the work being done: never a declined or cancelled call. The run approved only the step's own calls,
+    // so a decline on screen means the agent tried something else; rerun the step rather than publish that picture.
+    const shown = await app.chatText();
+    const refused = shown.match(SHOWS_A_REFUSAL);
+    if (refused) throw new Error(`${id}: the conversation shows a refused call ("${refused[0]}"); the picture must show the work, not a decline`);
+    // The whole conversation, top to bottom, not only its last screen.
+    return app.withFullConversation(() => capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'] }));
+  };
 }
