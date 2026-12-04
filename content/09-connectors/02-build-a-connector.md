@@ -50,10 +50,11 @@ Review the diff. The operation name in `info.json` must match the one in `operat
 ## 2. Package and deploy
 
 {{% notice info %}}
-**On FortiSOC:** the agent packages the connector, but it cannot upload it: like a Content Hub install, an upload
-needs a user session, and the agent signs in with an API key. Ask it to package only and tell you where the .tgz is.
-Then upload that file in the FortiSOC UI: **Content Hub** > **Manage** > **Upload** > **Upload Connector**, click
-**Browse File** and pick the .tgz. Then go to step 3: configuring and running the connector work with the API key.
+**On FortiSOC:** the agent signs in with an API key, and it uploads the connector the same way the UI's
+**Upload Connector** button does, so the step works as written. A Content Hub install by name still needs a user
+session. If you'd rather upload the file yourself, ask the agent to package only and tell you where the .tgz is,
+then in the FortiSOC UI go to **Content Hub** > **Manage** > **Upload** > **Upload Connector**, click **Browse File**
+and pick the .tgz.
 {{% /notice %}}
 
 <!-- step: fsa09-31-fsoc-upload -->
@@ -155,7 +156,7 @@ These are the calls from a recorded run of the prompts above. Your agent's calls
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| **pyfsr: command not found** | The CLI is in a virtual environment the agent's shell does not see | `pip install "fsr-agentic-toolkit==0.4.1" "pyfsr>=0.38.1"` into the active environment |
+| **pyfsr: command not found** | The CLI is in a virtual environment the agent's shell does not see | `pip install "fsr-agentic-toolkit==0.4.2" "pyfsr>=0.38.2"` into the active environment |
 | Package fails: missing required file | A core file was renamed or deleted | `info.json`, `connector.py`, `operations.py` and `requirements.txt` must all exist |
 | Install succeeds, operation unknown | `info.json` and `operations.py` disagree | The operation name must match in both. Repackage and install again |
 | get_joke or the health check still runs the old code after a reinstall | The appliance's connector workers still serve the previous version | Wait a few minutes and run it again. The workers pick up the new code on their own |
