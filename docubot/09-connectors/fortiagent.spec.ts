@@ -1,8 +1,8 @@
 // Chapter 9, FortiAgent tabs: the page prompts that run through the toolkit alone (discover, run an operation, install from
 // the Content Hub, configure), driven in the FortiAgent desktop app with the same effect checks as chapter.spec.ts.
 // The build-a-connector steps (fsa09-03..05) share one chat: FortiAgent works in that chat's own scratch folder, and each
-// shell command is its own card, approved only for pyfsr and writes inside agentlab-dadjoke (shellOk). Not here yet:
-// fsa09-08 (a secret in the toolkit server's environment).
+// shell command is its own card, approved only for pyfsr and writes inside agentlab-dadjoke (shellOk). fsa09-08 sets the page's
+// secret on the server entry (mcp update --env) and unsets it after.
 //
 // Setup is lib/fortiagent-page.ts; writes are approved only when they are the step's own (allowOnly). SPEND_AI=1.
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
@@ -11,6 +11,7 @@
 import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
 import fs from 'node:fs';
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { FortiagentApp, newestChat, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
@@ -20,7 +21,18 @@ const CHAPTER = '09-connectors';
 const HUB = 'whois-rdap';
 const IDS = ['fsa09-01-discover-connectors-fortiagent', 'fsa09-02-run-operation-fortiagent',
   'fsa09-03-scaffold-connector-fortiagent', 'fsa09-04-deploy-connector-fortiagent', 'fsa09-05-run-own-connector-fortiagent',
-  'fsa09-06-install-from-hub-fortiagent', 'fsa09-07-configure-and-health-fortiagent'];
+  'fsa09-06-install-from-hub-fortiagent', 'fsa09-07-configure-and-health-fortiagent', 'fsa09-08-configure-safely-fortiagent'];
+const FA_BIN = process.env.FORTIAGENT_BIN || '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent';
+// fsa09-08: the page puts the key in the server's Environment variables. A dummy unless DOCUBOT_VT_API_KEY is set.
+const VT_ENV = 'FSR_SECRET_VIRUSTOTAL__API_KEY';
+// FortiAgent 1.0.2 keeps a command server's process across `mcp update --env` ("applies to chats started from now" holds only
+// for a new process). Stop the toolkit process the engine started for the lab server (the page venv's binary, `mcp` mode) so the
+// engine starts a fresh one with the new environment on the next chat.
+function restartLabServer(): void {
+  const bin = path.join(path.dirname(process.env.DOCUBOT_PYTHON || ''), 'fsr-agentic-toolkit');
+  const ps = spawnSync('pgrep', ['-f', `${bin} mcp`], { encoding: 'utf8' });
+  for (const pid of ps.stdout.split('\n').filter(Boolean)) spawnSync('kill', [pid]);
+}
 const log = stamp('fsa09-fortiagent');
 const connectorLines = (): string[] => toolkit('list_connectors', {}).connectors || [];
 const hubLine = () => connectorLines().find((l) => String(l).startsWith(`${HUB} `));
@@ -184,6 +196,36 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
         await turn(allowOnly([[/run_connector_operation/, (i) => i.connector === DADJOKE && i.operation === 'get_joke']]));
         expect(await app.lastReply(), 'the answer shows a joke').toMatch(/joke|\?[^\n]*\n?[^\n]*[.!]/i);
         await shot(app, 'fsa09-05-run-own-connector-fortiagent');
+      });
+
+      if (shouldRunStep('fsa09-08-configure-safely-fortiagent')) await test.step('fsa09-08-configure-safely-fortiagent', async () => {
+        const key = process.env.DOCUBOT_VT_API_KEY || 'lab-dummy-key-not-a-secret';
+        // The page's step 1 in FortiAgent: the variable goes on the server entry; it applies to chats started after it.
+        const set = spawnSync(FA_BIN, ['mcp', 'update', server, '--env', `${VT_ENV}=${key}`], { encoding: 'utf8' });
+        expect(set.status, `mcp update --env: ${set.stdout}${set.stderr}`).toBe(0);
+        restartLabServer();
+        try {
+          await app.newChat();
+          await app.send(promptFor(CHAPTER, '01c-configure-without-sharing-secrets', 1));
+          // setup_connector only, for virustotal, carrying the reference and never the value; an install only of virustotal.
+          const r = await turn(allowOnly([
+            [/setup_connector/, (i) => i.connector === 'virustotal' && !JSON.stringify(i).includes(key) && JSON.stringify(i).includes(VT_ENV)],
+            [/install_connector/, (i) => i.name === 'virustotal'],
+          ]));
+          expect(JSON.stringify(r.sheets).includes(key), 'a card carried the key itself').toBe(false);
+          const reply = await app.lastReply();
+          expect(reply.includes(key), 'the API key appeared in the reply').toBe(false);
+          expect(reply, 'the reply does not name the env reference').toMatch(new RegExp(VT_ENV));
+          // The page's point is a saved configuration: a turn that stops at check_only (the server never saw the variable) fails.
+          const cfgs = JSON.stringify(toolkit('get_default_connector_config', { connector: 'virustotal' }) ?? {}) + JSON.stringify(connectorLines());
+          expect(r.answers.filter((a) => a === 'approve').length, 'no write was approved').toBeGreaterThan(1);
+          expect(reply, 'the reply does not report the saved configuration').toMatch(/creat|saved|updated/i);
+          expect(cfgs, 'no virustotal configuration on the box').toMatch(/virustotal/i);
+          await shot(app, 'fsa09-08-configure-safely-fortiagent');
+        } finally {
+          spawnSync(FA_BIN, ['mcp', 'update', server, '--unset', VT_ENV], { encoding: 'utf8' });
+          restartLabServer();
+        }
       });
     } finally {
       await app.cleanup();

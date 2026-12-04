@@ -23,6 +23,10 @@ Add the key to the env block of the MCP server entry you made in chapter 6. Chap
 
 Restart the agent so the server picks it up.
 
+{{% notice note %}}
+**In FortiAgent:** quitting the app does not restart its MCP servers, and a changed variable reaches the server only when its process starts again. If the agent says the variable is not set, restart your Mac, then start a new chat.
+{{% /notice %}}
+
 The tool enforces these rules:
 
 - **Only `FSR_SECRET_*` names resolve.** The agent cannot copy any other variable from your machine.
@@ -61,8 +65,19 @@ The call the agent makes looks like this. There is no key in it:
 
 <!-- step: fsa09-08-configure-safely -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the prompt in a new FortiAgent chat. FortiAgent asks before the check and again before the write: in each card, the key appears only as the variable name.
+
+<!-- step: fsa09-08-configure-safely-fortiagent -->
+<!-- capture: fsa09-08-configure-safely-fortiagent -->
+![fsa09-08-configure-safely-fortiagent](fsa09-08-configure-safely-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa09-08-configure-safely -->
 ![fsa09-08-configure-safely](fsa09-08-configure-safely.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 **Verify in the UI:** open the connector's **Configurations** and find "Lab". The API key shows as a write-only **Set API Key** link. The value is never displayed, not even masked.
 
