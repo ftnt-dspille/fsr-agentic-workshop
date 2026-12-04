@@ -40,12 +40,10 @@ FortiAgent asks before it calls the registered server's tool. Click **Allow once
 <!-- step: fsa10-04-registered-mcp-tool-fortiagent -->
 <!-- capture: fsa10-04-registered-mcp-tool-fortiagent -->
 ![fsa10-04-registered-mcp-tool-fortiagent](fsa10-04-registered-mcp-tool-fortiagent.png?height=600px)
-
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-04-registered-mcp-tool -->
 ![fsa10-04-registered-mcp-tool](fsa10-04-registered-mcp-tool.png?height=600px)
-
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -129,41 +127,26 @@ Both checks read the connector folder only, so nothing on the box changes. Turni
 
 **You are done when:** the first and last scans are clean, and the middle scan reports the disabled TLS verification.
 
-## 4. Schedule automation and prove it fires
+## 4. Build a scheduled playbook, break it, and have the agent fix it
 
-A schedule has no triggering record, so this lab uses a small heartbeat playbook. It counts the open Agent Lab alerts on each run. You prove the schedule fired on its own, with no manual run.
+A scheduled playbook has no record that triggers it, so this lab uses a small heartbeat: on each run it finds the open Agent Lab alerts. You ask for it in plain words, prove the schedule fires on its own, then break the playbook twice in the designer and have the agent find and fix each fault.
+
+### Build and schedule it
 
 Give your agent this prompt:
 
 ```text
-Publish this playbook, then schedule it to run every minute as a schedule
-named "Agent Lab heartbeat". Do not fire it by hand.
-
-collection: Agent Lab
-visible: true
-playbooks:
-  - name: Agent Lab Heartbeat
-    steps:
-      - name: Start
-        type: start
-        next: Count Open Lab Alerts
-      - name: Count Open Lab Alerts
-        type: find_record
-        module: alerts
-        logic: AND
-        filters:
-          - field: name
-            operator: like
-            value: "Agent Lab%"
-        limit: 50
-        next: Done
-      - name: Done
-        type: end
+Build a playbook "Agent Lab Heartbeat" in the "Agent Lab" collection that
+finds the open alerts whose name starts with "Agent Lab". Then schedule it to
+run every minute as a schedule named "Agent Lab heartbeat". Do not run it by
+hand.
 ```
+
+<!-- step: fsa10-07-schedule-and-prove -->
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-Send the prompt in a new FortiAgent chat, and send the next prompt in the same chat. FortiAgent asks before it publishes the playbook and before it creates the schedule: approve both.
+Send the prompt in a new FortiAgent chat, and send the next three prompts in the same chat. FortiAgent asks before it publishes the playbook and before it creates the schedule: approve both.
 
 <!-- step: fsa10-07-schedule-and-prove-create-fortiagent -->
 <!-- capture: fsa10-07-schedule-and-prove-create-fortiagent -->
@@ -181,15 +164,12 @@ Give your agent this prompt:
 
 ```text
 Find out whether the "Agent Lab heartbeat" schedule has fired on its own,
-whether it has any problems, and what its last run did. Then delete the
-schedule.
+whether it has any problems, and what its last run did.
 ```
-
-<!-- step: fsa10-07-schedule-and-prove -->
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-FortiAgent asks before it deletes the schedule: approve it.
+This prompt only reads, so FortiAgent asks nothing.
 
 <!-- step: fsa10-07-schedule-and-prove-fortiagent -->
 <!-- capture: fsa10-07-schedule-and-prove-fortiagent -->
@@ -201,7 +181,66 @@ FortiAgent asks before it deletes the schedule: approve it.
 {{% /tab %}}
 {{% /tabs %}}
 
-**You are done when:** diagnose_schedule reports that the schedule has fired, its runs finish, and it has no problems. The schedule is gone afterwards.
+**You are done when:** the agent reports that the schedule fired on its own, its last run finished, and it has no problems.
+
+### Break 1: switch the playbook off
+
+In FortiSOAR, go to **Automation** > **Playbooks**, open the **Agent Lab** collection and click **Agent Lab Heartbeat**. In the designer, click **Active** at the top left so it reads **Inactive**, then click **Save Playbook**. Wait two minutes.
+
+The schedule keeps firing, but FortiSOAR starts no run for a playbook that is switched off, so nothing happens and nothing reports an error. Give your agent this prompt:
+
+```text
+I changed something in the Agent Lab Heartbeat playbook in the designer, and
+now it has stopped doing anything. Find out why and fix it.
+```
+
+<!-- step: fsa10-07b-fix-inactive -->
+
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks before it publishes the fix: approve it.
+
+<!-- step: fsa10-07b-fix-inactive-fortiagent -->
+<!-- capture: fsa10-07b-fix-inactive-fortiagent -->
+![fsa10-07b-fix-inactive-fortiagent](fsa10-07b-fix-inactive-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
+<!-- capture: fsa10-07b-fix-inactive -->
+![fsa10-07b-fix-inactive](fsa10-07b-fix-inactive.png)
+{{% /tab %}}
+{{% /tabs %}}
+
+**You are done when:** the agent names the switched-off playbook as the cause, the designer shows **Active** again, and a new run appears within two minutes.
+
+### Break 2: make a typo in a step
+
+Open **Agent Lab Heartbeat** in the designer again and click the step that finds the alerts. Under **Build Search Query**, change the condition's value from `Agent Lab%` to `{{ 'Agent Lab%'` (an expression with its closing braces missing, an easy typo to make), click **Save**, then click **Save Playbook**. Wait two minutes: every run now fails.
+
+Give your agent this prompt:
+
+```text
+I edited a step of the Agent Lab Heartbeat playbook in the designer, and now
+its runs fail. Find out why, fix it, and prove the next run works. Then delete
+the "Agent Lab heartbeat" schedule.
+```
+
+<!-- step: fsa10-07c-fix-failing-run -->
+
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks before it publishes the fix and before it deletes the schedule: approve both.
+
+<!-- step: fsa10-07c-fix-failing-run-fortiagent -->
+<!-- capture: fsa10-07c-fix-failing-run-fortiagent -->
+![fsa10-07c-fix-failing-run-fortiagent](fsa10-07c-fix-failing-run-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
+<!-- capture: fsa10-07c-fix-failing-run -->
+![fsa10-07c-fix-failing-run](fsa10-07c-fix-failing-run.png)
+{{% /tab %}}
+{{% /tabs %}}
+
+**You are done when:** the agent names the step and the Jinja error, the fixed playbook's next run finishes, and the schedule is gone.
 
 ## 5. Plan a use case and build it end to end
 

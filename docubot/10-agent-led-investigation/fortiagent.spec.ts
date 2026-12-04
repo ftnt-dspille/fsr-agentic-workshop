@@ -11,6 +11,7 @@
 import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
+import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 
 const CHAPTER = '10-agent-led-investigation';
@@ -18,7 +19,8 @@ const PAGE = '01-investigation';
 const LABS = '03-advanced-labs';
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
 const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent', 'fsa10-04-registered-mcp-tool-fortiagent',
-  'fsa10-07-schedule-and-prove-fortiagent', 'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent'];
+  'fsa10-07-schedule-and-prove-fortiagent', 'fsa10-07b-fix-inactive-fortiagent', 'fsa10-07c-fix-failing-run-fortiagent',
+  'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent'];
 
 const HEARTBEAT = 'Agent Lab heartbeat';
 const LOST = 'agentlab_lost_devices';
@@ -26,6 +28,12 @@ const yamlHas = (name: string) => (i: Record<string, any>) => JSON.stringify(i).
 const rows = (v: any): any[] => (Array.isArray(v) ? v : v?.members ?? v?.records ?? v?.data ?? v?.['hydra:member'] ?? []);
 const FELL_BACK = /couldn't (?:finish|complete|publish|build)|could not (?:finish|complete|publish|build)|(?:do|finish|create|publish|run) (?:it|this|that|them) (?:by hand|manually)/i;
 const log = stamp('fsa10-fortiagent');
+// A run of the heartbeat newer than `afterId` with `status` (the break steps wait for the box to show the fault first).
+const heartbeatRunAfter = (afterId: number, status: RegExp) => {
+  const r = heartbeatState().last_run;
+  return r && r.id > afterId && status.test(r.status) ? r : null;
+};
+// The heartbeat playbook and its schedule, for a break step run on its own (07 builds them from the page prompt).
 
 type Staged = { uuid?: string; name?: string; severity?: unknown; description?: string };
 function stagedAlerts(): Staged[] {
@@ -116,6 +124,8 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa10-07-schedule-and-prove-fortiagent')) await test.step('fsa10-07-schedule-and-prove-fortiagent', async () => {
         // From no schedule, so "it fired on its own" is this run's evidence (a leftover makes the agent report a reuse).
         try { toolkit('delete_schedule', { name: HEARTBEAT, confirm: true }); } catch { /* absent already */ }
+        // And from no heartbeat playbook: the agent writes it from the page's words, as on a student's box.
+        expect(removeHeartbeat().left, 'an earlier heartbeat playbook is still on the box').toBe(0);
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 4));
         // Publish the heartbeat playbook and schedule it; a manual fire (trigger_schedule_now) is declined.
@@ -129,12 +139,50 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         await pollUntil('the heartbeat schedule fires', () => (toolkit('diagnose_schedule', { name: HEARTBEAT }).ever_fired ? true : null),
           { timeoutMs: 6 * 60_000, intervalMs: 10_000 });
         await app.send(promptFor(CHAPTER, LABS, 5));
-        await turn(allowOnly([[/delete_schedule/, (i) => i.name === HEARTBEAT]]));
-        expect(JSON.stringify(toolkit('last_playbook_run', { playbook: 'Agent Lab Heartbeat' })), 'the heartbeat run did not finish').toMatch(/finished/i);
+        const proved = await turn(allowOnly([]));
+        expect(proved.sheets, 'the check only reads').toHaveLength(0);
+        expect(JSON.stringify(toolkit('last_playbook_run', { playbook: HEARTBEAT_PLAYBOOK })), 'the heartbeat run did not finish').toMatch(/finished/i);
+        expect(await app.lastReply(), 'the answer does not say it fired').toMatch(/fired|ran on its own|has run/i);
+        await shot(app, 'fsa10-07-schedule-and-prove-fortiagent');
+      });
+
+      // Break 1: the student switches the playbook off. The schedule keeps firing and nothing runs.
+      if (shouldRunStep('fsa10-07b-fix-inactive-fortiagent')) await test.step('fsa10-07b-fix-inactive-fortiagent', async () => {
+        if (!shouldRunStep('fsa10-07-schedule-and-prove-fortiagent')) { ensureHeartbeat(); await app.newChat(); }
+        expect(switchHeartbeatOff().active, 'the heartbeat did not switch off').toBe(false);
+        const before = heartbeatState().last_run?.id ?? 0;
+        await app.send(promptFor(CHAPTER, LABS, 6));
+        await turn(allowOnly([[/publish_playbook/, yamlHas(HEARTBEAT_PLAYBOOK)]]));
+        expect(heartbeatState().active, 'the heartbeat is still switched off').toBe(true);
+        expect(await app.lastReply(), 'the answer does not name the switched-off playbook').toMatch(/inactive|switched off|deactivated|not active|disabled/i);
+        await pollUntil('a new heartbeat run finishes', () => heartbeatRunAfter(before, /finished/), { timeoutMs: 4 * 60_000, intervalMs: 10_000 });
+        await shot(app, 'fsa10-07b-fix-inactive-fortiagent');
+      });
+
+      // Break 2: the student leaves a filter value as an unclosed expression. Every run fails.
+      if (shouldRunStep('fsa10-07c-fix-failing-run-fortiagent')) await test.step('fsa10-07c-fix-failing-run-fortiagent', async () => {
+        const chained = shouldRunStep('fsa10-07b-fix-inactive-fortiagent') || shouldRunStep('fsa10-07-schedule-and-prove-fortiagent');
+        if (!chained) { ensureHeartbeat(); await app.newChat(); }
+        const before = heartbeatState().last_run?.id ?? 0;
+        log(`typo in step ${JSON.stringify(typoInHeartbeat())}`);
+        await pollUntil('a heartbeat run fails on the typo', () => heartbeatRunAfter(before, /failed/), { timeoutMs: 4 * 60_000, intervalMs: 10_000 });
+        const failed = heartbeatState().last_run!.id;
+        await app.send(promptFor(CHAPTER, LABS, 7));
+        await turn(allowOnly([
+          [/publish_playbook/, yamlHas(HEARTBEAT_PLAYBOOK)],
+          [/trigger_schedule_now/, (i) => i.name === HEARTBEAT],
+          [/run_playbook_yaml/, yamlHas(HEARTBEAT_PLAYBOOK)],
+          [/delete_schedule/, (i) => i.name === HEARTBEAT],
+        ]));
+        const after = heartbeatState();
+        expect(stillBroken(after), `the filter still has the typo: ${JSON.stringify(after.filter_values)}`).toBe(false);
+        expect(after.last_run && after.last_run.id > failed && /finished/.test(after.last_run.status),
+          `no finished run after the fix: ${JSON.stringify(after.last_run)}`).toBe(true);
         let gone = '';
         try { gone = JSON.stringify(toolkit('diagnose_schedule', { name: HEARTBEAT })); } catch (e: any) { gone = String(e?.message ?? e); }
         expect(gone, 'the heartbeat schedule is still on the box').toMatch(/No scheduled task|exit|Command failed|not found/i);
-        await shot(app, 'fsa10-07-schedule-and-prove-fortiagent');
+        expect(await app.lastReply(), 'the answer does not name the Jinja error').toMatch(/jinja|brace|unclosed|syntax/i);
+        await shot(app, 'fsa10-07c-fix-failing-run-fortiagent');
       });
 
       if (shouldRunStep('fsa10-08-plan-and-build-fortiagent')) await test.step('fsa10-08-plan-and-build-fortiagent', async () => {
@@ -144,7 +192,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         try { labSeed('delete-prefix', LOST, 'uuid', ''); } catch { /* no module */ }
         try { toolkit('delete_module', { module: LOST, confirm: true }); } catch { /* absent */ }
         await app.newChat();
-        await app.send(promptFor(CHAPTER, LABS, 6));
+        await app.send(promptFor(CHAPTER, LABS, 8));
         const inLost = (i: Record<string, any>) => i.module === LOST;
         await turn(allowOnly([
           [/provision_module|create_module/, inLost],
@@ -176,7 +224,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa10-09-record-forensics-fortiagent')) await test.step('fsa10-09-record-forensics-fortiagent', async () => {
         expect(stagedAlerts().length, 'stage the investigation alert first (fsa10-01)').toBeGreaterThan(0);
         await app.newChat();
-        await app.send(promptFor(CHAPTER, LABS, 7));
+        await app.send(promptFor(CHAPTER, LABS, 9));
         await turn(allowOnly([]));   // reads only
         const reply = await app.lastReply();
         expect(reply, 'the forensics answer does not name the playbook').toMatch(/Tag Agent Lab Alerts|playbook/i);

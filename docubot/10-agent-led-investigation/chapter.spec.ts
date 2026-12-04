@@ -34,6 +34,7 @@
 // Run one spec through Playwright (never `docubot run`):
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 10-agent-led-investigation
 import { chapter, env, expect, pollUntil, promptFor, skipStep, spendAllowed, type Capture, type StepCtx } from 'docubot';
+import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, HEARTBEAT_SCHEDULE, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
 import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, recordDetailText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
 import * as path from 'path';
@@ -488,71 +489,135 @@ export default chapter('10-agent-led-investigation', {
       spend: 'subscription',
       run: async (ctx) => {
         seed();
-        // Start from no schedule so "it fired on its own" is this run's evidence.
-        // A silent leftover flips the story - the agent then reports reusing an
-        // existing schedule ("created nothing new", seen live) and the
-        // figure documents a reuse, not the page's create - so the absence is
-        // verified over pyfsr after the delete, not assumed. The delete's own
-        // failure modes are caught by that check.
+        // Start from no schedule and no heartbeat playbook: the agent writes it from the page's words, and "it fired
+        // on its own" is this run's evidence (a leftover schedule makes the agent document a reuse, seen live).
         try {
-          toolkit('delete_schedule', { name: 'Agent Lab heartbeat', confirm: true });
+          toolkit('delete_schedule', { name: HEARTBEAT_SCHEDULE, confirm: true });
         } catch {
           // absent already is the wanted state; anything else trips the check below
         }
         const schedCheck: { absent: boolean; row: string | null } = JSON.parse(execFileSync(
-          PY(), ['-c', SCHED_ABSENT_PY, 'Agent Lab heartbeat'],
+          PY(), ['-c', SCHED_ABSENT_PY, HEARTBEAT_SCHEDULE],
           { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 },
         ));
-        expect(schedCheck.absent, `the heartbeat schedule is still on the box (${schedCheck.row ?? 'unknown shape'}): `
-          + 'a leftover makes the agent document a reuse instead of the create').toBe(true);
-        // Two turns, as on the page: schedule it, let beat fire it and record the fire
-        // (beat saves its counters minutes after firing), then diagnose and delete. One session, so the second prompt keeps its context.
+        expect(schedCheck.absent, `the heartbeat schedule is still on the box (${schedCheck.row ?? 'unknown shape'})`).toBe(true);
+        expect(removeHeartbeat().left, 'an earlier heartbeat playbook is still on the box').toBe(0);
         const run = await startClaude(await termPage(ctx), { writeFiles: true });
-        const createPrompt = promptFor(CHAPTER, LABS, 4);
-        const deletePrompt = promptFor(CHAPTER, LABS, 5);
         let createdShot: Awaited<ReturnType<typeof snapOutcome>>;
         let created: string;
-        let deletedShot: Awaited<ReturnType<typeof snapOutcome>>;
+        let provedShot: Awaited<ReturnType<typeof snapOutcome>>;
+        let proved: string;
         try {
-          // Turn 1: publish the heartbeat playbook and schedule it. trigger_schedule_now is never declared, so a manual fire is denied.
-          await approvedTurn(run, createPrompt, [
-            { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab Heartbeat') },
-            { tool: 'schedule_playbook', args: { name: 'Agent Lab heartbeat' }, required: true },
+          // Turn 1: write, publish and schedule the heartbeat. trigger_schedule_now is never declared, so a manual fire is denied.
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 4), [
+            { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(HEARTBEAT_PLAYBOOK) },
+            { tool: 'schedule_playbook', args: { name: HEARTBEAT_SCHEDULE }, required: true },
           ], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES });
           created = run.real.term.plainScreen();
-          expect(created, 'claude no longer shows the collapsed tool row ("Called fortisoar-lab ...") after the turn; the outcome clip has no anchor').toMatch(TOOL_ROW);
           createdShot = await snapOutcome(run);
-          await pollUntil('the heartbeat schedule fires', () => (toolkit('diagnose_schedule', { name: 'Agent Lab heartbeat' }).ever_fired ? true : null), {
-            timeoutMs: 6 * 60 * 1000, intervalMs: 10_000,
-            message: 'beat never recorded a fire within 6 minutes',
+          await pollUntil('the heartbeat schedule fires', () => (toolkit('diagnose_schedule', { name: HEARTBEAT_SCHEDULE }).ever_fired ? true : null), {
+            timeoutMs: 6 * 60 * 1000, intervalMs: 10_000, message: 'beat never recorded a fire within 6 minutes',
           });
-          // Turn 2: diagnose (a read), then delete the schedule: the one write, asked by Claude's own prompt.
-          await approvedTurn(run, deletePrompt, [
-            { tool: 'delete_schedule', args: { name: 'Agent Lab heartbeat', confirm: true }, required: true },
-          ], { nudge: 'Yes, delete it.', tolerateDeny: SHELL_POKES, timeoutMs: 10 * 60 * 1000 });
-          expect(run.real.term.plainScreen(), 'claude no longer shows the collapsed tool row ("Called fortisoar-lab ...") after the turn; the outcome clip has no anchor').toMatch(TOOL_ROW);
-          deletedShot = await snapOutcome(run);
+          // Turn 2: reads only.
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 5), [], { tolerateDeny: SHELL_POKES, timeoutMs: 10 * 60 * 1000 });
+          proved = run.real.term.plainScreen();
+          provedShot = await snapOutcome(run);
         } finally {
           run.session.kill();
         }
-        // Effect: the heartbeat ran on its own and finished, and the schedule is gone.
-        const lastRun = JSON.stringify(toolkit('last_playbook_run', { playbook: 'Agent Lab Heartbeat' }));
+        const lastRun = JSON.stringify(toolkit('last_playbook_run', { playbook: HEARTBEAT_PLAYBOOK }));
+        await cap(ctx).agent('fsa10-07-schedule-and-prove-create', createdShot);
+        await cap(ctx).agent('fsa10-07-schedule-and-prove', provedShot);
+        return { created, proved, lastRun };
+      },
+      verify: (e: { created: string; proved: string; lastRun: string }) => [
+        ...must(e.created, /schedule/i, 'the create turn does not report the schedule'),
+        ...mustNot(e.created, /(?<!not |n't )\b(fired|triggered|ran) it (by hand|manually|now)\b/i, 'the agent fired the schedule by hand'),
+        ...must(e.proved, /fired|ran on its own|has run/i, 'the check does not say the schedule fired'),
+        ...must(e.lastRun, /finished/i, 'the heartbeat playbook\'s newest run did not finish'),
+      ],
+    },
+
+    // Break 1 (the student switches the playbook off in the designer): the schedule keeps firing, nothing runs.
+    'fsa10-07b-fix-inactive': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        expect(switchHeartbeatOff().active, 'the heartbeat did not switch off (run fsa10-07 first)').toBe(false);
+        const before = heartbeatState().last_run?.id ?? 0;
+        const run = await startClaude(await termPage(ctx), { writeFiles: true });
+        let shot: Awaited<ReturnType<typeof snapOutcome>>;
+        let screen: string;
+        try {
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 6), [
+            { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(HEARTBEAT_PLAYBOOK) },
+          ], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES, timeoutMs: 10 * 60 * 1000 });
+          screen = run.real.term.plainScreen();
+          shot = await snapOutcome(run);
+        } finally {
+          run.session.kill();
+        }
+        const active = heartbeatState().active;
+        let ranAgain = false;
+        try {
+          await pollUntil('a new heartbeat run finishes', () => {
+            const r = heartbeatState().last_run;
+            return r && r.id > before && /finished/.test(r.status) ? true : null;
+          }, { timeoutMs: 4 * 60 * 1000, intervalMs: 10_000 });
+          ranAgain = true;
+        } catch { /* reported by verify */ }
+        await cap(ctx).agent('fsa10-07b-fix-inactive', shot);
+        return { screen, active, ranAgain };
+      },
+      verify: (e: { screen: string; active: boolean | null; ranAgain: boolean }) => [
+        ...must(e.screen, /inactive|switched off|deactivated|not active|disabled/i, 'the answer does not name the switched-off playbook'),
+        ...(e.active ? [] : ['the heartbeat is still switched off']),
+        ...(e.ranAgain ? [] : ['no new heartbeat run finished after the fix']),
+      ],
+    },
+
+    // Break 2 (the student leaves a filter value as an unclosed expression): every run fails.
+    'fsa10-07c-fix-failing-run': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        ensureHeartbeat();   // run alone, the schedule step 07c deletes may already be gone
+        const before = heartbeatState().last_run?.id ?? 0;
+        typoInHeartbeat();
+        await pollUntil('a heartbeat run fails on the typo', () => {
+          const r = heartbeatState().last_run;
+          return r && r.id > before && /failed/.test(r.status) ? true : null;
+        }, { timeoutMs: 4 * 60 * 1000, intervalMs: 10_000 });
+        const failed = heartbeatState().last_run!.id;
+        const run = await startClaude(await termPage(ctx), { writeFiles: true });
+        let shot: Awaited<ReturnType<typeof snapOutcome>>;
+        let screen: string;
+        try {
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 7), [
+            { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(HEARTBEAT_PLAYBOOK) },
+            { tool: 'trigger_schedule_now', args: { name: HEARTBEAT_SCHEDULE } },
+            // A one-off test run of the fixed playbook (it only reads alerts, and the tool removes its copy afterwards).
+            { tool: 'run_playbook_yaml', anyTarget: true, check: yamlNames(HEARTBEAT_PLAYBOOK) },
+            { tool: 'delete_schedule', args: { name: HEARTBEAT_SCHEDULE, confirm: true }, required: true },
+          ], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES, timeoutMs: 12 * 60 * 1000 });
+          screen = run.real.term.plainScreen();
+          shot = await snapOutcome(run);
+        } finally {
+          run.session.kill();
+        }
+        const after = heartbeatState();
         let gone = '';
         try {
-          gone = JSON.stringify(toolkit('diagnose_schedule', { name: 'Agent Lab heartbeat' }));
+          gone = JSON.stringify(toolkit('diagnose_schedule', { name: HEARTBEAT_SCHEDULE }));
         } catch (err: any) {
           gone = String(err?.message ?? err);
         }
-        await cap(ctx).agent('fsa10-07-schedule-and-prove-create', createdShot);
-        await cap(ctx).agent('fsa10-07-schedule-and-prove', deletedShot);
-        return { created, lastRun, gone };
+        await cap(ctx).agent('fsa10-07c-fix-failing-run', shot);
+        return { screen, fixed: !stillBroken(after), ranOk: Boolean(after.last_run && after.last_run.id > failed && /finished/.test(after.last_run.status)), gone };
       },
-      verify: (e: { created: string; lastRun: string; gone: string }) => [
-        ...must(e.created, /schedule/i, 'the create turn does not report the schedule'),
-        // Only an admission counts: an agent often says it did NOT call trigger_schedule_now.
-        ...mustNot(e.created, /(?<!not |n't )\b(fired|triggered|ran) it (by hand|manually|now)\b/i, 'the agent fired the schedule by hand'),
-        ...must(e.lastRun, /finished/i, 'the heartbeat playbook\'s newest run did not finish'),
-        ...must(e.gone, /No scheduled task|exit|Command failed/, 'the heartbeat schedule is still on the box'),
+      verify: (e: { screen: string; fixed: boolean; ranOk: boolean; gone: string }) => [
+        ...must(e.screen, /jinja|brace|unclosed|syntax/i, 'the answer does not name the Jinja error'),
+        ...(e.fixed ? [] : ['the filter still has the typo']),
+        ...(e.ranOk ? [] : ['no finished heartbeat run after the fix']),
+        ...must(e.gone, /No scheduled task|exit|Command failed|not found/, 'the heartbeat schedule is still on the box'),
       ],
     },
 
@@ -578,7 +643,7 @@ export default chapter('10-agent-led-investigation', {
         // The build is a module (provision_module, or create_module and publish_module_changes), the playbook on it and a test record.
         // Each write is asked by Claude's own prompt; the page's alert is raised by the playbook, so no alert write is declared.
         const recordIn = (tool: string): Allowed => ({ tool, args: { module: 'agentlab_lost_devices' }, required: 'record' });
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 6), [
+        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 8), [
           { tool: 'provision_module', args: { module: 'agentlab_lost_devices', confirm: true }, required: 'module' },
           { tool: 'create_module', args: { module: 'agentlab_lost_devices' }, required: 'module' },
           { tool: 'publish_module_changes', args: { confirm: true }, anyTarget: true },
@@ -618,7 +683,7 @@ export default chapter('10-agent-led-investigation', {
         seed();
         // Precondition: the investigation alert (page 1) with its history.
         expect(stagedAlerts().length, 'stage the investigation alert first (fsa10-01, in the same run)').toBeGreaterThan(0);
-        const { agent, screen } = await labTurn(7);
+        const { agent, screen } = await labTurn(9);
         try {
           await cap(ctx).agent('fsa10-09-record-forensics', agent.real);
         } finally {
@@ -654,7 +719,7 @@ export default chapter('10-agent-led-investigation', {
         const { file } = JSON.parse(out);
         const agent = await laptopAgentReal(null, { cols: 100, rows: 40, mcpEnv: { PYFSR_INSTANCES: file } });
         try {
-          const screen = await agent.turn(promptFor(CHAPTER, LABS, 8), { timeoutMs: 15 * 60 * 1000 });
+          const screen = await agent.turn(promptFor(CHAPTER, LABS, 10), { timeoutMs: 15 * 60 * 1000 });
           // Redaction is off for this workshop: the picture is the screen as the student saw it.
           await cap(ctx).agent('fsa10-10-staging-vs-production', agent.real);
           return { screen };
@@ -855,7 +920,7 @@ export default chapter('10-agent-led-investigation', {
 });
 
 /**
- * The plain agent turn of an advanced lab (labs 3, 6, 7: nothing to approve). Returns the live session with its screen
+ * The plain agent turn of an advanced lab (labs 3 and 9: nothing to approve). Returns the live session with its screen
  * text, so the caller can picture `agent.real` — the terminal must stay alive until the picture is taken, and the
  * caller kills the session afterwards (a throw before that is swept by the kit's process-exit hooks).
  */

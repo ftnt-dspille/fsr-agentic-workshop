@@ -138,7 +138,8 @@ export async function approvedTurn(run: ClaudeRun, prompt: string, allowed: Allo
   if (OBSERVE) console.log('[docubot observe] approvedTurn: sending the prompt');
   await session.send(prompt);
   if (OBSERVE) console.log('[docubot observe] approvedTurn: prompt sent');
-  for (let nudges = 0; ;) {
+  // A read-only turn lists nothing: there is no call to wait for (pendingAny refuses an empty list), only the turn's end.
+  for (let nudges = 0; allowed.length;) {
     const call = await approval.pendingAny(timeoutMs);
     if (OBSERVE) {
       const tail = run.real.term.plainScreen().split('\n').filter((r) => r.trim()).slice(-12).join('\n');
