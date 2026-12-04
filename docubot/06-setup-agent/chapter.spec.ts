@@ -295,7 +295,7 @@ export default chapter('06-setup-agent', {
       // The page's own install in a neutral path, so the warning lines name a student-shaped venv (built once, then reused).
       const studentVenv = '/tmp/fsa-student-venv';
       if (!fs.existsSync(path.join(studentVenv, 'bin', 'pyfsr'))) {
-        const pins = ['fsr-agentic-toolkit==0.4.2', 'pyfsr>=0.38.2'];
+        const pins = ['fsr-agentic-toolkit==0.4.3', 'pyfsr>=0.38.3'];
         for (const args of [['venv', '-q', '--python', '3.14', studentVenv], ['pip', 'install', '-q', '--python', path.join(studentVenv, 'bin', 'python'), ...pins]]) {
           const r = spawnSync('uv', args, { encoding: 'utf8', timeout: 300_000 });
           expect(r.status, `uv ${args.join(' ')}: ${r.stderr}`).toBe(0);
