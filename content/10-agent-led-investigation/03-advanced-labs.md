@@ -161,8 +161,19 @@ playbooks:
         type: end
 ```
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the prompt in a new FortiAgent chat, and send the next prompt in the same chat. FortiAgent asks before it publishes the playbook and before it creates the schedule: approve both.
+
+<!-- step: fsa10-07-schedule-and-prove-create-fortiagent -->
+<!-- capture: fsa10-07-schedule-and-prove-create-fortiagent -->
+![fsa10-07-schedule-and-prove-create-fortiagent](fsa10-07-schedule-and-prove-create-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa10-07-schedule-and-prove-create -->
 ![fsa10-07-schedule-and-prove-create](fsa10-07-schedule-and-prove-create.png)
+{{% /tab %}}
+{{% /tabs %}}
 
 Now wait about three minutes. The scheduler fires the playbook on the minute, but it records the fire a little later. If the next prompt says the schedule has not fired yet, wait a few more minutes and run it again.
 
@@ -176,8 +187,19 @@ schedule.
 
 <!-- step: fsa10-07-schedule-and-prove -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks before it deletes the schedule: approve it.
+
+<!-- step: fsa10-07-schedule-and-prove-fortiagent -->
+<!-- capture: fsa10-07-schedule-and-prove-fortiagent -->
+![fsa10-07-schedule-and-prove-fortiagent](fsa10-07-schedule-and-prove-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa10-07-schedule-and-prove -->
 ![fsa10-07-schedule-and-prove](fsa10-07-schedule-and-prove.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 **You are done when:** diagnose_schedule reports that the schedule has fired, its runs finish, and it has no problems. The schedule is gone afterwards.
 
@@ -199,8 +221,19 @@ reported. Prove it with one test report for asset tag LT-0042, reported
 
 <!-- step: fsa10-08-plan-and-build -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the prompt in a new FortiAgent chat. FortiAgent shows its plan and asks before it creates the module: pick the option that creates it. Then approve the module, the playbook and the test record as each card comes up.
+
+<!-- step: fsa10-08-plan-and-build-fortiagent -->
+<!-- capture: fsa10-08-plan-and-build-fortiagent -->
+![fsa10-08-plan-and-build-fortiagent](fsa10-08-plan-and-build-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa10-08-plan-and-build -->
 ![fsa10-08-plan-and-build](fsa10-08-plan-and-build.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The module in FortiSOAR, with the test record the agent created:
 
@@ -225,8 +258,19 @@ an API user or a playbook made it. Mark anything you cannot attribute.
 
 <!-- step: fsa10-09-record-forensics -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the prompt in a new FortiAgent chat. The timeline only reads records, so FortiAgent asks nothing.
+
+<!-- step: fsa10-09-record-forensics-fortiagent -->
+<!-- capture: fsa10-09-record-forensics-fortiagent -->
+![fsa10-09-record-forensics-fortiagent](fsa10-09-record-forensics-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa10-09-record-forensics -->
 ![fsa10-09-record-forensics](fsa10-09-record-forensics.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 **You are done when:** the timeline shows the creation, the playbook's tag and the investigation's write-back in order, and each change is attributed.
 
