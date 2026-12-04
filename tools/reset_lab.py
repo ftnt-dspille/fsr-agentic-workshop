@@ -142,7 +142,9 @@ def collect_plan(client) -> Plan:
         if name.startswith(SCHEDULE_PREFIXES):
             plan.schedules.append(name)
 
-    for alert in client.records("alerts").iterate(raw=True):
+    # Filter on the server (a production tenant holds tens of thousands of alerts); startswith stays the backstop.
+    alerts = client.records("alerts")
+    for alert in alerts.iterate(alerts.where_body(f"name ~ '{ALERT_NAME_PREFIX}'"), raw=True):
         name = alert.get("name") or ""
         if name.startswith(ALERT_NAME_PREFIX):
             plan.alerts.append({"uuid": alert.get("uuid"), "name": name})

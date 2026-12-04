@@ -297,9 +297,21 @@ def build_client(env: dict[str, str], *, require_admin: bool = False):
 # ---------------------------------------------------------------------------
 # seed
 
+def matching(recs, field: str, op: str, value: str):
+    """Records whose ``field`` matches on the server (``op`` is ``=`` or ``~`` for contains).
+
+    A production tenant (FortiSOC) holds tens of thousands of alerts, and paging all of them stalls a command for
+    minutes. Callers keep their own Python test as the backstop for a filter the box ignores. A value with a quote
+    cannot go into the predicate, so it falls back to the full scan.
+    """
+    if "'" in value:
+        return recs.iterate(raw=True)
+    return recs.iterate(recs.where_body(f"{field} {op} '{value}'"), raw=True)
+
+
 def existing_alert_names(client) -> set[str]:
     out: set[str] = set()
-    for rec in client.records("alerts").iterate(raw=True):
+    for rec in matching(client.records("alerts"), "name", "~", ALERT_NAME_PREFIX):
         name = rec.get("name") or ""
         if name.startswith(ALERT_NAME_PREFIX):
             out.add(name)
@@ -449,7 +461,7 @@ BENIGN_SUBJECT = INVESTIGATION_ALERTS[0]["name"]
 
 def oldest_alert(client, full_name: str) -> dict | None:
     """The seeded copy of an alert (reruns leave newer same-named copies)."""
-    rows = [r for r in client.records("alerts").iterate(raw=True) if r.get("name") == full_name]
+    rows = [r for r in matching(client.records("alerts"), "name", "=", full_name) if r.get("name") == full_name]
     return min(rows, key=lambda r: r.get("createDate") or 0) if rows else None
 
 
@@ -612,7 +624,7 @@ def cmd_reset_alerts(client) -> int:
     that are missing, then sets the demo alerts' status to Open.
     """
     demo = {ALERT_NAME_PREFIX + s["name"] for s in DEMO_ALERTS}
-    rows = [r for r in client.records("alerts").iterate(raw=True)
+    rows = [r for r in matching(client.records("alerts"), "name", "~", "Agent Lab")
             if (r.get("name") or "").startswith("Agent Lab")]
     rows.sort(key=lambda r: r.get("createDate") or 0)
     kept: dict[str, dict] = {}
@@ -634,7 +646,7 @@ def cmd_reset_alerts(client) -> int:
     if len(kept) < len(demo) and cmd_seed(client):
         failed += 1
     alerts = client.records("alerts")
-    for r in alerts.iterate(raw=True):
+    for r in matching(alerts, "name", "~", ALERT_NAME_PREFIX):
         if (r.get("name") or "") in demo:
             try:
                 spec = next(d for d in DEMO_ALERTS if ALERT_NAME_PREFIX + d["name"] == r.get("name"))
@@ -659,7 +671,7 @@ def cmd_delete_records(client, module: str, field: str, value: str) -> int:
     the run reports an existing playbook overwritten instead of a new one.
     """
     recs = client.records(module)
-    hits = [r for r in recs.iterate(raw=True) if r.get(field) == value]
+    hits = [r for r in matching(recs, field, "=", value) if r.get(field) == value]
     for r in hits:
         recs.delete(r["uuid"], hard=True)
     print(f"delete-records: {len(hits)} {module} with {field}={value} removed")
@@ -673,7 +685,7 @@ def cmd_delete_prefix(client, module: str, field: str, prefix: str) -> int:
     delete, as in cmd_delete_records.
     """
     recs = client.records(module)
-    hits = [r for r in recs.iterate(raw=True) if str(r.get(field) or "").startswith(prefix)]
+    hits = [r for r in matching(recs, field, "~", prefix) if str(r.get(field) or "").startswith(prefix)]
     for r in hits:
         recs.delete(r["uuid"], hard=True)
     print(f"delete-prefix: {len(hits)} {module} with {field} starting {prefix!r} removed")

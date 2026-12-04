@@ -26,6 +26,14 @@ devices:
     user: student
     pass: <your-password>
 
+  # A FortiSOC tenant (FortiSOAR UI hosted by FortiCloud), for the FortiSOC tabs and notes. No password: the run
+  # attaches to the kept-open FortiCloud sign-in window (docubot make forticloud-signin DEVICE=fortisoc), entered
+  # through FortiCloud IAM > FortiSOC > Select an account > Enter. The real tenant URL lives in labconfig.local.yaml.
+  fsoc:
+    type: gui
+    product: fortisoc
+    url: https://tenant.fortisoc.example.com
+
   # The Branch2 FortiGate GUI (the red-team gate, address group SOAR-Blocklist). The chapter 11 containment is tracked
   # on this device; the real port and login live in labconfig.local.yaml.
   branch2:
