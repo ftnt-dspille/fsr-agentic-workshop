@@ -24,7 +24,7 @@ Add the key to the env block of the MCP server entry you made in chapter 6. Chap
 Restart the agent so the server picks it up.
 
 {{% notice note %}}
-**In FortiAgent:** quitting the app does not restart its MCP servers, and a changed variable reaches the server only when its process starts again. If the agent says the variable is not set, restart your Mac, then start a new chat.
+**In FortiAgent:** quitting the app does not restart its MCP servers: they belong to the FortiAgent Engine, which keeps running in the background. A changed variable reaches the server only when its process starts again. If the agent says the variable is not set, run `fortiagent service restart` in Terminal, reopen FortiAgent and start a new chat.
 {{% /notice %}}
 
 The tool enforces these rules:
