@@ -6,7 +6,7 @@ description: "More agent jobs with proof: call a FortiSOAR-registered MCP server
 aliases: [/10-capstone-investigation/03-advanced-labs/]
 ---
 
-These labs give the agent larger jobs. Each job ends with evidence you can check. Each lab uses the same agent and `.mcp.json` you set up earlier. To have the agent build a dashboard widget, see [Build a Dashboard Widget](../04-dashboard-widget/).
+These labs give the agent larger jobs. Each job ends with evidence you can check. Each lab uses the same agent and `.mcp.json` you set up earlier. To have the agent build a dashboard widget, see [Widgets and Dashboards](../10-widgets-dashboards/01-dashboard-widget.html).
 
 Labs 3, 6 and 7 only read. Lab 3 needs the `agentlab-dadjoke` folder from chapter 9. Lab 6 needs the investigation alert from page 1.
 

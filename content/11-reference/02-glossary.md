@@ -86,7 +86,7 @@ Higher-tier (mutating) tools pause for a human to approve. This is Part 1's
 native equivalent of the confirm gate.
 
 **Staging.** Two meanings in this course. A new module's schema waits in staging
-until one appliance-wide publish makes it live (chapter 7). Chapter 10 also uses
+until one appliance-wide publish makes it live (chapter 7). Chapter 11 also uses
 "staging" as the name of a lab box, next to "production".
 
 ## Part 2: the agent toolkit

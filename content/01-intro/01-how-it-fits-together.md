@@ -34,7 +34,7 @@ An MCP connection has a caller and a thing being called. This workshop uses both
 - A **connector** links FortiSOAR to an outside product, such as a firewall or a threat-intel service. Its **operations** are the actions it can run.
 - A **playbook** is an automation you build once. It has a trigger and a sequence of steps. An agent reasons freshly each time. A playbook does the same thing each time.
 
-The glossary in chapter 11 defines the rest of the terms.
+The glossary in chapter 13 defines the rest of the terms.
 
 ## The two surfaces in this workshop
 
