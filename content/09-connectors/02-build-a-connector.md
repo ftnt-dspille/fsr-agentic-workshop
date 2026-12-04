@@ -29,8 +29,19 @@ you changed.
 
 <!-- step: fsa09-03-scaffold-connector -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the prompt in a new FortiAgent chat, and send the next two prompts in the same chat. FortiAgent builds the connector in the chat's own scratch folder, and a new chat starts with an empty folder. Each shell command is its own approval card: approve the `pyfsr` commands and the writes inside `agentlab-dadjoke`, and decline anything outside it.
+
+<!-- step: fsa09-03-scaffold-connector-fortiagent -->
+<!-- capture: fsa09-03-scaffold-connector-fortiagent -->
+![fsa09-03-scaffold-connector-fortiagent](fsa09-03-scaffold-connector-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa09-03-scaffold-connector -->
 ![fsa09-03-scaffold-connector](fsa09-03-scaffold-connector.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 The scaffold is a working starting point with one server configuration field, one operation and a health check. The agent edits it instead of writing everything from scratch.
 
@@ -51,8 +62,19 @@ healthy.
 
 <!-- step: fsa09-04-deploy-connector -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the prompt in the same FortiAgent chat. FortiAgent asks before it packages the connector, before the install and before it saves the configuration.
+
+<!-- step: fsa09-04-deploy-connector-fortiagent -->
+<!-- capture: fsa09-04-deploy-connector-fortiagent -->
+![fsa09-04-deploy-connector-fortiagent](fsa09-04-deploy-connector-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa09-04-deploy-connector -->
 ![fsa09-04-deploy-connector](fsa09-04-deploy-connector.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 Installing a connector puts executable code on the appliance, so the call needs `confirm: true` and your coding agent's approval prompt asks you before it runs. Read the path in the prompt, then approve. The prompt appears again for each configuration the agent saves. The health check after the install shows whether the connector works.
 
@@ -67,8 +89,19 @@ returned.
 
 <!-- step: fsa09-05-run-own-connector -->
 
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+Send the prompt in the same FortiAgent chat. Running an operation is a change card: approve it.
+
+<!-- step: fsa09-05-run-own-connector-fortiagent -->
+<!-- capture: fsa09-05-run-own-connector-fortiagent -->
+![fsa09-05-run-own-connector-fortiagent](fsa09-05-run-own-connector-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
 <!-- capture: fsa09-05-run-own-connector-joke -->
 ![fsa09-05-run-own-connector-joke](fsa09-05-run-own-connector-joke.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
 
 **You are done when:** a joke comes back. The joke comes from code the agent wrote, which called a live external API from FortiSOAR's connector runtime.
 
