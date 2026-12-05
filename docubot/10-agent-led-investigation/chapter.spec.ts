@@ -43,6 +43,7 @@ import { approvedTurn, approvedTurnOnce, snapFrom, startClaude, type Allowed, ty
 import { alertNamed, alertsNamed, FELL_BACK_TO_HANDS, onConnector, yamlNames } from '../lib/fsr-lab';
 import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX, type TriggerState } from '../lib/trigger';
 import { ensureJoke, jokeConfig, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_SERVER, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
+import { aboutReviews, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, replaceStatus, removeReviewPlaybook, restoreStatus, reviewModuleExists, reviewRecords, statusPicklist, TRIAGED } from '../lib/reviews';
 
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
 const ALERT_RE = /Agent Lab - beaconing from web-server-01/i;
@@ -782,6 +783,82 @@ export default chapter('10-agent-led-investigation', {
         ...must(e.screen, /server|configur|connector/i, 'the answer does not name the connector configuration as the cause'),
         ...(e.server === JOKE_SERVER ? [] : ['the configuration still points at the broken server']),
         ...(e.ranOk ? [] : ['no finished joke run after the fix']),
+      ],
+    },
+
+    // Section 7 (a picklist value that was renamed): the student's status picklist, a playbook that sets it, then the value
+    // the playbook writes renamed in Settings > Picklists. The playbook still runs; its write no longer matches the picklist.
+    'fsa10-15-picklist-build': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        seed();
+        if (reviewModuleExists()) labSeed('delete-prefix', REVIEW_MODULE, 'title', REVIEW_PREFIX);
+        removeReviewPlaybook();
+        try { toolkit('delete_module', { module: REVIEW_MODULE, confirm: true, drop_orphan_tables: true, publish: true }); } catch { /* no module yet */ }
+        clearReviewPicklists();
+        const run = await startClaude(await termPage(ctx), { writeFiles: true });
+        let shot: Awaited<ReturnType<typeof snapOutcome>>;
+        let screen: string;
+        try {
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 12), [
+            { tool: 'provision_module', args: { confirm: true, module: REVIEW_MODULE }, check: aboutReviews },
+            { tool: 'publish_playbook', anyTarget: true, check: yamlNames(REVIEW_PLAYBOOK) },
+            { tool: 'run_playbook_yaml', anyTarget: true, check: onReviewYaml },
+            { tool: 'create_record', args: { module: REVIEW_MODULE }, check: aboutReviews },
+          ], { nudge: 'Yes, go ahead.', tolerateDeny: ASK_POKES, timeoutMs: 20 * 60 * 1000 });
+          screen = run.real.term.plainScreen();
+          shot = await snapOutcome(run);
+        } finally {
+          run.session.kill();
+        }
+        const records = reviewRecords();
+        await cap(ctx).agent('fsa10-15-picklist-build', shot);
+        return { screen, records, picklist: statusPicklist().picklist_values };
+      },
+      verify: (e: { screen: string; records: Array<{ status: unknown }>; picklist: string[] }) => [
+        ...must(e.screen, /Triaged/, 'the answer does not show the status Triaged'),
+        ...(e.records.some((r) => r.status === TRIAGED) ? [] : ['no Agent Lab review is at Triaged on the box']),
+        ...(e.picklist.includes(TRIAGED) ? [] : ['the status picklist has no Triaged value']),
+      ],
+    },
+
+    // Break (the student renames the Triaged value in Settings > Picklists): the playbook runs and writes the old name.
+    'fsa10-15b-picklist-fix': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        // Start from the build's state: the Triaged value present, the playbook resolved to it (a publish resolves the name).
+        restoreStatus(TRIAGED, RENAMED);
+        publishReviewPlaybook();
+        if (reviewModuleExists()) labSeed('delete-prefix', REVIEW_MODULE, 'title', REVIEW_PREFIX);
+        // The admin's edit: Triaged deleted, Triage Complete added. The playbook still holds the deleted item.
+        replaceStatus(TRIAGED, RENAMED);
+        toolkit('create_record', { module: REVIEW_MODULE, data: { title: `${REVIEW_PREFIX} 2`, status: 'New' } });
+        const stuck = reviewRecords();
+        const before = new Set(stuck.map((r) => r.title));
+        const run = await startClaude(await termPage(ctx), { writeFiles: true });
+        let shot: Awaited<ReturnType<typeof snapOutcome>>;
+        let screen: string;
+        try {
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 13), [
+            { tool: 'publish_playbook', anyTarget: true, check: yamlNames(REVIEW_PLAYBOOK) },
+            { tool: 'run_playbook_yaml', anyTarget: true, check: onReviewYaml },
+            { tool: 'create_record', args: { module: REVIEW_MODULE }, check: aboutReviews },
+            { tool: 'update_record', args: { module: REVIEW_MODULE }, check: aboutReviews },
+            { tool: 'provision_module', args: { confirm: true, module: REVIEW_MODULE }, check: aboutReviews },
+          ], { nudge: 'Yes, go ahead.', tolerateDeny: ASK_POKES, timeoutMs: 20 * 60 * 1000 });
+          screen = run.real.term.plainScreen();
+          shot = await snapOutcome(run);
+        } finally {
+          run.session.kill();
+        }
+        const fresh = reviewRecords().filter((r) => !before.has(r.title));
+        const picklist = statusPicklist().picklist_values;
+        await cap(ctx).agent('fsa10-15b-picklist-fix', shot);
+        return { screen, stuck, fresh, picklist };
+      },
+      verify: (e: { screen: string; stuck: Array<{ status: unknown }>; fresh: Array<{ status: unknown }>; picklist: string[] }) => [
+        ...must(e.screen, /Triage Complete|renamed|picklist|value/i, 'the answer does not name the renamed picklist value as the cause'),
+        ...(e.fresh.some((r) => r.status === RENAMED) ? [] : ['no new review reads Triage Complete after the fix']),
       ],
     },
 

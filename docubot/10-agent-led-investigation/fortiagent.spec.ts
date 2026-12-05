@@ -13,6 +13,8 @@ import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
 import { ensureJoke, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_SERVER, jokeConfig, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
+import { aboutReviews, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, removeReviewPlaybook, replaceStatus, restoreStatus, reviewModuleExists, reviewRecords, TRIAGED } from '../lib/reviews';
+import { yamlNames } from '../lib/fsr-lab';
 import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX } from '../lib/trigger';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 
@@ -24,11 +26,14 @@ const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent
   'fsa10-07-schedule-and-prove-fortiagent', 'fsa10-07b-fix-inactive-fortiagent', 'fsa10-07c-fix-failing-run-fortiagent',
   'fsa10-13-trigger-build-fortiagent', 'fsa10-13b-trigger-fix-fortiagent',
   'fsa10-14-connector-build-fortiagent', 'fsa10-14b-connector-fix-fortiagent',
-    'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent'];
+  'fsa10-15-picklist-build-fortiagent', 'fsa10-15b-picklist-fix-fortiagent',
+  'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent'];
 
 const HEARTBEAT = 'Agent Lab heartbeat';
 const LOST = 'agentlab_lost_devices';
 const yamlHas = (name: string) => (i: Record<string, any>) => JSON.stringify(i).includes(name);
+// A lib check (undefined when it passes) as an allowOnly predicate.
+const passes = (check: (a: any) => string | undefined) => (i: Record<string, any>) => check(i) === undefined;
 const rows = (v: any): any[] => (Array.isArray(v) ? v : v?.members ?? v?.records ?? v?.data ?? v?.['hydra:member'] ?? []);
 const FELL_BACK = /couldn't (?:finish|complete|publish|build)|could not (?:finish|complete|publish|build)|(?:do|finish|create|publish|run) (?:it|this|that|them) (?:by hand|manually)/i;
 const log = stamp('fsa10-fortiagent');
@@ -272,6 +277,50 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         expect(after && Number(after.pk) > failed && /finished/.test(after.status), 'no finished joke run after the fix').toBe(true);
         expect(await app.lastReply(), 'the answer does not name the connector configuration as the cause').toMatch(/server|configur|connector/i);
         await shot(app, 'fsa10-14b-connector-fix-fortiagent');
+      });
+
+      // Section 7 (a picklist value that was replaced), in FortiAgent: the module, the playbook and its review, then the break.
+      if (shouldRunStep('fsa10-15-picklist-build-fortiagent')) await test.step('fsa10-15-picklist-build-fortiagent', async () => {
+        if (reviewModuleExists()) labSeed('delete-prefix', REVIEW_MODULE, 'title', REVIEW_PREFIX);
+        removeReviewPlaybook();
+        try { toolkit('delete_module', { module: REVIEW_MODULE, confirm: true, drop_orphan_tables: true, publish: true }); } catch { /* no module yet */ }
+        clearReviewPicklists();
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, LABS, 12));
+        await turn(allowOnly([
+          [/provision_module/, passes(aboutReviews)],
+          [/publish_playbook/, passes(yamlNames(REVIEW_PLAYBOOK))],
+          [/run_playbook_yaml/, yamlHas(REVIEW_MODULE)],
+          [/create_record/, passes(aboutReviews)],
+        ]));
+        expect(reviewRecords().some((r) => r.status === TRIAGED), 'no Agent Lab review is at Triaged on the box').toBe(true);
+        expect(await app.lastReply(), 'the answer does not show the status Triaged').toMatch(/Triaged/);
+        await shot(app, 'fsa10-15-picklist-build-fortiagent');
+      });
+
+      // Break: an admin deletes Triaged and adds Triage Complete. The playbook still holds the deleted item.
+      if (shouldRunStep('fsa10-15b-picklist-fix-fortiagent')) await test.step('fsa10-15b-picklist-fix-fortiagent', async () => {
+        restoreStatus(TRIAGED, RENAMED);
+        publishReviewPlaybook();
+        if (reviewModuleExists()) labSeed('delete-prefix', REVIEW_MODULE, 'title', REVIEW_PREFIX);
+        replaceStatus(TRIAGED, RENAMED);
+        toolkit('create_record', { module: REVIEW_MODULE, data: { title: `${REVIEW_PREFIX} 2`, status: 'New' } });
+        const before = new Set(reviewRecords().map((r) => r.title));
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, LABS, 13));
+        // The agent reads the live picklist through the Module Management server (read-only): on its question, allow that lookup.
+        // No update_record: the fix is the playbook, and a record edited by hand is not the fix.
+        await turn(allowOnly([
+          [/publish_playbook/, passes(yamlNames(REVIEW_PLAYBOOK))],
+          [/run_playbook_yaml/, yamlHas(REVIEW_MODULE)],
+          [/create_record|provision_module/, passes(aboutReviews)],
+          [/call_registered_mcp_tool/, (i) => i.tool === 'get_picklists' && i.server === 'FortiSOAR Module Management'],
+        ]), async (q: any) => (/IRI|picklist/i.test(String(q.prompt ?? '')) ? { answer: /Allow the Module Management lookup/ } : labOrRecommended(q)) as any);
+        const fresh = reviewRecords().filter((r) => !before.has(r.title));
+        const reply = await app.lastReply();
+        expect(fresh.some((r) => r.status === RENAMED), `no new review reads Triage Complete after the fix; the agent's final reply: ${reply.slice(0, 700)}`).toBe(true);
+        expect(reply, 'the answer does not name the replaced picklist value as the cause').toMatch(/Triage Complete|Triaged|picklist|value/i);
+        await shot(app, 'fsa10-15b-picklist-fix-fortiagent');
       });
 
       if (shouldRunStep('fsa10-08-plan-and-build-fortiagent')) await test.step('fsa10-08-plan-and-build-fortiagent', async () => {
