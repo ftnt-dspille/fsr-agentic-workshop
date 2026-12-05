@@ -16,7 +16,7 @@ import { ensureJoke, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PRE
 import { aboutReviews, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, removeReviewPlaybook, replaceStatus, restoreStatus, reviewModuleExists, reviewRecords, TRIAGED } from '../lib/reviews';
 import { yamlNames } from '../lib/fsr-lab';
 import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX } from '../lib/trigger';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, finishFortiagent } from '../lib/fortiagent-page';
 
 const CHAPTER = '10-agent-led-investigation';
 const PAGE = '01-investigation';
@@ -58,10 +58,16 @@ function stagedAlerts(): Staged[] {
   walk(out);
   return found;
 }
-const hasFindings = (a: Staged) => {
-  const t = String(a.description || '');
-  return !/^Triaged automatically/.test(t) && /verdict/i.test(t) && /confidence/i.test(t);
+// The write-up is a comment on the alert (add_comment): a verdict or disposition and a confidence. The description keeps
+// the staged text (the playbook appends its own note to it); the write-up never replaces it.
+const DESCRIPTION_SEED = 'Hourly HTTPS beacons from web-server-01 to 203.0.113.99';
+const WRITEUP = (t: string) => /verdict|disposition/i.test(t) && /confidence/i.test(t);
+const commentTexts = (uuid: string): string[] => {
+  const out = toolkit('list_comments', { module: 'alerts', ref: uuid });
+  return (Array.isArray(out?.comments) ? out.comments : []).map((c: any) => String(c?.text ?? ''));
 };
+const hasFindings = (a: Staged) => !!a.uuid && commentTexts(a.uuid).some(WRITEUP);
+const descriptionKept = (a: Staged) => String(a.description || '').includes(DESCRIPTION_SEED) && !WRITEUP(String(a.description || ''));
 // Enrichment the page allows: a read-only lookup on any connector (chapter.spec.ts's rule).
 const LOOKUP = /^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i;
 
@@ -108,13 +114,18 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         expect(uuids.length, 'no staged investigation alert: run fsa10-01 first').toBeGreaterThan(0);
         await app.newChat();
         await app.send(promptFor(CHAPTER, PAGE, 2));
+        // The investigation alert only. The write-up is one comment (add_comment; the card asks before it posts). Severity is
+        // the one field the agent may change, and never status (closing the alert is not the page's ask). Lookups are read-only
+        // and run without a card.
+        const onAlert = (i: Record<string, any>) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
         await turn(allowOnly([
-          // The write-back: the investigation alert only, and never closed (the page says so).
-          [/update_record/, (i) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u)) && !/closed/i.test(text(i.data?.status ?? ''))],
+          [/add_comment/, onAlert],
+          [/update_record/, (i) => onAlert(i) && Object.keys(i.data ?? {}).every((k) => k === 'severity')],
           [/run_connector_operation/, (i) => LOOKUP.test(String(i.operation ?? ''))],
         ]));
-        await pollUntil('the findings are written back', () => (stagedAlerts().some(hasFindings) ? true : null), { timeoutMs: 60_000, intervalMs: 5_000 });
+        await pollUntil('the write-up is a comment on the alert', () => (stagedAlerts().some(hasFindings) ? true : null), { timeoutMs: 60_000, intervalMs: 5_000 });
         expect(stagedAlerts().filter(hasFindings).some((a) => a.severity != null), 'the alert with findings lost its severity').toBe(true);
+        expect(stagedAlerts().filter(hasFindings).every(descriptionKept), 'the write-up overwrote the alert description (it belongs in a comment)').toBe(true);
         await shot(app, 'fsa10-02-investigate-fortiagent');
       });
 

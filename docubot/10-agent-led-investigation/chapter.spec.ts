@@ -35,7 +35,7 @@
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 10-agent-led-investigation
 import { chapter, env, expect, pollUntil, promptFor, skipStep, spendAllowed, type Capture, type StepCtx } from 'docubot';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, HEARTBEAT_SCHEDULE, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
-import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, recordDetailText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
+import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openComments, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
 import * as path from 'path';
 import { AGENT_CWD, laptopAgentReal } from '../lib/agentlab';
@@ -97,10 +97,26 @@ function stagedAlerts(): StagedAlert[] {
   return found;
 }
 
-/** True once an alert description carries the agent's structured write-back. */
+/** The staged description's own sentence: the playbook appends to it, the write-up must never replace it. */
+const DESCRIPTION_SEED = 'Hourly HTTPS beacons from web-server-01 to 203.0.113.99';
+/** The write-up is a comment on the alert: a verdict (or disposition) and a confidence. */
+const WRITEUP = (text: string) => /verdict|disposition/i.test(text) && /confidence/i.test(text);
+
+/** The comment texts on an alert, read back through the toolkit (the comments trail). */
+function commentTexts(uuid: string): string[] {
+  const out = toolkit('list_comments', { module: 'alerts', ref: uuid });
+  return (Array.isArray(out?.comments) ? out.comments : []).map((c: any) => String(c?.text ?? ''));
+}
+
+/** True once the alert carries the agent's write-up as a comment. */
 function hasFindings(a: StagedAlert): boolean {
+  return !!a.uuid && commentTexts(a.uuid).some(WRITEUP);
+}
+
+/** The description still holds the staged text and no write-up: the findings went to a comment, not the description. */
+function descriptionKept(a: StagedAlert): boolean {
   const text = String(a.description || '');
-  return !/^Triaged automatically/.test(text) && /verdict/i.test(text) && /confidence/i.test(text);
+  return text.includes(DESCRIPTION_SEED) && !WRITEUP(text);
 }
 
 /** The staged investigation alert's uuids, for a check that a call acts on the investigation alert and nothing else. */
@@ -255,11 +271,17 @@ export default chapter('10-agent-led-investigation', {
         const spend = spendAllowed('ai').ok;
         let held: Awaited<ReturnType<typeof snapFrom>> | undefined;
         if (spend) {
-          // The write-back is one update_record on the investigation alert; Claude's own prompt asks before it. Any other write is denied.
-          const refCheck = investigationRefCheck('the write-back');
+          // The write-up is one add_comment on the investigation alert; the card asks before it posts. The alert's comment
+          // tool has no confirm argument, so the expectation names the module only (confirm: true would never match the call).
+          // Severity is the one field the agent may change, and only on the investigation alert (never status: that would close it).
+          // Lookups are read-only tools: they run without a card and need no entry.
+          const refCheck = investigationRefCheck('the write-up');
           ({ held } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 2), [{
-            tool: 'update_record', args: { module: 'alerts' }, required: true,
-            check: (a) => refCheck(a) ?? (/closed/i.test(JSON.stringify(a.data?.status ?? '')) ? 'the page says never close the alert' : undefined),
+            tool: 'add_comment', args: { module: 'alerts' }, required: true, check: refCheck,
+          }, {
+            tool: 'update_record', args: { module: 'alerts' }, required: false,
+            check: (a) => refCheck(a) ?? (Object.keys(a.data ?? {}).every((k) => k === 'severity')
+              ? undefined : 'update_record may change only severity on the investigation alert (the page never closes it)'),
           }, ...enrichEntries,
           // rows 160: the investigation write-back's report ran 100 rows on 2026-12-01 --
           // the default 90-row terminal cannot hold it below the prompt for the snapshot.
@@ -272,11 +294,11 @@ export default chapter('10-agent-led-investigation', {
           skipStep('fsa10-02-investigate', 'no staged alert carries findings yet: set DOCUBOT_SPEND_AI=1 for the agent investigation');
           return { written: [] };
         }
-        const evidence = { written: written.map((a) => ({ uuid: a.uuid ?? null, severity: a.severity ?? null })) };
+        const evidence = { written: written.map((a) => ({ uuid: a.uuid ?? null, severity: a.severity ?? null, kept: descriptionKept(a) })) };
         if (!written.length) return evidence;   // verify names the failure
         if (held) await cap(ctx).agent('fsa10-02-investigate', held);
 
-        // UI view of the write-back: the description on the alert detail panel.
+        // UI view of the write-up: the alert's Comments panel.
         // The title is not unique across reruns, so open the exact alert the toolkit
         // read back with findings (live state); fall back to the grid search by name.
         const soar = await open(ctx);
@@ -286,16 +308,14 @@ export default chapter('10-agent-led-investigation', {
           expect(alert, 'investigation alert not found in the UI: stage it (fsa10-01) first').toBeTruthy();
           alertId = alert!.id;
         }
-        // Open the Alert Details tab, not whatever tab the record last showed: the
-        // findings are written into the alert DESCRIPTION, and the AI Investigation
-        // tab's empty-state promo also contains the word "verdict" (it would match
-        // the locator and capture the wrong panel). On Alert Details the only
-        // "verdict" on screen is the agent's write-back.
+        // Open the Alert Details tab, then the Comments panel: the write-up is a comment, and the description
+        // stays as staged. The AI Investigation tab's empty-state promo also says "verdict", and the field label
+        // "AI Verdict" sits on the same page: the picture highlights the comment's own line, not either of those.
         await openRecord(soar.page, 'alerts', alertId!, { tab: 'Alert Details' });
-        // recordDetailText scopes to the open detail panel (the detail renders OVER
-        // the list, so a bare text match can hit the grid beneath it).
-        const findings = recordDetailText(soar.page, /verdict/i);
-        await expect(findings, 'findings not rendered on the alert: run fsa10-02 with DOCUBOT_SPEND_AI=1').toBeVisible({ timeout: 30_000 });
+        await openComments(soar.page);
+        // Case-sensitive on the write-up's own line ("VERDICT:", "Verdict:", "Disposition:"): the field label "AI Verdict" is not a match.
+        const findings = soar.page.locator('text=/VERDICT:|Verdict:|Disposition:/ >> visible=true').first();
+        await expect(findings, 'the write-up comment is not on the alert: run fsa10-02 with DOCUBOT_SPEND_AI=1').toBeVisible({ timeout: 30_000 });
         await soar.shot('fsa10-02-investigate-findings-on-alert', { highlight: findings, expect: /verdict/i });
         // The record panel survives ui-router navigation: clear it before a later step's shot.
         await soar.reloadAppRoot();
@@ -305,6 +325,7 @@ export default chapter('10-agent-led-investigation', {
         ...(e.written.length ? [] : ['no investigation alert carries the agent findings; run with DOCUBOT_SPEND_AI=1']),
         // The prompt says never close the alert: severity must still be a real value.
         ...(e.written.length && !e.written.some((a) => a.severity != null) ? ['no alert with findings kept a severity'] : []),
+        ...(e.written.length && !e.written.every((a) => a.kept) ? ['the write-up overwrote the alert description (it belongs in a comment)'] : []),
       ],
     },
 
