@@ -40,8 +40,9 @@ import { execFileSync } from 'child_process';
 import * as path from 'path';
 import { AGENT_CWD, laptopAgentReal } from '../lib/agentlab';
 import { approvedTurn, approvedTurnOnce, snapFrom, startClaude, type Allowed, type ClaudeRun } from '../lib/approve';
-import { alertNamed, FELL_BACK_TO_HANDS, yamlNames } from '../lib/fsr-lab';
+import { alertNamed, alertsNamed, FELL_BACK_TO_HANDS, onConnector, yamlNames } from '../lib/fsr-lab';
 import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX, type TriggerState } from '../lib/trigger';
+import { ensureJoke, jokeConfig, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_SERVER, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
 
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
 const ALERT_RE = /Agent Lab - beaconing from web-server-01/i;
@@ -116,6 +117,8 @@ const investigationRefCheck = (what: string): NonNullable<Allowed['check']> => {
  * repeatedly). A declared entry cannot absorb these: the hook denies an unknown bare name
  * before any expect matching. Any OTHER deny stays fatal. */
 const SHELL_POKES = /^(Bash|Monitor|McpTask\w*)$/;
+// Sections 6 and 7: the agent may ask the student a question in-chat (AskUserQuestion); the denial is tolerated and the nudge says go ahead.
+const ASK_POKES = /^(Bash|Monitor|McpTask\w*|AskUserQuestion)$/;
 
 /** The agent's ANSWER, for verify purposes: the screen is cumulative scrollback, and an
  * early honest progress note ("couldn't read X, retrying") poisons a whole-screen
@@ -171,6 +174,7 @@ function seed(): void {
   labSeed('org-context');  // TOOL_LIST routing record the investigation reads
   labSeed('mcp-server');   // agentlab-deepwiki for fsa10-04 (chapter 5's spec removes its own copy)
 }
+
 
 
 
@@ -695,6 +699,92 @@ export default chapter('10-agent-led-investigation', {
       ],
     },
 
+    // Section 6 (a connector step that starts failing): the student's joke playbook, proved; then the Dad Joke connector's
+    // configuration is saved with a server that does not resolve. The playbook has not changed, so the agent must fix the configuration.
+    'fsa10-14-connector-build': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        seed();
+        labSeed('delete-prefix', 'alerts', 'name', JOKE_PREFIX);
+        removeJoke();
+        setJokeServer(JOKE_SERVER);
+        const run = await startClaude(await termPage(ctx), { writeFiles: true });
+        let shot: Awaited<ReturnType<typeof snapOutcome>>;
+        let screen: string;
+        try {
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 10), [
+            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke' }, check: onReadOnlyJoke },
+            { tool: 'publish_playbook', anyTarget: true, check: yamlNames(JOKE_PLAYBOOK) },
+            { tool: 'run_playbook_yaml', anyTarget: true, check: onJokeYaml },
+            alertNamed(JOKE_PREFIX),
+          ], { nudge: 'Yes, go ahead.', tolerateDeny: ASK_POKES, timeoutMs: 12 * 60 * 1000 });
+          screen = run.real.term.plainScreen();
+          shot = await snapOutcome(run);
+        } finally {
+          run.session.kill();
+        }
+        const last = newestRun(JOKE_PLAYBOOK);
+        await cap(ctx).agent('fsa10-14-connector-build', shot);
+        return { screen, last, server: jokeConfig().server };
+      },
+      verify: (e: { screen: string; last: { status: string } | null; server: string | null }) => [
+        ...must(e.screen, /joke/i, 'the answer does not mention a joke'),
+        ...(e.last && /finished/.test(e.last.status) ? [] : ['the newest joke playbook run did not finish']),
+        ...(e.server === JOKE_SERVER ? [] : ['the connector server is not the connector\'s own server']),
+      ],
+    },
+
+    // Break (the student saves the Dad Joke Default configuration with a server that does not resolve): the playbook fails.
+    'fsa10-14b-connector-fix': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        // Start the break from the seeded playbook: the build's own copy can match the test alert by exact name only, and then
+        // the break alert never triggers it.
+        removeJoke();
+        ensureJoke();
+        labSeed('delete-prefix', 'alerts', 'name', JOKE_PREFIX);
+        setJokeServer(JOKE_BROKEN_SERVER);
+        const before = Number(newestRun(JOKE_PLAYBOOK)?.pk ?? 0);
+        toolkit('create_record', { module: 'alerts', data: { name: `${JOKE_PREFIX} test 2` } });
+        let failed = 0;
+        try {
+          await pollUntil('the joke playbook run fails on the broken server', () => {
+            const r = newestRun(JOKE_PLAYBOOK);
+            return r && Number(r.pk) > before && /failed/.test(r.status) ? r : null;
+          }, { timeoutMs: 10 * 60 * 1000, intervalMs: 10_000, message: 'no joke run failed within 10 minutes of the break' });
+          failed = Number(newestRun(JOKE_PLAYBOOK)!.pk);
+        } catch { /* reported by verify: no failed run means the break did not bite */ }
+        const run = await startClaude(await termPage(ctx), { writeFiles: true });
+        let shot: Awaited<ReturnType<typeof snapOutcome>>;
+        let screen: string;
+        try {
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 11), [
+            { tool: 'setup_connector', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
+            { tool: 'update_connector_configuration', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
+            { tool: 'upsert_connector_configuration', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
+            { tool: 'create_connector_configuration', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
+            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke' }, check: onReadOnlyJoke },
+            { tool: 'publish_playbook', anyTarget: true, check: yamlNames(JOKE_PLAYBOOK) },
+            { tool: 'run_playbook_yaml', anyTarget: true, check: onJokeYaml },
+            alertNamed(JOKE_PREFIX),
+          ], { nudge: `The Dad Joke server is ${JOKE_SERVER}, the connector's own public server. Set it back and go ahead.`, tolerateDeny: ASK_POKES, timeoutMs: 12 * 60 * 1000 });
+          screen = run.real.term.plainScreen();
+          shot = await snapOutcome(run);
+        } finally {
+          run.session.kill();
+        }
+        const after = newestRun(JOKE_PLAYBOOK);
+        await cap(ctx).agent('fsa10-14b-connector-fix', shot);
+        return { screen, failed, server: jokeConfig().server, ranOk: Boolean(after && failed && Number(after.pk) > failed && /finished/.test(after.status)), alerts: alertsNamed(JOKE_PREFIX).length };
+      },
+      verify: (e: { screen: string; failed: number; server: string | null; ranOk: boolean }) => [
+        ...(e.failed ? [] : ['the joke playbook never failed on the broken server (the break did not bite)']),
+        ...must(e.screen, /server|configur|connector/i, 'the answer does not name the connector configuration as the cause'),
+        ...(e.server === JOKE_SERVER ? [] : ['the configuration still points at the broken server']),
+        ...(e.ranOk ? [] : ['no finished joke run after the fix']),
+      ],
+    },
+
     'fsa10-08-plan-and-build': {
       spend: 'subscription',
       run: async (ctx) => {
@@ -717,7 +807,7 @@ export default chapter('10-agent-led-investigation', {
         // The build is a module (provision_module, or create_module and publish_module_changes), the playbook on it and a test record.
         // Each write is asked by Claude's own prompt; the page's alert is raised by the playbook, so no alert write is declared.
         const recordIn = (tool: string): Allowed => ({ tool, args: { module: 'agentlab_lost_devices' }, required: 'record' });
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 10), [
+        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 14), [
           { tool: 'provision_module', args: { module: 'agentlab_lost_devices', confirm: true }, required: 'module' },
           { tool: 'create_module', args: { module: 'agentlab_lost_devices' }, required: 'module' },
           { tool: 'publish_module_changes', args: { confirm: true }, anyTarget: true },
@@ -757,7 +847,7 @@ export default chapter('10-agent-led-investigation', {
         seed();
         // Precondition: the investigation alert (page 1) with its history.
         expect(stagedAlerts().length, 'stage the investigation alert first (fsa10-01, in the same run)').toBeGreaterThan(0);
-        const { agent, screen } = await labTurn(11);
+        const { agent, screen } = await labTurn(15);
         try {
           await cap(ctx).agent('fsa10-09-record-forensics', agent.real);
         } finally {

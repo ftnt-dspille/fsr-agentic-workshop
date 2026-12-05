@@ -12,6 +12,7 @@ import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot'
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
+import { ensureJoke, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_SERVER, jokeConfig, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
 import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX } from '../lib/trigger';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 
@@ -22,7 +23,8 @@ const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
 const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent', 'fsa10-04-registered-mcp-tool-fortiagent',
   'fsa10-07-schedule-and-prove-fortiagent', 'fsa10-07b-fix-inactive-fortiagent', 'fsa10-07c-fix-failing-run-fortiagent',
   'fsa10-13-trigger-build-fortiagent', 'fsa10-13b-trigger-fix-fortiagent',
-  'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent'];
+  'fsa10-14-connector-build-fortiagent', 'fsa10-14b-connector-fix-fortiagent',
+    'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent'];
 
 const HEARTBEAT = 'Agent Lab heartbeat';
 const LOST = 'agentlab_lost_devices';
@@ -221,6 +223,57 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         await shot(app, 'fsa10-13b-trigger-fix-fortiagent');
       });
 
+      // Section 6 (a connector step that starts failing), in FortiAgent: the build and its proof, then the configuration break and fix.
+      if (shouldRunStep('fsa10-14-connector-build-fortiagent')) await test.step('fsa10-14-connector-build-fortiagent', async () => {
+        labSeed('delete-prefix', 'alerts', 'name', JOKE_PREFIX);
+        removeJoke();
+        setJokeServer(JOKE_SERVER);
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, LABS, 10));
+        await turn(allowOnly([
+          [/publish_playbook/, yamlHas(JOKE_PLAYBOOK)],
+          [/run_playbook_yaml/, yamlHas(JOKE_CONNECTOR)],
+          [/run_connector_operation/, (i) => i.connector === JOKE_CONNECTOR && /^get_/.test(String(i.operation ?? ''))],
+          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(JOKE_PREFIX)],
+        ]));
+        const last = newestRun(JOKE_PLAYBOOK);
+        expect(last && /finished/.test(last.status), 'the newest joke run did not finish').toBe(true);
+        expect(jokeConfig().server, 'the connector server is not the connector\'s own server').toBe(JOKE_SERVER);
+        expect(await app.lastReply(), 'the answer does not mention a joke').toMatch(/joke/i);
+        await shot(app, 'fsa10-14-connector-build-fortiagent');
+      });
+
+      // Break: the Dad Joke Default configuration's server changed to one that does not resolve; the playbook fails.
+      if (shouldRunStep('fsa10-14b-connector-fix-fortiagent')) await test.step('fsa10-14b-connector-fix-fortiagent', async () => {
+        // Start the break from the seeded playbook: the build's own copy can match the test alert by exact name only, and then
+        // the break alert never triggers it.
+        removeJoke();
+        ensureJoke();
+        labSeed('delete-prefix', 'alerts', 'name', JOKE_PREFIX);
+        setJokeServer(JOKE_BROKEN_SERVER);
+        const before = Number(newestRun(JOKE_PLAYBOOK)?.pk ?? 0);
+        toolkit('create_record', { module: 'alerts', data: { name: `${JOKE_PREFIX} test 2` } });
+        await pollUntil('the joke playbook run fails on the broken server', () => {
+          const r = newestRun(JOKE_PLAYBOOK);
+          return r && Number(r.pk) > before && /failed/.test(r.status) ? r : null;
+        }, { timeoutMs: 10 * 60 * 1000, intervalMs: 10_000, message: 'no joke run failed within 10 minutes of the break' });
+        const failed = Number(newestRun(JOKE_PLAYBOOK)!.pk);
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, LABS, 11));
+        await turn(allowOnly([
+          [/setup_connector|update_connector_configuration|upsert_connector_configuration|create_connector_configuration/, (i) => JSON.stringify(i).includes(JOKE_CONNECTOR)],
+          [/run_connector_operation/, (i) => i.connector === JOKE_CONNECTOR && /^get_/.test(String(i.operation ?? ''))],
+          [/publish_playbook/, yamlHas(JOKE_PLAYBOOK)],
+          [/run_playbook_yaml/, yamlHas(JOKE_CONNECTOR)],
+          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(JOKE_PREFIX)],
+        ]));
+        const after = newestRun(JOKE_PLAYBOOK);
+        expect(jokeConfig().server, 'the configuration still points at the broken server').toBe(JOKE_SERVER);
+        expect(after && Number(after.pk) > failed && /finished/.test(after.status), 'no finished joke run after the fix').toBe(true);
+        expect(await app.lastReply(), 'the answer does not name the connector configuration as the cause').toMatch(/server|configur|connector/i);
+        await shot(app, 'fsa10-14b-connector-fix-fortiagent');
+      });
+
       if (shouldRunStep('fsa10-08-plan-and-build-fortiagent')) await test.step('fsa10-08-plan-and-build-fortiagent', async () => {
         // From no module, playbook or lab alerts, so the build is this run's (records outlive a module delete).
         labSeed('delete-records', 'workflows', 'name', 'Agent Lab Lost Device Alert');
@@ -228,7 +281,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         try { labSeed('delete-prefix', LOST, 'uuid', ''); } catch { /* no module */ }
         try { toolkit('delete_module', { module: LOST, confirm: true }); } catch { /* absent */ }
         await app.newChat();
-        await app.send(promptFor(CHAPTER, LABS, 10));
+        await app.send(promptFor(CHAPTER, LABS, 14));
         const inLost = (i: Record<string, any>) => i.module === LOST;
         await turn(allowOnly([
           [/provision_module|create_module/, inLost],
@@ -260,7 +313,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa10-09-record-forensics-fortiagent')) await test.step('fsa10-09-record-forensics-fortiagent', async () => {
         expect(stagedAlerts().length, 'stage the investigation alert first (fsa10-01)').toBeGreaterThan(0);
         await app.newChat();
-        await app.send(promptFor(CHAPTER, LABS, 11));
+        await app.send(promptFor(CHAPTER, LABS, 15));
         await turn(allowOnly([]));   // reads only
         const reply = await app.lastReply();
         expect(reply, 'the forensics answer does not name the playbook').toMatch(/Tag Agent Lab Alerts|playbook/i);
