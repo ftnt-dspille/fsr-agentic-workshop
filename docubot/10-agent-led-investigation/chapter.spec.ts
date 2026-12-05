@@ -141,7 +141,7 @@ const ENRICH_CONNECTORS = [
   'fortinet-fortiguard-outbreak', 'whois-rdap', 'mitre-attack', 'cisa-advisory',
 ] as const;
 const enrichEntries: Allowed[] = ENRICH_CONNECTORS.map((connector) => ({
-  tool: 'run_connector_operation', args: { connector }, required: false,
+  tool: 'run_connector_operation', args: { connector, confirm: false }, required: false,
   // soft: a declined guess (an op name the agent had to guess, e.g. whois_ip or a
   // list_operations_placeholder) reaches the agent as a decline message it learns from,
   // and the turn goes on -- enrichment is optional, so guessing must not fail the step
@@ -714,7 +714,7 @@ export default chapter('10-agent-led-investigation', {
         let screen: string;
         try {
           await approvedTurn(run, promptFor(CHAPTER, LABS, 10), [
-            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke' }, check: onReadOnlyJoke },
+            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke', confirm: false }, check: onReadOnlyJoke },
             { tool: 'publish_playbook', anyTarget: true, check: yamlNames(JOKE_PLAYBOOK) },
             { tool: 'run_playbook_yaml', anyTarget: true, check: onJokeYaml },
             alertNamed(JOKE_PREFIX),
@@ -764,7 +764,7 @@ export default chapter('10-agent-led-investigation', {
             { tool: 'update_connector_configuration', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
             { tool: 'upsert_connector_configuration', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
             { tool: 'create_connector_configuration', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
-            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke' }, check: onReadOnlyJoke },
+            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke', confirm: false }, check: onReadOnlyJoke },
             { tool: 'publish_playbook', anyTarget: true, check: yamlNames(JOKE_PLAYBOOK) },
             { tool: 'run_playbook_yaml', anyTarget: true, check: onJokeYaml },
             alertNamed(JOKE_PREFIX),
