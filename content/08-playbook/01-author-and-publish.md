@@ -113,5 +113,5 @@ With the Assistant".
 |---|---|---|
 | Agent guesses the YAML shape or reaches for outside docs | It skipped the toolkit's own reference | Tell it to read the playbook_yaml_reference tool first |
 | Compile error **no_trigger** | The playbook has no start_on_create step | The YAML needs exactly one trigger step per playbook |
-| Compile or publish reports a missing Python package | The toolkit is not fully installed where the MCP server runs | Reinstall `fsr-agentic-toolkit==0.4.4` there, then restart the agent |
+| Compile or publish reports a missing Python package | The toolkit is not fully installed where the MCP server runs | Reinstall `fsr-agentic-toolkit==0.4.5` there, then restart the agent |
 | Playbook exists but shows inactive | Publish did not activate it | Ask the agent to check it and activate it |
