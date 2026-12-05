@@ -12,6 +12,7 @@ import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot'
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
+import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX } from '../lib/trigger';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 
 const CHAPTER = '10-agent-led-investigation';
@@ -20,6 +21,7 @@ const LABS = '03-advanced-labs';
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
 const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent', 'fsa10-04-registered-mcp-tool-fortiagent',
   'fsa10-07-schedule-and-prove-fortiagent', 'fsa10-07b-fix-inactive-fortiagent', 'fsa10-07c-fix-failing-run-fortiagent',
+  'fsa10-13-trigger-build-fortiagent', 'fsa10-13b-trigger-fix-fortiagent',
   'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent'];
 
 const HEARTBEAT = 'Agent Lab heartbeat';
@@ -185,6 +187,40 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         await shot(app, 'fsa10-07c-fix-failing-run-fortiagent');
       });
 
+      // Section 5 (a trigger that never fires), in FortiAgent: the build and its proof, then the designer break and the fix.
+      if (shouldRunStep('fsa10-13-trigger-build-fortiagent')) await test.step('fsa10-13-trigger-build-fortiagent', async () => {
+        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        removeTrigger();
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, LABS, 8));
+        await turn(allowOnly([
+          [/publish_playbook|run_playbook_yaml/, yamlHas(TRIGGER_PLAYBOOK)],
+          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(TRIGGER_PREFIX)],
+        ]));
+        expect(triggerAlerts().some((a) => /High/.test(JSON.stringify(a.severity))), 'no Agent Lab severity alert is at High').toBe(true);
+        expect(await app.lastReply(), 'the answer does not show severity High').toMatch(/High/);
+        await shot(app, 'fsa10-13-trigger-build-fortiagent');
+      });
+
+      // Break: the On Alert Created condition's field changed from Name to Description, so no Agent Lab severity alert matches.
+      if (shouldRunStep('fsa10-13b-trigger-fix-fortiagent')) await test.step('fsa10-13b-trigger-fix-fortiagent', async () => {
+        ensureTrigger();
+        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        breakTrigger();
+        toolkit('create_record', { module: 'alerts', data: { name: `${TRIGGER_PREFIX} test 2`, severity: 'Low' } });
+        const before = new Set(triggerAlerts().map((a) => a.uuid));
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, LABS, 9));
+        await turn(allowOnly([
+          [/publish_playbook|run_playbook_yaml/, yamlHas(TRIGGER_PLAYBOOK)],
+          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(TRIGGER_PREFIX)],
+        ]));
+        expect(triggerState().filters.some((f) => f.field === 'name'), 'the trigger still matches on Description').toBe(true);
+        expect(triggerAlerts().filter((a) => !before.has(a.uuid)).some((a) => /High/.test(JSON.stringify(a.severity))), 'no new alert came out at High').toBe(true);
+        expect(await app.lastReply(), 'the answer does not name the trigger condition').toMatch(/description|condition|field|filter/i);
+        await shot(app, 'fsa10-13b-trigger-fix-fortiagent');
+      });
+
       if (shouldRunStep('fsa10-08-plan-and-build-fortiagent')) await test.step('fsa10-08-plan-and-build-fortiagent', async () => {
         // From no module, playbook or lab alerts, so the build is this run's (records outlive a module delete).
         labSeed('delete-records', 'workflows', 'name', 'Agent Lab Lost Device Alert');
@@ -192,7 +228,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         try { labSeed('delete-prefix', LOST, 'uuid', ''); } catch { /* no module */ }
         try { toolkit('delete_module', { module: LOST, confirm: true }); } catch { /* absent */ }
         await app.newChat();
-        await app.send(promptFor(CHAPTER, LABS, 8));
+        await app.send(promptFor(CHAPTER, LABS, 10));
         const inLost = (i: Record<string, any>) => i.module === LOST;
         await turn(allowOnly([
           [/provision_module|create_module/, inLost],
@@ -224,7 +260,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa10-09-record-forensics-fortiagent')) await test.step('fsa10-09-record-forensics-fortiagent', async () => {
         expect(stagedAlerts().length, 'stage the investigation alert first (fsa10-01)').toBeGreaterThan(0);
         await app.newChat();
-        await app.send(promptFor(CHAPTER, LABS, 9));
+        await app.send(promptFor(CHAPTER, LABS, 11));
         await turn(allowOnly([]));   // reads only
         const reply = await app.lastReply();
         expect(reply, 'the forensics answer does not name the playbook').toMatch(/Tag Agent Lab Alerts|playbook/i);

@@ -41,6 +41,7 @@ import * as path from 'path';
 import { AGENT_CWD, laptopAgentReal } from '../lib/agentlab';
 import { approvedTurn, approvedTurnOnce, snapFrom, startClaude, type Allowed, type ClaudeRun } from '../lib/approve';
 import { alertNamed, FELL_BACK_TO_HANDS, yamlNames } from '../lib/fsr-lab';
+import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX, type TriggerState } from '../lib/trigger';
 
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
 const ALERT_RE = /Agent Lab - beaconing from web-server-01/i;
@@ -170,6 +171,9 @@ function seed(): void {
   labSeed('org-context');  // TOOL_LIST routing record the investigation reads
   labSeed('mcp-server');   // agentlab-deepwiki for fsa10-04 (chapter 5's spec removes its own copy)
 }
+
+
+
 
 interface Screen { screen: string }
 
@@ -621,6 +625,76 @@ export default chapter('10-agent-led-investigation', {
       ],
     },
 
+    // Section 5 (a trigger that never fires): the student's on-create playbook, proved; then its condition broken in the
+    // designer (the field changed from Name to Description) so no "Agent Lab severity" alert can match it any more.
+    'fsa10-13-trigger-build': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        seed();
+        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        removeTrigger();
+        const run = await startClaude(await termPage(ctx), { writeFiles: true });
+        let shot: Awaited<ReturnType<typeof snapOutcome>>;
+        let screen: string;
+        try {
+          // Publish, or publish-and-run in one call (run_playbook_yaml), are both the page's "build it and publish it" writes.
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 8), [
+            { tool: 'publish_playbook', anyTarget: true, check: yamlNames(TRIGGER_PLAYBOOK) },
+            { tool: 'run_playbook_yaml', anyTarget: true, check: yamlNames(TRIGGER_PLAYBOOK) },
+            alertNamed(TRIGGER_PREFIX),
+          ], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES, timeoutMs: 12 * 60 * 1000 });
+          screen = run.real.term.plainScreen();
+          shot = await snapOutcome(run);
+        } finally {
+          run.session.kill();
+        }
+        const alerts = triggerAlerts();
+        await cap(ctx).agent('fsa10-13-trigger-build', shot);
+        return { screen, alerts, state: triggerState() };
+      },
+      verify: (e: { screen: string; alerts: Array<{ name: string; severity: unknown }>; state: TriggerState }) => [
+        ...must(e.screen, /High/, 'the answer does not show severity High'),
+        ...(e.alerts.some((a) => /High/.test(JSON.stringify(a.severity))) ? [] : ['no Agent Lab severity alert is at High on the box']),
+        ...(e.state.filters.some((f) => f.field === 'name') ? [] : ['the trigger no longer matches on Name']),
+      ],
+    },
+
+    // Break (the student changes the On Alert Created condition's field from Name to Description): the next alert cannot match.
+    'fsa10-13b-trigger-fix': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        ensureTrigger();
+        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        breakTrigger();
+        // The student's alert, made after the break: the condition cannot match it, so it stays at Low.
+        toolkit('create_record', { module: 'alerts', data: { name: `${TRIGGER_PREFIX} test 2`, severity: 'Low' } });
+        const stuck = triggerAlerts();
+        const before = new Set(stuck.map((a) => a.uuid));
+        const run = await startClaude(await termPage(ctx), { writeFiles: true });
+        let shot: Awaited<ReturnType<typeof snapOutcome>>;
+        let screen: string;
+        try {
+          await approvedTurn(run, promptFor(CHAPTER, LABS, 9), [
+            { tool: 'publish_playbook', anyTarget: true, check: yamlNames(TRIGGER_PLAYBOOK) },
+            { tool: 'run_playbook_yaml', anyTarget: true, check: yamlNames(TRIGGER_PLAYBOOK) },
+            alertNamed(TRIGGER_PREFIX),
+          ], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES, timeoutMs: 12 * 60 * 1000 });
+          screen = run.real.term.plainScreen();
+          shot = await snapOutcome(run);
+        } finally {
+          run.session.kill();
+        }
+        const fresh = triggerAlerts().filter((a) => !before.has(a.uuid));
+        await cap(ctx).agent('fsa10-13b-trigger-fix', shot);
+        return { screen, stuck, fresh, state: triggerState() };
+      },
+      verify: (e: { screen: string; stuck: Array<{ severity: unknown }>; fresh: Array<{ severity: unknown }>; state: TriggerState }) => [
+        ...must(e.screen, /description|condition|field|filter/i, 'the answer does not name the trigger condition as the cause'),
+        ...(e.state.filters.some((f) => f.field === 'name') ? [] : ['the trigger still matches on Description']),
+        ...(e.fresh.some((a) => /High/.test(JSON.stringify(a.severity))) ? [] : ['no new alert came out at High after the fix']),
+      ],
+    },
+
     'fsa10-08-plan-and-build': {
       spend: 'subscription',
       run: async (ctx) => {
@@ -643,7 +717,7 @@ export default chapter('10-agent-led-investigation', {
         // The build is a module (provision_module, or create_module and publish_module_changes), the playbook on it and a test record.
         // Each write is asked by Claude's own prompt; the page's alert is raised by the playbook, so no alert write is declared.
         const recordIn = (tool: string): Allowed => ({ tool, args: { module: 'agentlab_lost_devices' }, required: 'record' });
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 8), [
+        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 10), [
           { tool: 'provision_module', args: { module: 'agentlab_lost_devices', confirm: true }, required: 'module' },
           { tool: 'create_module', args: { module: 'agentlab_lost_devices' }, required: 'module' },
           { tool: 'publish_module_changes', args: { confirm: true }, anyTarget: true },
@@ -683,7 +757,7 @@ export default chapter('10-agent-led-investigation', {
         seed();
         // Precondition: the investigation alert (page 1) with its history.
         expect(stagedAlerts().length, 'stage the investigation alert first (fsa10-01, in the same run)').toBeGreaterThan(0);
-        const { agent, screen } = await labTurn(9);
+        const { agent, screen } = await labTurn(11);
         try {
           await cap(ctx).agent('fsa10-09-record-forensics', agent.real);
         } finally {
@@ -719,7 +793,7 @@ export default chapter('10-agent-led-investigation', {
         const { file } = JSON.parse(out);
         const agent = await laptopAgentReal(null, { cols: 100, rows: 40, mcpEnv: { PYFSR_INSTANCES: file } });
         try {
-          const screen = await agent.turn(promptFor(CHAPTER, LABS, 10), { timeoutMs: 15 * 60 * 1000 });
+          const screen = await agent.turn(promptFor(CHAPTER, LABS, 1, 'Then give it this prompt'), { timeoutMs: 15 * 60 * 1000 });
           // Redaction is off for this workshop: the picture is the screen as the student saw it.
           await cap(ctx).agent('fsa10-10-staging-vs-production', agent.real);
           return { screen };
