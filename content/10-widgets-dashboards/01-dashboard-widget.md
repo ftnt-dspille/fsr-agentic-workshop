@@ -12,7 +12,7 @@ A SOC manager asks for a number the built-in widgets cannot give: open work acro
 This lab uses the toolkit's page check, which opens the dashboard in a headless browser. Install its extra once, where the MCP server runs:
 
 ```bash
-pip install "fsr-agentic-toolkit[render]==0.4.5"
+pip install "fsr-agentic-toolkit[render]==0.4.6"
 playwright install chromium
 ```
 {{% /notice %}}
