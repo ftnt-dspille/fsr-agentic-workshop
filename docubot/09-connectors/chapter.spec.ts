@@ -115,7 +115,8 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // running the old code, so the health check reads stale).
     fs.rmSync(conndir, { recursive: true, force: true });
     labSeed('reset-connector', DADJOKE);
-    buildAgent = await laptopAgentReal(null);
+    // 180 rows: a long build turn is stretched past the default height and the TUI repaints its transcript (the picture's guard refuses that).
+    buildAgent = await laptopAgentReal(null, { rows: 180 });
     const agent = buildAgent;
     const screen = await agent.turn(promptFor('09-connectors', '02-build-a-connector', 1));
     await capture.agent('fsa09-03-scaffold-connector', agent.real);   // carried into fsa09-05 (its "this connector" prompt)
