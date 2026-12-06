@@ -18,7 +18,7 @@
 import type { Page } from '@playwright/test';
 import { env, expect, test, skipStep } from 'docubot';
 import { executeInsight, findAlert, goToModuleList, openInsightBuilder, openTracePanel, openHypothesisQuestion, openQuestionTrace, readInvestigation, readVerdictTab, reinvestigate, selectDetailTab, waitForRecordSettled, addCardCountWidget, addChartWidget, addRow, enterEditMode, gotoDashboards, openOrCreateDashboard, saveDashboard, selectDashboard, type ChartWidgetSpec, type CardCountWidgetSpec, fillChartWidget, fillCardCountWidget, cancelBuilder, openOrgContextRecord, listRecords, readVerdictText, widgetTitles, finishedInvestigationOnAlert } from 'docubot/products/fortisoar';
-import { pageVisibleText, discardDashboardEdits } from 'docubot/products/fortisoar';
+import { pageVisibleText, discardDashboardEdits, removeDashboard } from 'docubot/products/fortisoar';
 import { timed, SCRUB } from 'docubot';
 import { ensureInvestigation, executeGenerated, generateInsight, openAlertRecord, picklistText, settledReading, widgetRoot } from 'docubot/products/fortisoar';
 import { labSeed } from 'docubot/products/fortisoar';
@@ -355,6 +355,7 @@ test('chapter 3 - widget builder chart', async ({ gui, capture }) => {
     } finally {
       // Discard the scratch edits, then remove the scratch dashboard. Nothing was saved.
       await discardDashboardEdits(soar, SCRATCH_DASHBOARD);
+      await removeDashboard(soar, SCRATCH_DASHBOARD);
     }
   });
 });
@@ -383,6 +384,7 @@ test('chapter 3 - funnel card config', async ({ gui, capture }) => {
     } finally {
       // Discard the scratch edits, then remove the scratch dashboard. Nothing was saved.
       await discardDashboardEdits(soar, SCRATCH_DASHBOARD);
+      await removeDashboard(soar, SCRATCH_DASHBOARD);
     }
   });
 });

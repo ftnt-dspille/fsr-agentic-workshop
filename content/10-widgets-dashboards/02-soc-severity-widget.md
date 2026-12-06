@@ -13,9 +13,10 @@ Give your agent this prompt:
 
 ```text
 I want a SOC widget: how many alerts came in during the last 24 hours, one bar
-per severity, from Critical down to Low. Put it on a new dashboard called
-"Agent Lab SOC Severity", then show me it working: each bar's count on the page,
-and proof that the bars add up to every alert from the last 24 hours.
+per severity, from Critical down to Low. Build me a custom widget that draws those
+bars, install it on the box, and put it on a new dashboard called "Agent Lab SOC
+Severity". Then show me it working: each bar's count on the page, and proof that
+the bars add up to every alert from the last 24 hours.
 ```
 
 <!-- step: fsa10-20-severity-widget -->
