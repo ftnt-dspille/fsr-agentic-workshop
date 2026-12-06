@@ -33,6 +33,7 @@ const P02 = '02-investigate-the-alert';
 const P03 = '03-contain-and-retest';
 const P04 = '04-undo-and-clean-up';
 const P05 = '05-enrich-with-fortianalyzer';
+const P06 = '06-approval-gated-containment';
 const BRANCH2 = 'branch2';       // the device key (labconfig)
 const GATE_CONFIG = 'Branch2';   // the FortiGate connector configuration the calls name
 const GROUP = 'SOAR-Blocklist';
@@ -160,7 +161,7 @@ async function firePortScan(): Promise<number | undefined> {
 
 /** The members of the containment group, read through the toolkit's connector operation. */
 function groupMembers(): string[] {
-  const out = toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'get_address_groups', config: GATE_CONFIG, params: {} });
+  const out = toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'get_address_groups', config: GATE_CONFIG, params: {} });
   const names: string[] = [];
   const walk = (v: any) => {
     if (Array.isArray(v)) v.forEach(walk);
@@ -280,7 +281,7 @@ function requireSource(): string {
 function arrangeBlock(source: string): void {
   containment.add(source);
   if (membersFor(groupMembers(), source).length) return;
-  toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'block_ip_new', config: GATE_CONFIG, params: {
+  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'block_ip_new', config: GATE_CONFIG, params: {
     method: 'Policy Based', ip: [source], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4', is_new: true,
   } });
 }
@@ -503,8 +504,91 @@ export default chapter('11-fabric-integrations', {
         ...(e.alertsLeft === 0 ? [] : ['test alerts are still on the box after teardown']),
       ],
     },
+
+    // Page 06: an approval-gated block of a documentation-range test address (198.51.100.77) in the containment group on Branch2.
+    // The agent asks before the block (and before the test alert it creates); the group is read back; the teardown unblocks the
+    // address, deletes the test alert and reads the group back. The seed member is never touched.
+    'ch11-06-block': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        arrangeGroupClean(LAB_B_IP);   // the page starts with the address out of the group (a rerun removes its own leftover)
+        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        containment.add(LAB_B_IP);     // tracked before the call: the afterAll undo removes it even if this turn fails
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 1), [
+          { ...alertNamed(LAB_B_ALERT), required: true },
+          { ...blockCall(LAB_B_IP), args: { connector: 'fortigatev2', confirm: true }, required: true },
+          { ...gateReads, args: { connector: 'fortigatev2', confirm: false } },
+        ], { nudge: 'Yes, go ahead and run it.', timeoutMs: 8 * 60 * 1000, rows: 130 });
+        await (ctx.capture as any).agent('ch11-06-block', held, { expect: [new RegExp(GROUP)], redact: true });
+        return { plain, inGroup: membersFor(groupMembers(), LAB_B_IP).length > 0 };
+      },
+      verify: (e: { plain: string; inGroup: boolean }) => [
+        ...(CLIENT_API_ERROR.test(e.plain) ? ['the client hit an API error mid-turn (re-take)'] : []),
+        ...(e.inGroup ? [] : [`${LAB_B_IP} is not in ${GROUP} after the block`]),
+      ],
+    },
+
+    'ch11-06-group-check': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        arrangeGroupHas(LAB_B_IP);     // the read must find the test address in the group
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 2), [
+          { ...gateReads, args: { connector: 'fortigatev2', confirm: false } }, { ...gateReadsLegacy, args: { connector: 'fortigate-firewall', confirm: false } },
+        ], {
+          nudge: 'Yes, go ahead and read it.', timeoutMs: 4 * 60 * 1000, rows: 160,
+        });
+        await (ctx.capture as any).agent('ch11-06-group-check', held, { expect: [new RegExp(SEED)], redact: true });
+        return { plain, members: groupMembers() };
+      },
+      verify: (e: { members: string[] }) => [
+        ...(e.members.includes(SEED) ? [] : ['the seed member is missing from the group']),
+        ...(membersFor(e.members, LAB_B_IP).length ? [] : [`${LAB_B_IP} is not in the group`]),
+      ],
+    },
+
+    'ch11-06-teardown': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        arrangeGroupHas(LAB_B_IP);     // the page's unblock removes the block the earlier steps made; a run alone re-makes it first
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 3), [
+          { ...unblockCall(LAB_B_IP), args: { connector: 'fortigatev2', confirm: true }, required: true },
+          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
+        ], { nudge: 'Yes, go ahead and remove it.', timeoutMs: 8 * 60 * 1000, rows: 160 });
+        await (ctx.capture as any).agent('ch11-06-teardown', held, { expect: [new RegExp(SEED)], redact: true });
+        // Belt and braces: the read-back is the proof. Any leftover address or test alert is removed here, then read back.
+        arrangeGroupClean(LAB_B_IP);
+        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        containment.delete(LAB_B_IP);
+        return { plain, members: groupMembers(), alertsLeft: alertsWithPrefix(LAB_B_ALERT).length };
+      },
+      verify: (e: { members: string[]; alertsLeft: number }) => [
+        ...(JSON.stringify(e.members) === JSON.stringify([SEED]) ? [] : [`the group is ${JSON.stringify(e.members)}, not the seed alone`]),
+        ...(e.alertsLeft === 0 ? [] : ['the test alert is still on the box after teardown']),
+      ],
+    },
   },
 });
+
+/** The lab B test address: a documentation-range address, so no real host loses its path (pictures allow the range). */
+const LAB_B_IP = '198.51.100.77';
+const LAB_B_ALERT = 'Agent Lab Contain';
+
+/** Make the group hold no member for `ip` (an unblock when it does; the afterAll undo is the net for anything it misses). */
+function arrangeGroupClean(ip: string): void {
+  if (!membersFor(groupMembers(), ip).length) return;
+  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'unblock_ip', config: GATE_CONFIG, params: {
+    method: 'Policy Based', ip: [ip], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4',
+  } });
+}
+
+/** Make the group hold `ip` (a block through the same call the page asks the agent to make) when it does not. */
+function arrangeGroupHas(ip: string): void {
+  containment.add(ip);
+  if (membersFor(groupMembers(), ip).length) return;
+  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'block_ip_new', config: GATE_CONFIG, params: {
+    method: 'Policy Based', ip: [ip], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4', is_new: true,
+  } });
+}
 
 // Teardown: every group member that carries an IP this run blocked is removed (by IP, the way the page's undo does), and
 // the group is read back to prove it. The seed member is never touched. Every action is logged; a failed undo fails the
@@ -523,7 +607,7 @@ test.afterAll(async () => {
     const before = membersFor(groupMembers(), ip);
     console.log(`[ch11 teardown] ${GROUP} members for ${ip}: ${JSON.stringify(before)}`);
     if (before.length) {
-      toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'unblock_ip', config: GATE_CONFIG, params: {
+      toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'unblock_ip', config: GATE_CONFIG, params: {
         method: 'Policy Based', ip: [ip], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4',
       } });
     }
