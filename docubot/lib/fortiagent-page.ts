@@ -131,7 +131,6 @@ export const SHOWS_A_REFUSAL = /\b(?:was|were|got|been) (?:denied|declined|cance
 
 const EMAIL_MASK = /[\w.+-]+@[\w.-]+\.\w+/;
 const IPV4_MASK = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
-const UUID_MASK = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 
 /** The picture policy every FortiAgent tab uses: box host, login and home paths shown as placeholders. */
 export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown> }, o: { maskIps?: boolean } = {}) {
@@ -148,10 +147,10 @@ export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown
     const refused = shown.match(SHOWS_A_REFUSAL);
     if (refused) throw new Error(`${id}: the conversation shows a refused call ("${refused[0]}"); the picture must show the work, not a decline`);
     // The whole conversation, top to bottom, not only its last screen.
-    // Dynamic identities are boxed on every FortiAgent picture: e-mail addresses (the operator's, an alert owner's) and UUIDs
-    // (record and people ids, which a FortiSOAR answer prints).
+    // Dynamic identities are boxed on every FortiAgent picture: e-mail addresses (the operator's, an alert owner's).
+    // Record ids (UUIDs) stay readable: they are lab data, not secrets.
     // `maskIps` (the fabric chapter): every IPv4 address is masked too, so a lab or a scan source never shows in a picture.
-    const maskText = [EMAIL_MASK, UUID_MASK, ...(o.maskIps ? [IPV4_MASK] : [])];
+    const maskText = [EMAIL_MASK, ...(o.maskIps ? [IPV4_MASK] : [])];
     return app.withFullConversation(() => capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'], maskText }));
   };
 }
