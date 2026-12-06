@@ -10,13 +10,17 @@
 // Run one spec through Playwright (never `docubot run`):
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 10-widgets-dashboards/chapter
 import { chapter, env, promptFor, type Capture, type StepCtx } from 'docubot';
-import { closeModals, discardDashboardEdits, enterEditMode, gotoDashboards, selectDashboard, fortisoar, fortisoarPolicy, pyfsrEnv, labSeed, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
+import { closeModals, discardDashboardEdits, enterEditMode, escapeRe, gotoDashboards, selectDashboard, fortisoar, fortisoarPolicy, fsrRecordKind, pyfsrEnv, labSeed, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
 import { approvedTurnOnce } from '../lib/approve';
 import { FELL_BACK_TO_HANDS } from '../lib/fsr-lab';
+import * as soc from '../lib/soc-widgets';
 
 const CHAPTER = '10-widgets-dashboards';
 const PAGE = '01-dashboard-widget';
+const SOC_SEVERITY_PAGE = '02-soc-severity-widget';
+const ASSEMBLE_PAGE = '03-assemble-soc-dashboard';
+const BREAK_PAGE = '04-break-the-widget';
 const TOOL_ROW = /Called fortisoar-lab/;
 const DONE_ROW = /for (?:\d+h )?(?:\d+m )?\d+s.*\bdone\b/i;
 const PY = (): string => env.value('DOCUBOT_PYTHON', 'python3');
@@ -42,6 +46,8 @@ const labHostTerms = (): string[] => {
   try { const host = new URL(url.includes('://') ? url : `https://${url}`).hostname; return host ? [host] : []; } catch { return []; }
 };
 const WIDGET_POKES = /^(Bash|Monitor|McpTask\w*|Write|Edit)$/;
+// The picture starts at the student's prompt: the whole conversation, not its last screen.
+const promptStart = (prompt: string): RegExp => new RegExp(`^\\s*[>❯]\\s+${escapeRe(prompt.split('\n')[0].trim().slice(0, 24))}`);
 const WIDGET_SHELL = { segments: [
   String.raw`npm (?:install|i|test)(?: [\w@./=-]+)*${WIDGET_DEC}`,
   String.raw`npx (?:--yes )?jest(?: [\w@./=-]+)*${WIDGET_DEC}`,
@@ -77,6 +83,8 @@ interface Screen { screen: string }
 
 export default chapter('10-widgets-dashboards', {
   devices: ['soar', 'laptop'],
+  // Dashboards the run creates are tracked and deleted with a read-back at the end; widgets are the ledger's (step 90).
+  scratch: ['dashboard'],
   policy: fortisoarPolicy,
   stepTimeoutMs: 45 * 60 * 1000,
   steps: {
@@ -86,6 +94,7 @@ export default chapter('10-widgets-dashboards', {
         // Start from no dashboard of that name, so the dashboard and its tile are this run's.
         try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
         seedOpenCases();
+        const widgetsBefore = soc.installedWidgets();
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 1), [
           // Only destructive tools take confirm (deploy_widget ships code to the box); the others write the
           // agent's own folder (scaffold, bump) or the one dashboard the page names.
@@ -100,7 +109,8 @@ export default chapter('10-widgets-dashboards', {
         ], { tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
           // The answer names the lab folder and the render's temp files. Full redaction also refuses the widget's
           // picklist ids as key-like tokens, so box only the temp paths the screen shows (each line's piece of them).
-          snap: (run) => run.real.snap({ startAt: TOOL_ROW, lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }) });
+          snap: (run) => run.real.snap({ startAt: promptStart(promptFor(CHAPTER, PAGE, 1)), lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }) });
+        soc.ledgerNewWidgets(widgetsBefore);
         const placed = openWorkTile();
         const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: null as OpenWork | null, shown: '' };
         if (!placed) return evidence;   // verify names the failure
@@ -142,6 +152,129 @@ export default chapter('10-widgets-dashboards', {
         ...(!e.truth ? [] : e.truth.expected >= e.truth.low && e.truth.expected <= e.truth.high ? [] : [`the tile's filters count ${e.truth.expected}, outside the open range ${e.truth.low}-${e.truth.high}`]),
         ...(!e.truth || e.shown === String(e.truth.expected) ? [] : [`the page does not show ${e.truth?.expected}, the recount of the tile's own filters`]),
       ],
+    },
+    'fsa10-20-severity-widget': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        // Start from no dashboard of that name, so the dashboard and its tile are this run's.
+        soc.clearForStep([soc.SEVERITY_DASH], ['alertSeverity24h', 'severityLast24h']);
+        const before = soc.installedWidgets();
+        const prompt = promptFor(CHAPTER, SOC_SEVERITY_PAGE, 1);
+        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), prompt, soc.buildAllowed(soc.SEVERITY_DASH), {
+          tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
+          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }),
+        });
+        soc.ledgerNewWidgets(before);
+        const placed = soc.tilesOf(soc.SEVERITY_DASH).find((t) => !soc.isBuiltIn(t.type));
+        const evidence = { screen, placed: !!placed, custom: !!placed && !soc.isBuiltIn(placed.type), bars: {} as Record<string, number>, truth: null as soc.SeverityTruth | null, dashboardNamed: false };
+        if (!placed) return evidence;   // verify names the failure
+        const dash = toolkit('get_dashboard', { dashboard: soc.SEVERITY_DASH });
+        ctx.scratch.track({ kind: fsrRecordKind('dashboard'), id: String(dash.uuid), label: soc.SEVERITY_DASH });
+        const soar = await open(ctx);
+        await gotoDashboards(soar.page);
+        await selectDashboard(soar.page, soc.SEVERITY_DASH);
+        // The lab raises alerts on its own: the bars must equal the recount taken just before or just after the read.
+        const before24 = soc.severityRecount();
+        evidence.bars = await soc.readBars(soar.page);
+        const after24 = soc.severityRecount();
+        evidence.truth = soc.barsMismatch(evidence.bars, after24).length === 0 ? after24 : before24;
+        evidence.dashboardNamed = true;
+        await soar.shot('fsa10-20-severity-widget-dashboard');
+        await cap(ctx).agent('fsa10-20-severity-widget', held);
+        return evidence;
+      },
+      verify: (e: { screen: string; placed: boolean; custom: boolean; bars: Record<string, number>; truth: soc.SeverityTruth | null }) => [
+        ...mustNot(e.screen, FELL_BACK_TO_HANDS, 'the agent fell back to doing the build by hand'),
+        ...(e.placed ? [] : [`no tile on a dashboard named ${soc.SEVERITY_DASH}`]),
+        ...(e.custom ? [] : ['the tile is a built-in widget, not one the agent built']),
+        ...(!e.truth ? [] : soc.barsMismatch(e.bars, e.truth).map((m) => `the page does not show the recount (${m})`)),
+        ...(e.placed && !Object.keys(e.bars).length ? ['the tile shows no severity bars'] : []),
+      ],
+    },
+    'fsa10-30-assemble-dashboard': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        // Start from no overview of that name, so the dashboard and its tiles are this run's.
+        soc.clearForStep([soc.OVERVIEW_DASH], []);
+        const prompt = promptFor(CHAPTER, ASSEMBLE_PAGE, 1);
+        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), prompt, [
+          // The dashboard is made either way: place_widget creates it, or create_dashboard with the tiles in its rows.
+          { tool: 'place_widget', args: { dashboard: soc.OVERVIEW_DASH }, required: 'dashboard' },
+          { tool: 'create_dashboard', args: { name: soc.OVERVIEW_DASH }, required: 'dashboard' },
+          { tool: 'update_dashboard', args: { dashboard: soc.OVERVIEW_DASH } },
+        ], {
+          tolerateDeny: WIDGET_POKES, timeoutMs: 20 * 60 * 1000, rows: 480,
+          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }),
+        });
+        const overview = soc.tilesOf(soc.OVERVIEW_DASH);
+        if (overview.length) {
+          const dash = toolkit('get_dashboard', { dashboard: soc.OVERVIEW_DASH });
+          ctx.scratch.track({ kind: fsrRecordKind('dashboard'), id: String(dash.uuid), label: soc.OVERVIEW_DASH });
+        }
+        const typesOf = (d: string): string[] => soc.tilesOf(d).filter((t) => !soc.isBuiltIn(t.type)).map((t) => t.type);
+        const soar = await open(ctx);
+        await gotoDashboards(soar.page);
+        await selectDashboard(soar.page, soc.OVERVIEW_DASH);
+        const truth = soc.severityRecount();
+        const bars = await soc.readBars(soar.page);
+        await soar.shot('fsa10-30-assemble-dashboard-dashboard');
+        await cap(ctx).agent('fsa10-30-assemble-dashboard', held);
+        return {
+          screen, tiles: overview.length,
+          // The overview carries both source widgets: each source dashboard's widget type is among its tiles.
+          hasOpenWork: typesOf(soc.OPEN_WORK).every((t) => typesOf(soc.OVERVIEW_DASH).includes(t)) && typesOf(soc.OPEN_WORK).length > 0,
+          hasSeverity: typesOf(soc.SEVERITY_DASH).every((t) => typesOf(soc.OVERVIEW_DASH).includes(t)) && typesOf(soc.SEVERITY_DASH).length > 0,
+          bars, truth,
+        };
+      },
+      verify: (e: { screen: string; tiles: number; hasOpenWork: boolean; hasSeverity: boolean; bars: Record<string, number>; truth: soc.SeverityTruth }) => [
+        ...mustNot(e.screen, FELL_BACK_TO_HANDS, 'the agent fell back to doing the layout by hand'),
+        ...(e.tiles >= 2 ? [] : [`${soc.OVERVIEW_DASH} has ${e.tiles} tile(s), not the two widgets`]),
+        ...(e.hasOpenWork ? [] : [`${soc.OVERVIEW_DASH} does not carry the ${soc.OPEN_WORK} widget`]),
+        ...(e.hasSeverity ? [] : [`${soc.OVERVIEW_DASH} does not carry the severity widget`]),
+        ...soc.barsMismatch(e.bars, e.truth).map((m) => `the overview's severity bars do not show the recount (${m})`),
+      ],
+    },
+    'fsa10-40-break-the-widget': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        // Arrange: the broken tile is seeded (its saved field renamed); the turn is the agent's repair.
+        soc.clearForStep([soc.TRIAGE_DASH], []);
+        soc.seedBrokenTile(ctx.scratch, fsrRecordKind('dashboard'));
+        const before = soc.tilesOf(soc.TRIAGE_DASH);
+        const prompt = promptFor(CHAPTER, BREAK_PAGE, 1);
+        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), prompt, [
+          { tool: 'update_dashboard', args: { dashboard: soc.TRIAGE_DASH }, required: true },
+        ], {
+          tolerateDeny: WIDGET_POKES, timeoutMs: 20 * 60 * 1000, rows: 480, writeFiles: false, bash: WIDGET_SHELL,
+          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }),
+        });
+        const soar = await open(ctx);
+        await gotoDashboards(soar.page);
+        await selectDashboard(soar.page, soc.TRIAGE_DASH);
+        const after = soc.tilesOf(soc.TRIAGE_DASH);
+        const truth = soc.severityRecount();
+        const bars = await soc.readBars(soar.page);
+        await soar.shot('fsa10-40-break-the-widget-dashboard');
+        await cap(ctx).agent('fsa10-40-break-the-widget', held);
+        return { screen, seededBroken: before.some((t) => soc.namesField(t.settings, soc.RENAMED_TO)), stillBroken: after.some((t) => soc.namesField(t.settings, soc.RENAMED_TO)), bars, truth };
+      },
+      verify: (e: { screen: string; seededBroken: boolean; stillBroken: boolean; bars: Record<string, number>; truth: soc.SeverityTruth }) => [
+        ...mustNot(e.screen, FELL_BACK_TO_HANDS, 'the agent fell back to doing the repair by hand'),
+        ...(e.seededBroken ? [] : ['the seeded tile does not name the renamed field: the break did not land']),
+        ...(e.stillBroken ? ['the tile still names the renamed field after the repair'] : []),
+        ...soc.barsMismatch(e.bars, e.truth).map((m) => `the repaired tile does not show the recount (${m})`),
+      ],
+    },
+    'fsa10-90-remove-widgets': {
+      run: async () => {
+        // Teardown for the widgets this chapter's runs installed (the ledger), with a read-back: anything left throws.
+        const names = soc.ledgerNames();
+        soc.removeLedgerWidgets();
+        const left = soc.installedWidgets().filter((w) => names.includes(w.name));
+        return { left: left.map((w) => `${w.name}-${w.version}`) };
+      },
+      verify: (e: { left: string[] }) => (e.left.length ? [`widgets still installed after teardown: ${e.left.join(', ')}`] : []),
     },
   },
 });

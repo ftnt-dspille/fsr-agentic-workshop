@@ -348,6 +348,10 @@ def fortisoar_lab_server() -> dict:
         "FSR_VERIFY_SSL": os.environ.get("FSR_VERIFY_SSL", "false"),
         "FSR_SUPPRESS_INSECURE_WARNINGS": "true",
     }
+    # Optional tool groups the toolkit keeps off by default (a chapter's page tells the student the same line): widgets,
+    # dashboards. Passed through only when the env file sets it, so every other chapter's server stays as it was.
+    if os.environ.get("FSR_MCP_TOOL_GROUPS"):
+        server["env"]["FSR_MCP_TOOL_GROUPS"] = os.environ["FSR_MCP_TOOL_GROUPS"]
     return server
 
 

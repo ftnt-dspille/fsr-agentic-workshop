@@ -12,8 +12,14 @@ A SOC manager asks for a number the built-in widgets cannot give: open work acro
 This lab uses the toolkit's page check, which opens the dashboard in a headless browser. Install its extra once, where the MCP server runs:
 
 ```bash
-pip install "fsr-agentic-toolkit[render]==0.4.8"
+pip install "fsr-agentic-toolkit[render]==0.4.12"
 playwright install chromium
+```
+
+Widgets and dashboards are off in the toolkit until you turn them on. In the `fortisoar-lab` server entry of your agent's MCP config, add an `env` block with this line, then restart the agent:
+
+```json
+"env": { "FSR_MCP_TOOL_GROUPS": "widgets,dashboards" }
 ```
 {{% /notice %}}
 

@@ -1,0 +1,255 @@
+// Shared pieces for chapter 10's SOC pages (severity widget, assembled overview, break-and-fix): the dashboard names, the
+// independent recount a tile must match, the bars read off a tile's text, the seeded broken tile, the widget ledger that
+// teardown reads back, and the approval rules the pages allow. Specs: chapter.spec.ts (Claude Code) and fortiagent.spec.ts.
+import * as fs from 'fs';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+import type { Page } from '@playwright/test';
+import { env, pollUntil } from 'docubot';
+import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
+import type { Allowed } from './approve';
+
+// The toolkit's widget and dashboard tools are off unless this group is on (the page tells students the same line for their MCP config).
+// The spec's own toolkit() calls read it from the environment, so set it once here, before the first call.
+process.env.FSR_MCP_TOOL_GROUPS ??= 'widgets,dashboards';
+
+export const SEVERITY_DASH = 'Agent Lab SOC Severity';
+export const OVERVIEW_DASH = 'Agent Lab SOC Overview';
+export const TRIAGE_DASH = 'Agent Lab Triage Board';
+export const OPEN_WORK = 'Agent Lab Open Work';
+/** The severities as the bars read them, most serious first. Anything else on the box is listed as it reads. */
+export const SEVERITY_ORDER = ['Critical', 'High', 'Medium', 'Low'];
+/** The label a bar takes for alerts with no severity at all. */
+export const NO_SEVERITY = 'None';
+
+/** A tile on a dashboard: its type (`<widget name>-<version>` or a built-in), its placement id and its saved settings. */
+export interface Tile { type: string; wid: string; settings: Record<string, unknown> }
+
+export const tilesOf = (dashboard: string): Tile[] => {
+  let d: any;
+  try { d = toolkit('get_dashboard', { dashboard, full: true }); } catch { return []; }
+  const out: Tile[] = [];
+  const walk = (v: any): void => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== 'object') return;
+    if (typeof v.wid === 'string' && typeof v.type === 'string') {
+      const { wid, type, ...settings } = v;
+      out.push({ type, wid, settings });
+    } else if (typeof v.type === 'string' && v.config && typeof v.config.wid === 'string') {
+      // The saved layout (config.rows[].columns[].widgets[]): the placement id sits under config, not beside the type.
+      out.push({ type: v.type, wid: v.config.wid, settings: v.config });
+    }
+    Object.values(v).forEach(walk);
+  };
+  walk(d.config ?? d.rows ?? []);
+  return out;
+};
+
+/** The calls a build page lets the agent make: its own folder's writes, and the one dashboard the page names. */
+export const buildAllowed = (dashboard: string): Allowed[] => [
+  { tool: 'scaffold_widget', args: {}, anyTarget: true },
+  { tool: 'bump_widget', args: {}, anyTarget: true },
+  { tool: 'deploy_widget', args: { confirm: true }, anyTarget: true, required: 'widget' },
+  // The dashboard is made either way: place_widget creates it, or create_dashboard with the tile in its rows.
+  { tool: 'place_widget', args: { dashboard }, required: 'dashboard' },
+  { tool: 'create_dashboard', args: { name: dashboard }, required: 'dashboard' },
+  { tool: 'update_dashboard', args: { dashboard } },
+  // Replacing its own dashboard (a render check failed, so it deletes the one it made and builds it again): the dashboard by
+  // UUID or name is allowed only when its name is this step's own. Any other dashboard is declined, and the decline teaches.
+  { tool: 'delete_dashboard', args: { confirm: true }, soft: true, check: ownDashboardOnly(dashboard) },
+];
+
+/** A delete_dashboard check: the target (name or UUID) must resolve to a dashboard named `dashboard`, else the decline text. */
+export function ownDashboardOnly(dashboard: string): (args: Record<string, unknown>) => string | undefined {
+  return (args) => {
+    const target = String(args.dashboard ?? '');
+    let name: unknown;
+    try { name = toolkit('get_dashboard', { dashboard: target }).name; } catch { name = undefined; }
+    return name === dashboard ? undefined : `only "${dashboard}" may be deleted in this step`;
+  };
+}
+
+/** The bars on the first placement of the page that shows any (the dashboard the step just opened). */
+export async function readBars(page: Page): Promise<Record<string, number>> {
+  return pollUntil('the severity bars on the dashboard', async () => {
+    for (const text of await page.locator('.widget-placement').allInnerTexts()) {
+      const bars = barsFromText(text);
+      if (Object.keys(bars).length) return bars;
+    }
+    return false;
+  }, { timeoutMs: 60_000, intervalMs: 1000 });
+}
+
+/** A widget tile built by the agent (not a built-in). Built-ins keep their own type names (grid, chart, cardCount, ...). */
+export const isBuiltIn = (type: string): boolean => /^(cardCount|chart|grid|simpleGrid|cardList|summary|performanceMetrics|relationshipCount)/i.test(type);
+
+const SEV_PY = String.raw`
+import datetime as dt, json, os
+from pyfsr import FortiSOAR
+c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
+def window():
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+def counts():
+    body = {"logic": "AND", "filters": [{"field": "createDate", "operator": "gte", "value": window()}],
+            "aggregates": [{"operator": "countdistinct", "field": "*", "alias": "total"},
+                           {"operator": "groupby", "field": "severity.itemValue", "alias": "grp"}]}
+    rows = c.post("/api/query/alerts?$limit=5000", data=body).get("hydra:member") or []
+    out = {}
+    for r in rows:
+        name = str(r.get("grp") or "").strip()
+        out[name or "None"] = out.get(name or "None", 0) + int(r.get("total") or 0)
+    return out
+# The lab raises alerts on its own: take the counts twice and keep a quiet pair (up to five tries).
+before = counts()
+for _ in range(5):
+    after = counts()
+    if after == before:
+        break
+    before = after
+print(json.dumps({"by": after, "total": sum(after.values())}))
+`;
+
+export interface SeverityTruth { by: Record<string, number>; total: number }
+/** The independent recount: alerts created in the last 24 hours, grouped by severity, read straight from the box's query API. */
+export function severityRecount(): SeverityTruth {
+  return JSON.parse(execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', SEV_PY], {
+    encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000,
+  }));
+}
+
+/** The bars a tile shows, read from its text: a line "Critical 3", or "Critical" with its count on the next line. */
+export function barsFromText(text: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  const label = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  for (let i = 0; i < lines.length; i++) {
+    const same = lines[i].match(/^(Critical|High|Medium|Low|None)\b\D*?(\d[\d,]*)$/i);
+    if (same) { out[label(same[1])] = Number(same[2].replace(/,/g, '')); continue; }
+    if (/^(Critical|High|Medium|Low|None)$/i.test(lines[i]) && /^\d[\d,]*$/.test(lines[i + 1] ?? '')) {
+      out[label(lines[i])] = Number(lines[i + 1].replace(/,/g, ''));
+      i++;
+    }
+  }
+  return out;
+}
+
+/** The bars must equal the recount, severity for severity, and their sum must be the recount's total. */
+export function barsMismatch(bars: Record<string, number>, truth: SeverityTruth): string[] {
+  const want = truth.by;
+  const keys = new Set([...Object.keys(want), ...Object.keys(bars)]);
+  const bad: string[] = [];
+  for (const k of keys) {
+    if ((bars[k] ?? 0) !== (want[k] ?? 0)) bad.push(`${k}: page ${bars[k] ?? 0}, recount ${want[k] ?? 0}`);
+  }
+  return bad;
+}
+
+/** Keys a widget's saved settings can name the field under, and the field it used to name (the break in chapter 10 page 4). */
+export const RENAMED_FROM = 'severity';
+export const RENAMED_TO = 'severityLevel';
+
+/** Rename the field in every string and key of a settings object: `severity` and `severity.itemValue` become the new name. */
+export function renameField(v: unknown): unknown {
+  if (typeof v === 'string') return v === RENAMED_FROM ? RENAMED_TO : v === `${RENAMED_FROM}.itemValue` ? `${RENAMED_TO}.itemValue` : v;
+  if (Array.isArray(v)) return v.map(renameField);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k === RENAMED_FROM ? RENAMED_TO : k, renameField(x)]));
+  return v;
+}
+
+/** Whether a settings object still names the old field anywhere. */
+export const namesField = (v: unknown, name: string): boolean => JSON.stringify(v).includes(`"${name}"`) || JSON.stringify(v).includes(`"${name}.itemValue"`);
+
+// ---- widget ledger: the widgets this chapter's runs installed, so teardown removes exactly those and reads them back.
+
+const LEDGER = (): string => path.join(env.value('DOCUBOT_TARGET', process.cwd()), '.docubot', 'soc-widgets-ledger.json');
+
+const WIDGET_PY = String.raw`
+import json, os, sys
+from pyfsr import FortiSOAR
+c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
+def live():
+    return [{"name": w.name, "version": w.version, "uuid": w.uuid} for w in c.widgets.list(installed=True)]
+if sys.argv[1] == "remove":
+    for uuid in sys.argv[2:]:
+        c.widgets.remove(uuid)
+print(json.dumps(live()))
+`;
+
+/** Every installed widget version on the box (name, version, uuid). */
+export function installedWidgets(): Array<{ name: string; version: string; uuid: string }> {
+  return JSON.parse(execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', WIDGET_PY, 'list'], { encoding: 'utf8', env: pyfsrEnv(), timeout: 120_000 }));
+}
+
+/** Record the widgets a step installed (the ones on the box now that were not before it). Called after each agent turn. */
+export function ledgerNewWidgets(before: Array<{ uuid: string }>): void {
+  const seen = new Set(before.map((w) => w.uuid));
+  const fresh = installedWidgets().filter((w) => !seen.has(w.uuid));
+  const file = LEDGER();
+  const had: Array<{ name: string; version: string; uuid: string }> = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify([...had, ...fresh.filter((w) => !had.some((h) => h.uuid === w.uuid))], null, 1));
+}
+
+/** The names in the ledger (the widgets this chapter's runs installed), read before teardown removes them. */
+export function ledgerNames(): string[] {
+  const file = LEDGER();
+  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Array<{ name: string }>).map((w) => w.name) : [];
+}
+
+/** Teardown for the dashboards the FortiAgent spec makes (it has no scratch ledger): delete by name, then read back. */
+export function removeChapterDashboards(): void {
+  const names = [SEVERITY_DASH, OVERVIEW_DASH, TRIAGE_DASH];
+  for (const dashboard of names) {
+    try { toolkit('delete_dashboard', { dashboard, confirm: true }); } catch { /* absent already */ }
+  }
+  const left = names.filter((n) => { try { toolkit('get_dashboard', { dashboard: n }); return true; } catch { return false; } });
+  if (left.length) throw new Error(`dashboard teardown: still present after delete: ${left.join(', ')}`);
+}
+
+/** Teardown for widgets: remove every ledger entry by uuid, then read the box back; anything still installed throws. */
+export function removeLedgerWidgets(): void {
+  const file = LEDGER();
+  if (!fs.existsSync(file)) return;
+  const want = JSON.parse(fs.readFileSync(file, 'utf8')) as Array<{ name: string; uuid: string }>;
+  if (!want.length) return;
+  const left = JSON.parse(execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', WIDGET_PY, 'remove', ...want.map((w) => w.uuid)],
+    { encoding: 'utf8', env: pyfsrEnv(), timeout: 120_000 }));
+  const stuck = left.filter((w: { uuid: string }) => want.some((x) => x.uuid === w.uuid));
+  if (stuck.length) throw new Error(`widget teardown: still installed after remove: ${stuck.map((w: { name: string; version: string }) => `${w.name}-${w.version}`).join(', ')}`);
+  fs.rmSync(file);
+}
+
+/**
+ * The break-and-fix page's seed: a copy of the severity tile whose saved settings name the field the box no longer has
+ * (`severity` renamed to `severityLevel`), placed on the triage board. It is an arrange step, not the agent's work.
+ */
+export function seedBrokenTile(scratch: { track(ref: { kind: string; id: string; label?: string }): void } | undefined, kind: string): void {
+  const source = tilesOf(SEVERITY_DASH).find((t) => !isBuiltIn(t.type));
+  if (!source) throw new Error(`${SEVERITY_DASH} has no severity tile: the build page (02) must pass before this seed can run`);
+  try { toolkit('delete_dashboard', { dashboard: TRIAGE_DASH, confirm: true }); } catch { /* absent already */ }
+  const [name, version] = [source.type.replace(/-\d+\.\d+\.\d+$/, ''), (source.type.match(/-(\d+\.\d+\.\d+)$/) ?? [])[1]];
+  const broken = renameField(source.settings) as Record<string, unknown>;
+  const placed = toolkit('place_widget', { dashboard: TRIAGE_DASH, widget: name, version, title: 'Severity (triage)', config: broken, confirm: true });
+  scratch?.track({ kind, id: String(placed.uuid), label: TRIAGE_DASH });
+}
+
+/**
+ * Start a build step from a clean box: delete the named dashboards and remove every installed widget of the given names
+ * (the step's own, left by an earlier run), then read both back. Anything still present throws, so the agent never builds
+ * on leftovers and a pass means this step's objects exist.
+ */
+export function clearForStep(dashboards: string[], widgetNames: string[]): void {
+  for (const dashboard of dashboards) {
+    if (!dashboardExists(dashboard)) continue;
+    toolkit('delete_dashboard', { dashboard, confirm: true });
+  }
+  const uuids = installedWidgets().filter((w) => widgetNames.includes(w.name)).map((w) => w.uuid);
+  if (uuids.length) execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', WIDGET_PY, 'remove', ...uuids], { encoding: 'utf8', env: pyfsrEnv(), timeout: 120_000 });
+  const stillDash = dashboards.filter(dashboardExists);
+  const stillWidgets = installedWidgets().filter((w) => widgetNames.includes(w.name)).map((w) => w.name);
+  if (stillDash.length || stillWidgets.length) throw new Error(`clean start: still present after delete: ${[...stillDash, ...stillWidgets].join(', ')}`);
+}
+
+function dashboardExists(dashboard: string): boolean {
+  try { toolkit('get_dashboard', { dashboard }); return true; } catch { return false; }
+}
