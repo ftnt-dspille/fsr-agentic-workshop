@@ -3,7 +3,7 @@
 // Setup is lib/fortiagent-page.ts. SPEND_AI=1.
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa11-05-enrich-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
-//   <repo>/docubot/11-fabric-integrations/fortiagent.spec.ts
+//   <repo>/docubot/12-fabric-integrations/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
 import { withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
@@ -11,7 +11,7 @@ import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, finis
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, namedLeft, removeNamed } from '../lib/fabric-labs';
 import { yamlNames } from '../lib/fsr-lab';
 
-const CHAPTER = '11-fabric-integrations';
+const CHAPTER = '12-fabric-integrations';
 const P05 = '05-enrich-with-fortianalyzer';
 const P06 = '06-approval-gated-containment';
 const P07 = '07-scheduled-faz-sweep';

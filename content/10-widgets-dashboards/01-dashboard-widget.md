@@ -2,7 +2,7 @@
 title: Build a Dashboard Widget
 linkTitle: Dashboard Widget
 weight: 10
-aliases: [/10-agent-led-investigation/04-dashboard-widget/]
+aliases: [/11-agent-led-investigation/04-dashboard-widget/]
 description: "The agent builds a custom FortiSOAR widget, installs it, puts it on a new dashboard and checks the number on the real page. Works with FortiAgent and Claude Code."
 ---
 

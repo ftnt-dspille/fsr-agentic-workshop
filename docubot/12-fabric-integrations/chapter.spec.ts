@@ -18,7 +18,7 @@
 // and is not created or deleted by this chapter.
 //
 // Run one spec through Playwright (never `docubot run`):
-//   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 11-fabric-integrations
+//   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 12-fabric-integrations
 import { request, test, chromium } from '@playwright/test';
 import { chapter, env, expect, pollUntil, promptFor, skipStep, type StepCtx } from 'docubot';
 import { findAlert, fortisoar, fortisoarPolicy, labSeed, openRecord, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
@@ -27,7 +27,7 @@ import { approvedTurnOnce, type Allowed } from '../lib/approve';
 import { FELL_BACK_TO_HANDS, alertNamed, laptopAgent, yamlNames } from '../lib/fsr-lab';
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, approvedTurnBoxed, namedLeft, removeNamed } from '../lib/fabric-labs';
 
-const CHAPTER = '11-fabric-integrations';
+const CHAPTER = '12-fabric-integrations';
 const P01 = '01-fire-an-attack';
 const P02 = '02-investigate-the-alert';
 const P03 = '03-contain-and-retest';
@@ -300,7 +300,7 @@ function arrangeBlock(source: string): void {
   } });
 }
 
-export default chapter('11-fabric-integrations', {
+export default chapter('12-fabric-integrations', {
   devices: ['soar', 'laptop'],
   // An agent turn is given 10 minutes (turn()); a step's budget must outlast it, or a slow but healthy turn is cut off.
   stepTimeoutMs: 12 * 60 * 1000,

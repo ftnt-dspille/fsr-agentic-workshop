@@ -9,7 +9,7 @@ import path from 'node:path';
 // Setup is lib/fortiagent-page.ts; writes are approved only when they are the step's own (allowOnly). SPEND_AI=1.
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa10-01-stage-alert-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
-//   <repo>/docubot/10-agent-led-investigation/fortiagent.spec.ts
+//   <repo>/docubot/11-agent-led-investigation/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
@@ -20,7 +20,7 @@ import { yamlNames } from '../lib/fsr-lab';
 import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX } from '../lib/trigger';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, finishFortiagent } from '../lib/fortiagent-page';
 
-const CHAPTER = '10-agent-led-investigation';
+const CHAPTER = '11-agent-led-investigation';
 const PAGE = '01-investigation';
 const LABS = '03-advanced-labs';
 const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';

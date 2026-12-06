@@ -15,7 +15,7 @@
 // fsa10-02 reads back whatever finished investigation the box holds (skipped,
 // never faked, when none carries findings). Every agent turn's outcome is saved
 // as evidence and judged by a pure `verify`, so `make replay T=<repo>
-// CHAPTER=10-agent-led-investigation` re-checks an assertion change offline
+// CHAPTER=11-agent-led-investigation` re-checks an assertion change offline
 // without spending a second turn.
 //
 // Scratch: the staged investigation alert (fsa10-01) and the injection-drill
@@ -32,7 +32,7 @@
 // Alerts"), and the ch10 §8 approval playbook ("Agent Lab - Contain IP (with
 // Approval)", deployed from static/examples/playbooks/).
 // Run one spec through Playwright (never `docubot run`):
-//   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 10-agent-led-investigation
+//   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 11-agent-led-investigation
 import { chapter, env, expect, pollUntil, promptFor, skipStep, spendAllowed, type Capture, type StepCtx } from 'docubot';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, HEARTBEAT_SCHEDULE, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
 import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openComments, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
@@ -72,7 +72,7 @@ const DONE_ROW = /for (?:\d+h )?(?:\d+m )?\d+s.*\bdone\b/i;
 const PROMPT_ROW = /^\s*❯\s+\S/;
 const snapOutcome = (run: ClaudeRun) =>
   run.real.snap({ startAt: PROMPT_ROW, whole: true, endAt: DONE_ROW });
-const CHAPTER = '10-agent-led-investigation';
+const CHAPTER = '11-agent-led-investigation';
 const PAGE = '01-investigation';
 const LABS = '03-advanced-labs';
 const PY = (): string => env.value('DOCUBOT_PYTHON', 'python3');
@@ -201,7 +201,7 @@ function seed(): void {
 
 interface Screen { screen: string }
 
-export default chapter('10-agent-led-investigation', {
+export default chapter('11-agent-led-investigation', {
   devices: ['soar', 'laptop'],
   scratch: ['alerts'],
   policy: fortisoarPolicy,

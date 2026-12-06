@@ -11,7 +11,7 @@ event's life puts policy 20 denies at the start of the same event, and the agent
 the scan through. The `faz-evidence` verify requires the answer to name 905 and fails otherwise.
 
 **To capture them:** from a lab where the open Branch2 port-scan alert comes from a scan fired with the group clean, run
-`make chapter T=<this repo> CH=11-fabric-integrations FROM=ch11-02-find-alert FORCE=1 RESUME=0`. The three chapter 02 steps
+`make chapter T=<this repo> CH=12-fabric-integrations FROM=ch11-02-find-alert FORCE=1 RESUME=0`. The three chapter 02 steps
 share one chat, so they run together, starting at find-alert. Then copy the two pictures next to the page and add their
 embeds back to `02-investigate-the-alert.md`.
 

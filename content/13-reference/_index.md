@@ -1,6 +1,7 @@
 ---
 title: Reference
 linkTitle: 13. Reference
+aliases: [/11-reference/]
 weight: 110
 description: "Reference material for the workshop: lab cleanup, glossary and where to find more documentation."
 ---

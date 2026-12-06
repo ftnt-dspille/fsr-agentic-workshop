@@ -8,7 +8,7 @@ const { apiContext, apiPost, pyfsrTool, wanted } = require("./lib/harness");
 
 test.setTimeout(5 * 60 * 1000);
 
-test("10-agent-led-investigation", async ({ playwright }) => {
+test("11-agent-led-investigation", async ({ playwright }) => {
   if (wanted("fsa10-01-stage-alert")) await test.step("fsa10-01-stage-alert", async () => {
     const since = new Date().toISOString();
     const created = pyfsrTool("create_record", {

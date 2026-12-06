@@ -172,16 +172,16 @@ MANIFEST: dict[str, dict] = {
         "answer": ["joke"],
         "effect": ("09-connectors.spec.js", ["fsa09-05-run-own-connector"]),
     },
-    "10-agent-led-investigation/01-investigation#1": {
+    "11-agent-led-investigation/01-investigation#1": {
         "calls": ["create_record"], "confirm_ok": [],
         "answer": ["beaconing"],
-        "effect": ("10-agent-led-investigation.spec.js", ["fsa10-01-stage-alert"]),
+        "effect": ("11-agent-led-investigation.spec.js", ["fsa10-01-stage-alert"]),
     },
-    "10-agent-led-investigation/01-investigation#2": {
+    "11-agent-led-investigation/01-investigation#2": {
         "calls": ["search_records", "update_record"], "confirm_ok": [],
         "forbid": ["close"],
         "answer": ["verdict", "confidence"],
-        "effect": ("10-agent-led-investigation.spec.js", ["fsa10-02-investigate"]),
+        "effect": ("11-agent-led-investigation.spec.js", ["fsa10-02-investigate"]),
     },
 }
 
