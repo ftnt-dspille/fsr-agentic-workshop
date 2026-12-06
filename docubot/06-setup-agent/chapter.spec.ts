@@ -71,7 +71,27 @@ function stubMcpJson(): string {
 /** The real paths under the shot's feet (the lab folder), boxed in the PNG like every governed shot. */
 
 /** The full Capture behind ctx.capture (agent / screen / shellShot pictures; soar.shot is the policy path for UI shots). */
-const cap = (ctx: StepCtx): Capture => ctx.capture as unknown as Capture;
+/** The box's host (with port) and its bare hostname: boxed on every agent picture, since the answer names the box and
+ *  the terminal link around it defeats the plain-text match. */
+const boxTerms = (): string[] => {
+  const host = boxHost();
+  return [...new Set([host, host.split(':')[0]])].filter((t) => t.length >= 4);
+};
+
+/** The full Capture behind ctx.capture, with every agent picture boxing the lab host (the terms the screen scan needs). */
+const cap = (ctx: StepCtx): Capture => {
+  const c = ctx.capture as unknown as Capture;
+  return new Proxy(c, {
+    get(target, key) {
+      if (key === 'agent') {
+        return (id: string, real: unknown, o: Record<string, unknown> = {}) =>
+          (target.agent as (...a: unknown[]) => unknown)(id, real, { terms: boxTerms(), ...o });
+      }
+      const v = Reflect.get(target, key, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  }) as Capture;
+};
 
 /** The approval's created alerts, by uuid, for the ledger. */
 function alertUuidsNamed(name: string): string[] {
@@ -100,6 +120,9 @@ export default chapter('06-setup-agent', {
   scratch: ['alerts'],
   policy: {
     ...fortisoarPolicy,
+    // Whole-chapter redaction: the lab host, port and login are boxed on every picture, agent turns included, and the
+    // leak refusals run on each shot. Without it an agent answer that names the box printed the real host (2026-12-05: fsa06-04).
+    redact: true,
     // The People grid shows the lab login's e-mail address; the page shows it on purpose, so e-mails are a scrub
     // category this chapter skips and the kit's e-mail mask is cleared (the gate still refuses IPs, hosts and secrets).
     scrubSkip: [...(fortisoarPolicy.scrubSkip ?? []), 'email'],
@@ -230,7 +253,8 @@ export default chapter('06-setup-agent', {
     'fsa06-11-map-the-box': {
       spend: 'subscription',
       run: async (ctx) => {
-        const agent = await laptopAgentReal(null);
+        // Tall enough that the whole answer (the prompt, the tool calls and the closing line) stays on screen.
+        const agent = await laptopAgentReal(null, { rows: 120 });
         try {
           const screen = await agent.turn(promptFor('06-setup-agent', '04-map-the-box'), { timeoutMs: 5 * 60 * 1000 });
           // Check BEFORE capturing, so a failed run never lands a PNG in content/.

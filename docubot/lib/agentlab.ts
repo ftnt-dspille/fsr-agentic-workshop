@@ -106,7 +106,18 @@ You are a student's laptop agent working through a FortiSOAR workshop. This fold
 - Stay on the prompt's task; improvise no infrastructure.`,
   shot: () => ({ baseEnv: pyfsrEnv(), replaceFirst: toolkitVenvMasks(), masks: [...claudeTmpMasks(), ...boxMasks()] }),
 });
-export const { AGENT_CWD, CODEX_HOME, agentScreen, codexScreen, startAgent, agentTurn, startCodex, startCodexApproval, startClaudeApproval, startOpencodeApproval, codexShell, shellShot, shellReal, runReal, startAgentReal, startCodexReal } = lab;
+export const { AGENT_CWD, CODEX_HOME, agentScreen, codexScreen, startAgent, agentTurn, startCodex, startCodexApproval, startClaudeApproval, startOpencodeApproval, codexShell, shellShot, startAgentReal, startCodexReal } = lab;
+
+/**
+ * The lab's real-terminal shots box the lab's terms by default. The kit's shellReal/runReal leave redaction OFF unless a
+ * shot opts in, and a shot that did not opt in printed the box's real host (2026-12-05: fsa06-02). The lab is public, so
+ * every real shell shot redacts the box unless it says otherwise (`redact: false`).
+ */
+type RealOpts = Parameters<typeof lab.shellReal>[3];
+export const shellReal = (source: Parameters<typeof lab.shellReal>[0], capture: Parameters<typeof lab.shellReal>[1], id: string, opts: RealOpts) =>
+  lab.shellReal(source, capture, id, { redact: true, ...opts });
+export const runReal = (source: Parameters<typeof lab.runReal>[0], capture: Parameters<typeof lab.runReal>[1], id: string, opts: Parameters<typeof lab.runReal>[3]) =>
+  lab.runReal(source, capture, id, { redact: true, ...opts });
 
 /** The workshop's Claude agent in a REAL terminal (the laptop device): picture it with `capture.agent(id, a.real)`. */
 export const laptopAgentReal = (source: BrowserSource, opts?: { cols?: number; rows?: number; mcpEnv?: Record<string, string> }) =>

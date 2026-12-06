@@ -22,9 +22,6 @@ The agent signs in to FortiSOAR with its own user login. Its actions then show i
    <!-- capture: fsa06-01b-user-roles -->
    ![fsa06-01b-user-roles](fsa06-01b-user-roles.png?height=600px)
 
-<!-- capture: fsa06-01-create-user -->
-![fsa06-01-create-user](fsa06-01-create-user.png?height=600px)
-
 {{% notice warning %}}
 Treat the password like any credential. It goes into your agent's MCP configuration and nowhere else: not into a git repo, not into a prompt, and not into a chat that you might share.
 {{% /notice %}}
