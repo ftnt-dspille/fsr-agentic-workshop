@@ -43,7 +43,11 @@ const labHostTerms = (): string[] => {
   try { const host = new URL(url.includes('://') ? url : `https://${url}`).hostname; return host ? [host] : []; } catch { return []; }
 };
 // A raw connector query (the alert count the widget is checked against) is a read the step does not need: the deny teaches the agent to use its find tool.
-const WIDGET_POKES = /^(Bash|Monitor|McpTask\w*|Write|Edit|mcp__fortisoar-lab__run_connector_operation)$/;
+// A question the agent asks instead of acting (AskUserQuestion, "deploy and create?") is declined by the policy: the turn goes on, and
+// the approvals above still gate the call the agent then makes.
+// A widget build's whole conversation (a long build ran 845 rows): the picture holds it, up to this many rows, never split.
+const WIDGET_MAX_ROWS = 1200;
+const WIDGET_POKES = /^(Bash|Monitor|McpTask\w*|Write|Edit|AskUserQuestion|mcp__fortisoar-lab__run_connector_operation)$/;
 // The picture starts at the student's prompt: the whole conversation, not its last screen.
 const promptStart = (prompt: string): RegExp => new RegExp(`^\\s*[>❯]\\s+${escapeRe(prompt.split('\n')[0].trim().slice(0, 24))}`);
 const WIDGET_SHELL = { segments: [
@@ -103,6 +107,9 @@ export default chapter('10-widgets-dashboards', {
       run: async (ctx) => {
         // Start from no dashboard of that name, so the dashboard and its tile are this run's.
         try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
+        // A stale overview from an earlier run would be the agent's first find (it updated it instead of placing this run's
+        // tile): clear it through the same path step 30 uses, with a read-back.
+        soc.clearForStep([soc.OVERVIEW_DASH], []);
         seedOpenCases();
         const widgetsBefore = soc.installedWidgets();
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 1), [
@@ -118,7 +125,7 @@ export default chapter('10-widgets-dashboards', {
         // A full widget build's transcript ran 615 rows; the picture must start at the prompt.
         ], { tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
           // The answer names the lab folder and the render's temp files: temp paths show (not masked). The lab box's host is boxed.
-          snap: (run) => run.real.snap({ startAt: promptStart(promptFor(CHAPTER, PAGE, 1)), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }) });
+          snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(promptFor(CHAPTER, PAGE, 1)), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }) });
         soc.ledgerNewWidgets(widgetsBefore);
         const placed = openWorkTile();
         const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: null as OpenWork | null, shown: '' };
@@ -171,7 +178,7 @@ export default chapter('10-widgets-dashboards', {
         const prompt = promptFor(CHAPTER, SOC_SEVERITY_PAGE, 1);
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), prompt, soc.buildAllowed(soc.SEVERITY_DASH), {
           tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
-          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
+          snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
         });
         soc.ledgerNewWidgets(before);
         const placed = soc.tilesOf(soc.SEVERITY_DASH).find((t) => !soc.isBuiltIn(t.type));
@@ -213,7 +220,7 @@ export default chapter('10-widgets-dashboards', {
           { tool: 'update_dashboard', args: { dashboard: soc.OVERVIEW_DASH } },
         ], {
           tolerateDeny: WIDGET_POKES, timeoutMs: 20 * 60 * 1000, rows: 480,
-          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
+          snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
         });
         const overview = soc.tilesOf(soc.OVERVIEW_DASH);
         if (overview.length) {
@@ -256,7 +263,7 @@ export default chapter('10-widgets-dashboards', {
           { tool: 'update_dashboard', args: { dashboard: soc.TRIAGE_DASH }, required: true },
         ], {
           tolerateDeny: WIDGET_POKES, timeoutMs: 20 * 60 * 1000, rows: 480, writeFiles: false, bash: WIDGET_SHELL,
-          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
+          snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
         });
         const soar = await open(ctx);
         await gotoDashboards(soar.page);

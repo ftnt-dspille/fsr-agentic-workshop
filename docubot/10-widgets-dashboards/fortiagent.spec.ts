@@ -49,6 +49,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
       await test.step('fsa10-13-dashboard-widget-fortiagent', async () => {
         if (!shouldRunStep(STEP)) return;
         try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
+        soc.clearForStep([soc.OVERVIEW_DASH], []);   // a stale overview from an earlier run is not this step's dashboard
         // As chapter.spec.ts: three cases (two open), so the agent has cases to count and no reason to make its own.
         labSeed('delete-prefix', 'incidents', 'name', 'Agent Lab open case');
         for (const [n, status] of [[1, 'Open'], [2, 'In Progress'], [3, 'Resolved']] as const) {
