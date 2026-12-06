@@ -30,7 +30,7 @@ pyfsr instances check lab
 <!-- capture: fsa06-02-instances-check -->
 ![fsa06-02-instances-check](fsa06-02-instances-check.png)
 
-The **status** column should read **ok**, with your box version. On a box with a self-signed certificate, `InsecureRequestWarning` lines print above the table; they are expected. If you skipped chapter 1, or this is another machine, register the box first with `pyfsr instances add lab` (see [Prepare Your Box](../../01-intro/02-prepare-your-box/)). The first box you add is the default, and the MCP server signs in to the default box.
+The **status** column should read **ok**, with your box version. On a box with a self-signed certificate, `InsecureRequestWarning` lines print above the table; they are expected. If you skipped chapter 1, or this is another machine, register the box first with `pyfsr instances add lab` (see [Prepare Your Box](../01-intro/02-prepare-your-box.html)). The first box you add is the default, and the MCP server signs in to the default box.
 
 Then find the toolkit's full path. Every agent config below starts it by this path:
 

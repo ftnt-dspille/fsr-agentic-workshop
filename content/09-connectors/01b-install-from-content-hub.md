@@ -14,7 +14,7 @@ The lab image ships with whois-rdap already installed. The agent sees this and r
 {{% /notice %}}
 
 {{% notice note %}}
-Installing a connector puts executable code on the appliance. Your coding agent's approval prompt asks you before the install runs, and again before the configuration is saved. Read each prompt, then approve. Run this page in the lab working folder from chapter 6, and turn off the read-only guard first (chapter 7 shows how).
+Installing a connector puts executable code on the appliance. Your coding agent's approval prompt asks you before the install runs, and again before the configuration is saved. Read each prompt, then approve. Run this page in the lab working folder from chapter 6, and turn off the read-only guard first (the read-only row in chapter 7's troubleshooting table shows how).
 {{% /notice %}}
 
 {{% notice info %}}
@@ -92,7 +92,7 @@ The agent reads the expected configuration, saves a default configuration, and r
 
 ## What the agent did
 
-This is the call sequence from a recorded run of the prompts above. Your agent's calls will differ, but the shape should match.
+On a box where the connector is not yet installed, the agent's calls look like this. Your calls will differ, but the shape should match.
 
 **Install.** It called install_connector by name, listed the connectors, then repeated the install with confirm set to true and listed them again.
 

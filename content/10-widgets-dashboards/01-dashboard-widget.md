@@ -16,7 +16,7 @@ pip install "fsr-agentic-toolkit[render]==0.4.14"
 playwright install chromium
 ```
 
-Widgets and dashboards are off in the toolkit until you turn them on. In the `fortisoar-lab` server entry of your agent's MCP config, add an `env` block with this line, then restart the agent:
+Widgets and dashboards are off in the toolkit until you turn them on. In the `fortisoar` server entry of your agent's MCP config, add an `env` block with this line, then restart the agent:
 
 ```json
 "env": { "FSR_MCP_TOOL_GROUPS": "widgets,dashboards" }

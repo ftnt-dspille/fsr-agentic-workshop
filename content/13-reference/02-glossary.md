@@ -131,8 +131,8 @@ field live), **playbook publish** (activating a playbook), and **Content Hub
 publish** (making installed content available).
 
 **"Agent"** in Part 1 is a code bundle that runs on the appliance (a FortiAI
-agent); in Part 2 it is your coding agent (Claude Code, Codex or OpenCode) on your
-laptop.
+agent); in Part 2 it is your coding agent (Claude Code, Codex, OpenCode or FortiAgent)
+on your laptop.
 
 ## Acronyms
 

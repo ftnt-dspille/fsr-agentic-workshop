@@ -45,7 +45,7 @@ FortiSOC users sign in through FortiCloud, so there is no local user with a pass
 with an API key of its own instead. Its actions show in the audit log under the key's name, and you can revoke the key
 without touching your own access.
 
-1. Create the key the same way as in [Prepare Your Box](../../01-intro/02-prepare-your-box/): **Settings** >
+1. Create the key the same way as in [Prepare Your Box](../01-intro/02-prepare-your-box.html): **Settings** >
    **Security Management** > **Access Keys** > **API Key** > **Add**.
 2. Name it `agentlab`. Under **Teams**, check **SOC Team**. Under **Roles**, check **Full Admin**: FortiSOC has no
    separate Application, Security or Playbook Administrator roles, and the later chapters change modules, playbooks

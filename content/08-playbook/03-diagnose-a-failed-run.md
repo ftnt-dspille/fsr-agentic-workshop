@@ -79,7 +79,7 @@ The error message names the record the step tried to write. That is the detail y
 
 ## 3. Ask the assistant on the box
 
-Your terminal agent is not the only way to diagnose a run. FortiSOAR ships an Agentic Assistant on the record page too, and it reaches the same diagnosis tools. Open the **Agent Lab diag test** alert from section 1 and click the **Agentic Assistant** launcher on the right edge of the record. Click **New** to start a fresh conversation and ask:
+Your terminal agent is not the only way to diagnose a run. The lab box also has the Agentic Assistant on the record page, and it reaches the same diagnosis tools. Open the **Agent Lab diag test** alert from section 1 and click the **Agentic Assistant** launcher on the right edge of the record. Click **New** to start a fresh conversation and ask:
 
 `Diagnose the latest failed run of Agent Lab Diagnose Practice. Which step failed, and what is the error verbatim?`
 

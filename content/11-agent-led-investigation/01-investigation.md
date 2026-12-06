@@ -192,5 +192,5 @@ interesting part.
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Agent invents enrichment results | No suitable connector, so the model filled the gap | Say so, then ask again with: "only claim what a tool result shows; state gaps explicitly" |
-| investigate_alert errors | Native AI investigation is not set up on this box | Expected on a bare lab box. Skip step 4 |
+| investigate_alert errors | Native AI investigation is not set up on this box | Expected on a bare lab box. Skip section 6 |
 | Investigation stalls on large results | Tool output hit the size cap | Ask the agent to narrow its queries (for example `summary=true` and filters) |

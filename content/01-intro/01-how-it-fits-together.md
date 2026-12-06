@@ -17,7 +17,7 @@ FortiSOAR sits between your data sources and the products you act on. Alerts and
 
 ## What MCP is
 
-MCP (Model Context Protocol) is the standard plug between agents and tools. A server lists its tools with typed inputs. The agent reads that list, picks a tool, sends arguments and gets a result. The agent product (Claude Code, OpenCode or Copilot) does not need to know anything about FortiSOAR. It sees tools such as search_records and reads their descriptions.
+MCP (Model Context Protocol) is the standard plug between agents and tools. A server lists its tools with typed inputs. The agent reads that list, picks a tool, sends arguments and gets a result. The agent product (Claude Code, Codex, OpenCode or FortiAgent) does not need to know anything about FortiSOAR. It sees tools such as search_records and reads their descriptions.
 
 Whichever surface it runs on, an agent follows the same loop: you give it a goal, it plans the questions, it looks up what it knows about your environment, it acts through its tools, and it writes down its reasoning.
 

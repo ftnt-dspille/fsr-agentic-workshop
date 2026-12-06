@@ -6,7 +6,7 @@ description: "The Agentic Assistant on the Playbook Designer turns a plain-Engli
 ---
 
 {{% notice info %}}
-**On FortiSOC:** the Agentic Assistant needs FortiSOAR 8.0.1, and FortiSOC tenants do not run it yet. Skip this page; [chapter 9](../../09-connectors/) works on FortiSOC.
+**On FortiSOC:** the Agentic Assistant needs FortiSOAR 8.0.1, and FortiSOC tenants do not run it yet. Skip this page; [chapter 9](../09-connectors.html) works on FortiSOC.
 {{% /notice %}}
 
 Page 5 used your coding agent, outside FortiSOAR. The Agentic Assistant is inside FortiSOAR: the same launcher you met in chapter 3 also lives on the **Playbook Designer**. You describe what the playbook should do; the assistant compiles the steps, shows you the plan, and puts the result on your canvas. It never saves or runs anything on its own: the playbook reaches the box only through the **Apply** you click, and it is not published until you do that yourself (page 1).
@@ -54,7 +54,7 @@ The assistant answers with its plan and compiles the steps. When it finishes, th
 
 ## 3. Change it by conversation
 
-Save what the assistant built before asking for more: click **Save** on the designer toolbar. The next change replaces the canvas with the edited playbook, and the assistant refuses to apply it while your canvas holds unsaved work it did not stage itself -- it will not throw away edits you have not kept.
+Save what the assistant built before asking for more: click **Save** on the designer toolbar. The next change replaces the canvas with the edited playbook, and the assistant refuses to apply it while your canvas holds unsaved work it did not stage itself. It will not throw away edits you have not kept.
 
 Then ask for one more change in the same chat. The assistant edits the playbook that is already on your canvas: it does not start over.
 
@@ -78,7 +78,7 @@ The change arrives as an **offer**. Read it, then accept it and watch the canvas
 
 ## 4. Take it from here
 
-The playbook on your canvas is unsaved again -- accepting the offer put the edited steps back as unsaved changes. Save it, publish it, and trigger it with the flows from pages 1 and 2. If the assistant built something you want to keep growing by hand, just keep editing the YAML: the canvas is the same one you used all chapter.
+The playbook on your canvas is unsaved again, because accepting the offer put the edited steps back as unsaved changes. Save it, publish it, and trigger it with the flows from pages 1 and 2. If the assistant built something you want to keep growing by hand, just keep editing the YAML: the canvas is the same one you used all chapter.
 
 ## Troubleshooting
 

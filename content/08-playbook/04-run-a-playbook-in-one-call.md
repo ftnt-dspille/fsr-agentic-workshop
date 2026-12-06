@@ -72,7 +72,7 @@ The result has findings, unknowns and next. The status summarizes them.
 | **partial** | It ran, but something needs you: a timeout, a failed run, or a green run that did nothing | Read unknowns and take the first next |
 | **blocked** | It stopped before running anything | Fix what the findings name and call again |
 
-**Treat **partial** as not done.**
+**Treat partial as not done.**
 
 ## 3. Optional: try the failure cases
 

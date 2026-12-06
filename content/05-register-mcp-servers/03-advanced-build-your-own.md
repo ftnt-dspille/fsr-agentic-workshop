@@ -9,7 +9,7 @@ This page is optional. You write a small read-only MCP server, check that it spe
 
 Where to run it:
 
-1. **A lab VM or container that the box can reach.** The server is then a true remote server.
+1. **A lab VM or container that the box can reach.** The server is then a true remote server. Bind it to its own address, not localhost, and use that address in the form.
 2. **The FortiSOAR appliance itself.** The box can always reach its own localhost, so no TLS or firewall setup is needed. Use this option if your class has no VM.
 
 ## 1. Build a read-only server
@@ -52,7 +52,7 @@ pip install -r requirements.txt
 uvicorn server:app --host localhost --port 8000
 ```
 
-Leave the server running. Open a second shell for the curl checks in the next section. Bind to localhost only.
+Leave the server running. Open a second shell for the curl checks in the next section. On the appliance, bind to localhost only.
 
 ## 2. Check the handshake with curl
 
