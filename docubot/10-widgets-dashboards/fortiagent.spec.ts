@@ -120,6 +120,8 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
           onQuestion: labOrRecommended,
         });
         log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
+        // A turn that proposes no change is answered in text: log that reply, so a failure says what the agent said.
+        if (!r.sheets.length) log(`no card; the newest turn: ${(await app.lastTurnText()).slice(0, 2000)}`);
         expect(soc.tilesOf(soc.OVERVIEW_DASH).length, `${soc.OVERVIEW_DASH} has fewer than two tiles`).toBeGreaterThanOrEqual(2);
         await shot(app, 'fsa10-30-assemble-dashboard-fortiagent');
       });
