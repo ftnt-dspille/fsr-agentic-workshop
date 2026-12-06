@@ -40,6 +40,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
   test.setTimeout(150 * 60_000);
   const shot = fortiagentShot(capture);
   const server = prepareFortiagent(log);
+  soc.ensureFortiagentToolGroup();
 
   await waitForFortiagentLock(() => withFortiagentApp(server, 'prompt', async (app, proof) => {
     try {

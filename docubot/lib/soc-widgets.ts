@@ -253,3 +253,15 @@ export function clearForStep(dashboards: string[], widgetNames: string[]): void 
 function dashboardExists(dashboard: string): boolean {
   try { toolkit('get_dashboard', { dashboard }); return true; } catch { return false; }
 }
+
+/**
+ * FortiAgent's own registration of the lab server (added by chapter 6) must carry the widget tool group too: a chat started
+ * without it asks the student for deploy access instead of building. Set it only when missing; new chats pick it up.
+ */
+export function ensureFortiagentToolGroup(): void {
+  const fa = process.env.FORTIAGENT_BIN || '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent';
+  const shown = JSON.parse(execFileSync(fa, ['mcp', 'show', 'fortisoar', '--json'], { encoding: 'utf8', timeout: 60_000 }));
+  const keys: string[] = shown.userConfig?.environmentKeys ?? shown.environmentKeys ?? [];
+  if (keys.includes('FSR_MCP_TOOL_GROUPS')) return;
+  execFileSync(fa, ['mcp', 'update', 'fortisoar', '--env', 'FSR_MCP_TOOL_GROUPS=widgets,dashboards'], { encoding: 'utf8', timeout: 60_000 });
+}
