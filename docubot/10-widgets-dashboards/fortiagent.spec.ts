@@ -114,6 +114,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
           allow: allowOnly([
             [/place_widget|update_dashboard/, (i) => i.dashboard === soc.OVERVIEW_DASH],
             [/create_dashboard/, (i) => i.name === soc.OVERVIEW_DASH],
+            [/delete_dashboard/, (i) => i.dashboard === soc.OVERVIEW_DASH],
           ]),
           onSheet: async () => 'approve',
           onQuestion: labOrRecommended,
