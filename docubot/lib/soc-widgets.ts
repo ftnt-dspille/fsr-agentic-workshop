@@ -56,7 +56,7 @@ export const buildAllowed = (dashboard: string): Allowed[] => [
   { tool: 'update_dashboard', args: { dashboard } },
   // Replacing its own dashboard (a render check failed, so it deletes the one it made and builds it again): the dashboard by
   // UUID or name is allowed only when its name is this step's own. Any other dashboard is declined, and the decline teaches.
-  { tool: 'delete_dashboard', args: { confirm: true }, soft: true, check: ownDashboardOnly(dashboard) },
+  { tool: 'delete_dashboard', args: { confirm: true }, anyTarget: true, soft: true, check: ownDashboardOnly(dashboard) },
 ];
 
 /** A delete_dashboard check: the target (name or UUID) must resolve to a dashboard named `dashboard`, else the decline text. */

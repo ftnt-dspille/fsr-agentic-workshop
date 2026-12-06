@@ -45,7 +45,8 @@ const labHostTerms = (): string[] => {
   const url = pyfsrEnv().FSR_BASE_URL ?? '';
   try { const host = new URL(url.includes('://') ? url : `https://${url}`).hostname; return host ? [host] : []; } catch { return []; }
 };
-const WIDGET_POKES = /^(Bash|Monitor|McpTask\w*|Write|Edit)$/;
+// A raw connector query (the alert count the widget is checked against) is a read the step does not need: the deny teaches the agent to use its find tool.
+const WIDGET_POKES = /^(Bash|Monitor|McpTask\w*|Write|Edit|mcp__fortisoar-lab__run_connector_operation)$/;
 // The picture starts at the student's prompt: the whole conversation, not its last screen.
 const promptStart = (prompt: string): RegExp => new RegExp(`^\\s*[>❯]\\s+${escapeRe(prompt.split('\n')[0].trim().slice(0, 24))}`);
 const WIDGET_SHELL = { segments: [
