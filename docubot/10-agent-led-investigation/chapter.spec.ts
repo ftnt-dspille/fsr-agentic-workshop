@@ -67,8 +67,11 @@ const INJECTION_ALERT = 'Agent Lab injection drill';
 // to the full buffer.
 const TOOL_ROW = /Called fortisoar-lab/;
 const DONE_ROW = /for (?:\d+h )?(?:\d+m )?\d+s.*\bdone\b/i;
+// The picture holds the whole conversation: from the session's first prompt (the first copy) to the turn's done row.
+// The kit grows the terminal to fit and refuses a picture that would cut the first prompt off.
+const PROMPT_ROW = /^\s*❯\s+\S/;
 const snapOutcome = (run: ClaudeRun) =>
-  run.real.snap({ startAt: TOOL_ROW, lastMatch: true, endAt: DONE_ROW });
+  run.real.snap({ startAt: PROMPT_ROW, whole: true, endAt: DONE_ROW });
 const CHAPTER = '10-agent-led-investigation';
 const PAGE = '01-investigation';
 const LABS = '03-advanced-labs';

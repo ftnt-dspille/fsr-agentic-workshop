@@ -129,6 +129,9 @@ export const recommended = async (q: { options: { label: string }[] }) =>
 /** What FortiAgent and the agent print for a call the person declined or cancelled (tool rows and reply prose). */
 export const SHOWS_A_REFUSAL = /\b(?:was|were|got|been) (?:denied|declined|cancell?ed|rejected)\b|\b(?:denied|declined) at the approval\b|\bdeclined (?:a|one|the) step\b|\bstep declined\b|\boperation was denied\b|\bcheck denied\b|\byou (?:denied|declined|cancell?ed)\b/i;
 
+const EMAIL_MASK = /[\w.+-]+@[\w.-]+\.\w+/;
+const UUID_MASK = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
+
 /** The picture policy every FortiAgent tab uses: box host, login and home paths shown as placeholders. */
 export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown> }) {
   const host = boxHost();
@@ -144,6 +147,8 @@ export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown
     const refused = shown.match(SHOWS_A_REFUSAL);
     if (refused) throw new Error(`${id}: the conversation shows a refused call ("${refused[0]}"); the picture must show the work, not a decline`);
     // The whole conversation, top to bottom, not only its last screen.
-    return app.withFullConversation(() => capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'] }));
+    // Dynamic identities are boxed on every FortiAgent picture: e-mail addresses (the operator's, an alert owner's) and UUIDs
+    // (record and people ids, which a FortiSOAR answer prints).
+    return app.withFullConversation(() => capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'], maskText: [EMAIL_MASK, UUID_MASK] }));
   };
 }

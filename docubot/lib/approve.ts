@@ -201,13 +201,14 @@ export async function approvedTurn(run: ClaudeRun, prompt: string, allowed: Allo
 const TURN_DONE_ROW = /for (?:\d+h )?(?:\d+m )?\d+s.*\bdone\b/i;
 
 /**
- * The terminal now, held until the step's effect checks pass: hand it to `capture.agent(id, held)`. The picture starts at the
- * student's prompt (the row that starts with the page's first words), so a second turn in the same session shows only itself,
- * and ends at the turn's done row, so trailing blank rows and the idle input box are not in the clip.
+ * The terminal now, held until the step's effect checks pass: hand it to `capture.agent(id, held)`. The picture is the WHOLE
+ * conversation: it starts at the session's first prompt (the row that starts with the page's first words, the first copy), the
+ * terminal is grown to hold every turn, and it ends at the last turn's done row, so trailing blank rows and the idle input box are
+ * not in the clip. A picture that cannot hold the conversation is refused by the kit, never cut.
  */
 export function snapFrom(run: ClaudeRun, prompt: string) {
   const first = escapeRe(prompt.split('\n')[0].trim().slice(0, 24));
-  return run.real.snap({ startAt: new RegExp(`^\\s*[>❯]\\s+${first}`), lastMatch: true, endAt: TURN_DONE_ROW });
+  return run.real.snap({ startAt: new RegExp(`^\\s*[>❯]\\s+${first}`), whole: true, endAt: TURN_DONE_ROW });
 }
 
 /** The agent's visible text, for a check that something never reached the screen. */
