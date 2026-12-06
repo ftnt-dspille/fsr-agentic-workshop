@@ -1,3 +1,4 @@
+import { OPERATOR_EMAIL_RE } from 'docubot';
 // Chapter 3 - re-take of the Agentic Assistant and Monitor pictures on the current
 // widget builds (assistant 1.4.x, monitor 1.1.x). Each step writes one picture the
 // widget docs and decks use. Chat steps spend model turns and run only with SPEND_AI=1;
@@ -18,7 +19,7 @@ test.describe.configure({ mode: 'serial' });
 const SPEND = process.env.DOCUBOT_SPEND_AI === '1' || process.env.SPEND_AI === '1';
 // One content policy for the whole run: dates are content; emails on the page are box data and are masked.
 const POLICY = { ...SCRUB.dates };
-const MASK_EMAILS = [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/];
+const MASK_EMAILS = [OPERATOR_EMAIL_RE];
 
 const STEPS = [
   'fsa03-61-chat-quick-actions',
