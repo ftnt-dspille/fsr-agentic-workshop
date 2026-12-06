@@ -113,7 +113,7 @@ Click **Test Connection**. It must list `get_forecast`. Then click **Save** and 
 
 Use **None** for this lab server only. A server on your laptop is not reachable from the box. That is why this lab runs the server on the appliance. If your class gives you a shared host instead, check that the box can reach it and that its certificate is trusted before you test.
 
-Grant the server to one agent, as on the previous page. To limit the agent to `get_forecast`, add an allowlist with only that tool to the agent's bundle. Then ask the agent: `What is the forecast for Sunnyvale? Use your tools.` Check the trace for the `get_forecast` call.
+Grant the server to one agent, as on the previous page. To limit the agent to `get_forecast`, add an allowlist with only that tool to the agent's bundle. Then ask the agent: `What is the forecast for Sunnyvale?` Check the trace for the `get_forecast` call.
 
 ## 4. Optional: break the JSON-string rule on purpose
 

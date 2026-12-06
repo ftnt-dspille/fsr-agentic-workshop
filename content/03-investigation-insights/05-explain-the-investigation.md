@@ -1,7 +1,10 @@
 ---
-title: Explain It on a Call
-linkTitle: Explain It on a Call
+title: Presenter notes - Explain It on a Call
+linkTitle: Presenter notes
 weight: 50
+build:
+  list: never
+  render: never
 description: "A presenter talk track for the AI investigation: the words to say and the screens to click, so you can explain specialists, grounding, MCP, agent config, organization context and SOPs without hand-waving."
 ---
 

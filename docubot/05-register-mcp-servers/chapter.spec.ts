@@ -70,7 +70,7 @@ const AGENT = process.env.DOCUBOT_CH05_AGENT || 'Alert Investigation';
 // WILL enrich an indicator with the built-in SOC Framework enrich_indicator tool.
 // REPUTATION_IP defaults to a documentation-range address (RFC 5737), so no public IP appears on screen.
 const REPUTATION_IP = process.env.REPUTATION_IP || '198.51.100.23';
-const QUESTION = `What is the reputation of the IP ${REPUTATION_IP}? Use your tools to enrich this indicator.`;
+const QUESTION = `Check the reputation of the IP ${REPUTATION_IP} and tell me what you find.`;
 
 test('chapter 5 - register MCP servers', async ({ gui, capture }) => {
   test.setTimeout(20 * 60 * 1000);

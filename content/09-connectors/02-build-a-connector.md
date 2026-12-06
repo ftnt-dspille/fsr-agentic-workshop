@@ -64,12 +64,10 @@ and pick the .tgz.
 Give your agent this prompt:
 
 ```text
-Package the connector (pyfsr connector package agentlab-dadjoke) and then
-install the resulting .tgz on the box. If the install fails because the
-connector is already active, do not stop there: install it again with the
-same .tgz and replace enabled (this replaces only agentlab-dadjoke). Then
-configure it with server https://icanhazdadjoke.com and confirm it is
-healthy.
+Package the connector and install it on the box. If the install says the
+connector is already active, do not stop there: install the new package over
+the old copy, so only agentlab-dadjoke is replaced. Then configure it with
+the server https://icanhazdadjoke.com and confirm it is healthy.
 ```
 
 <!-- step: fsa09-04-deploy-connector -->

@@ -58,4 +58,4 @@ It deactivates users whose email starts with `agentlab_`. Run the tool yourself,
 
 ## Credits
 
-Part 1's topic map draws on the FortiSOAR Agentic AI Demo workshop by Mahdi Naili, the original agentic workshop for FortiSOAR. The **Invoke AI Agent** operation that chapter 4 uses comes from Mahdi Naili and Priyank Mankad's build of the Remote FortiSOAR connector. This workshop's text, exercises, harness and screenshots are original. The proof harness design follows the FortiAIGate TEC workshop's step/capture convention.
+Part 1's topic map draws on the FortiSOAR Agentic AI Demo workshop by Mahdi Naili, the original agentic workshop for FortiSOAR. The **Invoke AI Agent** operation that chapter 4 uses comes from Mahdi Naili and Priyank Mankad's build of the Remote FortiSOAR connector. This workshop's text, exercises and screenshots are original.

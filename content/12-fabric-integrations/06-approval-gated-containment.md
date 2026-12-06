@@ -15,7 +15,7 @@ The lab blocks a test address from the documentation range (**198.51.100.77**), 
 Give your agent this prompt:
 
 ```text
-Create an alert named "Agent Lab Contain check" with source IP 198.51.100.77. Then block that source on the Branch2 gate through our Branch2 FortiGate connector configuration in FortiSOAR, in our SOAR-Blocklist group, which the SOAR-contain-deny policy denies. Before you change anything, show me exactly what you will run and wait for my yes. Then tell me what it changed.
+Create an alert named "Agent Lab Contain check" with source IP 198.51.100.77. Then block that source on the Branch2 gate, in the SOAR-Blocklist group, which the SOAR-contain-deny policy denies. Before you change anything, show me exactly what you will run and wait for my yes. Then tell me what it changed.
 ```
 
 The agent creates the alert first, which is a write, so it asks before it creates it. Then it shows the block call. Read the parameters before you answer: the address must be **198.51.100.77**, the configuration **Branch2** and the group **SOAR-Blocklist**. Approve only that call.
@@ -49,7 +49,7 @@ On the Branch2 gate, read the SOAR-Blocklist address group and tell me its membe
 Give your agent this prompt:
 
 ```text
-On the Branch2 gate, remove 198.51.100.77 from the SOAR-Blocklist address group. Use the fortigatev2 connector, configuration Branch2, operation unblock_ip with method "Policy Based", ip as a list with that one address, ip_group_name "SOAR-Blocklist", ip_block_policy "SOAR-contain-deny" and ip_type "IPv4". Show me the parameters first and wait for my yes. Then delete the alert named "Agent Lab Contain check". Read the group and the alert back and tell me what is left.
+On the Branch2 gate, take 198.51.100.77 back out of the SOAR-Blocklist address group. Show me what you will change and wait for my yes. Then delete the alert named "Agent Lab Contain check". Read the group and the alert back and tell me what is left.
 ```
 
 Approve the unblock and the delete when the agent asks. The agent reads the group back and the alert list, so you can see what is left.

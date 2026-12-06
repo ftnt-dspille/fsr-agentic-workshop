@@ -8,7 +8,7 @@ description: "Have the agent design and publish a custom module with fields, a p
 Now the agent changes the schema. It creates a custom module called agentlab_assets. This changes the schema for the whole box, so your coding agent asks you to approve the call that publishes it. A new module without role permissions looks created, but it rejects every record write. So the agent also grants permissions and checks the result.
 
 {{% notice info %}}
-**On FortiSOC:** publishing a module restarts the tenant's application for everyone signed in to it, for a few minutes. On a shared tenant, agree a time first, or skip this page and page 3, which adds records to the module this page creates. Page 1 works without it. This page has not been verified on FortiSOC yet.
+**On FortiSOC:** publishing a module restarts the tenant's application for everyone signed in to it, for a few minutes. On a shared tenant, agree a time first, or skip this page and page 3, which adds records to the module this page creates. Page 1 works without it.
 {{% /notice %}}
 
 {{% notice note %}}

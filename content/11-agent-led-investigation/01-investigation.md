@@ -105,10 +105,9 @@ Give your agent this prompt:
 
 ```text
 Contain the destination from the investigation. Add 203.0.113.99 to our
-FortiSOAR block list so the firewalls drop it: create a threat_intel_feeds
-record with value 203.0.113.99, type of feed "IP Address", reputation
-"Malicious", and confidence 90, sourced "Agent Lab investigation". Then confirm
-it is being served on the Block List (IP Address) TAXII collection.
+FortiSOAR block list so the firewalls drop it. Mark it as malicious with
+confidence 90, and note that it came from this investigation. Then confirm
+the Block List (IP Address) TAXII collection is serving it.
 ```
 
 The record has to clear the collection's own filter, **IP Address, confidence ≥ 70,

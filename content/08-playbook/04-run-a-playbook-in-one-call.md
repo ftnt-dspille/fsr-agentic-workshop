@@ -16,8 +16,7 @@ Use a workflow when the toolkit has one. Chaining the separate tools by hand is 
 Give your agent this prompt. The probe playbook touches no records, so the test run leaves nothing behind.
 
 ```text
-Use run_playbook_yaml to test-run this probe and clean up after it. Do not
-chain compile, publish and wait yourself.
+Test-run this probe and clean up after it, so nothing is left on the box.
 
 collection: Agent Lab Probe
 visible: true
