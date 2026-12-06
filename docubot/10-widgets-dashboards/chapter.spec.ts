@@ -80,6 +80,18 @@ function openWorkRecount(): OpenWork {
     { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 }));
 }
 
+/** The number on the first tile of the open dashboard, read the way a person reads it. */
+async function triageNumber(page: { locator(s: string): { allInnerTexts(): Promise<string[]> }; waitForTimeout(ms: number): Promise<void> }): Promise<string> {
+  for (let i = 0; i < 60; i++) {
+    for (const text of await page.locator('.widget-placement').allInnerTexts()) {
+      const line = text.split('\n').map((l) => l.trim()).find((l) => /^\d[\d,]*$/.test(l));
+      if (line) return line.replace(/,/g, '');
+    }
+    await page.waitForTimeout(1000);
+  }
+  return '';
+}
+
 interface Screen { screen: string }
 
 export default chapter('10-widgets-dashboards', {
@@ -254,17 +266,17 @@ export default chapter('10-widgets-dashboards', {
         await gotoDashboards(soar.page);
         await selectDashboard(soar.page, soc.TRIAGE_DASH);
         const after = soc.tilesOf(soc.TRIAGE_DASH);
-        const truth = soc.severityRecount();
-        const bars = await soc.readBars(soar.page);
+        const truth = openWorkRecount();
+        const shown = await triageNumber(soar.page);
         await soar.shot('fsa10-40-break-the-widget-dashboard');
         await cap(ctx).agent('fsa10-40-break-the-widget', held);
-        return { screen, seededBroken: before.some((t) => soc.namesField(t.settings, soc.RENAMED_TO)), stillBroken: after.some((t) => soc.namesField(t.settings, soc.RENAMED_TO)), bars, truth };
+        return { screen, seededBroken: before.some((t) => soc.namesOpenWorkBroken(t.settings)), stillBroken: after.some((t) => soc.namesOpenWorkBroken(t.settings)), shown, truth };
       },
-      verify: (e: { screen: string; seededBroken: boolean; stillBroken: boolean; bars: Record<string, number>; truth: soc.SeverityTruth }) => [
+      verify: (e: { screen: string; seededBroken: boolean; stillBroken: boolean; shown: string; truth: OpenWork }) => [
         ...mustNot(e.screen, FELL_BACK_TO_HANDS, 'the agent fell back to doing the repair by hand'),
-        ...(e.seededBroken ? [] : ['the seeded tile does not name the renamed field: the break did not land']),
-        ...(e.stillBroken ? ['the tile still names the renamed field after the repair'] : []),
-        ...soc.barsMismatch(e.bars, e.truth).map((m) => `the repaired tile does not show the recount (${m})`),
+        ...(e.seededBroken ? [] : [`the seeded tile does not save ${soc.OPEN_WORK_BROKEN_FIELD}: the break did not land`]),
+        ...(e.stillBroken ? [`the tile still saves ${soc.OPEN_WORK_BROKEN_FIELD} after the repair`] : []),
+        ...(e.shown === String(e.truth.expected) ? [] : [`the repaired tile shows ${e.shown || 'nothing'}, not the recount of the open-work filters (${e.truth.expected})`]),
       ],
     },
     'fsa10-90-remove-widgets': {

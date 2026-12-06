@@ -2,20 +2,20 @@
 title: Break a Widget and Fix It
 linkTitle: Break It and Fix It
 weight: 40
-description: "A dashboard tile stops working after a field is renamed. The agent finds the broken field from the page, repairs the tile in place and proves the bars are back. Works with FortiAgent and Claude Code."
+description: "A dashboard tile stops working after a field is renamed. The agent finds the broken field from the page, repairs the tile in place and proves the number is back. Works with FortiAgent and Claude Code."
 ---
 
 Dashboards break quietly. A widget keeps the field names it was saved with. When an admin renames a field, or a module changes, the tile still asks for the old name, and the page shows an error where the numbers should be.
 
-In this page the box is set up with that break on purpose. The **Agent Lab Triage Board** dashboard has a copy of the **Severity 24h** tile whose saved filter names a field called `severityLevel`. The alerts module has no such field, so the tile shows an error. Your agent's job is to find the broken field, repair the tile and prove the bars are back.
+In this page the box is set up with that break on purpose. The **Agent Lab Triage Board** dashboard has a copy of the **Open Work** tile whose saved alerts filter names a field called `alertStatus`. The alerts module has no such field; it is called `status`. The tile shows an error where the open-work number should be. Your agent's job is to find the broken field, repair the tile and prove the number is back.
 
 Give your agent this prompt:
 
 ```text
 The dashboard "Agent Lab Triage Board" has a tile that shows an error where
-its severity bars should be. Find out why it fails, and fix the tile in place
-so the bars show again. Tell me the field name the tile was asking for, the
-name the box really uses, and the change you made. Then prove the bars are back
+its open-work number should be. Find out why it fails, and fix the tile in place
+so the number shows again. Tell me the field name the tile was asking for, the
+name the box really uses, and the change you made. Then prove the number is back
 on the dashboard.
 ```
 
@@ -44,9 +44,9 @@ The dashboard after the repair, in FortiSOAR:
 <!-- capture: fsa10-40-break-the-widget-dashboard -->
 ![fsa10-40-break-the-widget-dashboard](fsa10-40-break-the-widget-dashboard.png?height=600px)
 
-Check the repair yourself. Open **Dashboards**, then **Agent Lab Triage Board**. Before the fix the tile shows an error. After the fix it shows the same bars as **Agent Lab SOC Severity** from page 2. Then ask the agent one more question: what would have caught this before a user saw it? A good answer names a check that reads each tile's field names against the module's fields after a change.
+Check the repair yourself. Open **Dashboards**, then **Agent Lab Triage Board**. Before the fix the tile shows an error. After the fix it shows the same number as the **Agent Lab Open Work** tile from page 1. Then ask the agent one more question: what would have caught this before a user saw it? A good answer names a check that reads each tile's field names against the module's fields after a change.
 
-**You are done when:** the **Agent Lab Triage Board** tile shows severity bars again, the bars match the **Agent Lab SOC Severity** dashboard, and the agent names the renamed field and the field the box uses.
+**You are done when:** the **Agent Lab Triage Board** tile shows the open-work number again, the number matches the **Agent Lab Open Work** tile, and the agent names the broken field and the field the box uses.
 
 ## What can vary between runs
 
@@ -55,7 +55,7 @@ Check the repair yourself. Open **Dashboards**, then **Agent Lab Triage Board**.
 | The agent guesses the new name before it reads the module's fields | Some agents go straight to a likely name. Ask it to list the alerts fields and check its guess. |
 | The agent rebuilds the widget instead of editing the tile | Both can work. Ask for the tile to be repaired in place if you want the same placement. |
 | The agent says the error is a missing record or a permissions problem | The page shows the error text, but the cause is the field name. Ask the agent to read the tile's saved settings and the module's fields, then compare. |
-| The bars show, but the agent says it changed a different field too | Only the field that was renamed should change. Ask the agent to show the settings it saved, and compare them with the ones before. |
+| The number shows, but the agent says it changed a different field too | Only the field that was renamed should change. Ask the agent to show the settings it saved, and compare them with the ones before. |
 
 ## Troubleshooting
 

@@ -219,18 +219,44 @@ export function removeLedgerWidgets(): void {
   fs.rmSync(file);
 }
 
+/** The alerts field the Open Work tile's saved source filter uses, and the name the broken copy saves instead (no such field). */
+export const OPEN_WORK_FIELD = 'status';
+export const OPEN_WORK_BROKEN_FIELD = 'alertStatus';
+/** Whether a tile's saved settings name the broken field. */
+export const namesOpenWorkBroken = (settings: unknown): boolean => JSON.stringify(settings).includes(`"${OPEN_WORK_BROKEN_FIELD}"`);
+
+/** Whether the box rejects a query on the field: the same check a tile's saved filter goes through when it renders. */
+function fieldRejected(module: string, field: string): boolean {
+  try {
+    const r = toolkit('query_records', { module, filters: [{ field, operator: 'nin', value: ['x'] }], limit: 1 });
+    return Boolean((r as { error?: unknown }).error);
+  } catch {
+    return true;
+  }
+}
+
 /**
- * The break-and-fix page's seed: a copy of the severity tile whose saved settings name the field the box no longer has
- * (`severity` renamed to `severityLevel`), placed on the triage board. It is an arrange step, not the agent's work.
+ * The break-and-fix page's seed: a copy of the Open Work tile whose saved alerts source filter names a field the box does
+ * not have (`status` saved as `alertStatus`), placed on the triage board. The copy is read back and the box must reject the
+ * saved field before the agent runs; otherwise the seed throws. Arrange only, not the agent's work.
  */
 export function seedBrokenTile(scratch: { track(ref: { kind: string; id: string; label?: string }): void } | undefined, kind: string): void {
-  const source = tilesOf(SEVERITY_DASH).find((t) => !isBuiltIn(t.type));
-  if (!source) throw new Error(`${SEVERITY_DASH} has no severity tile: the build page (02) must pass before this seed can run`);
+  const source = tilesOf(OPEN_WORK).find((t) => t.type.startsWith('openWorkCount') && Array.isArray((t.settings.sources)));
+  if (!source) throw new Error(`${OPEN_WORK} has no open-work tile with saved sources: the build page (01) must pass before this seed can run`);
   try { toolkit('delete_dashboard', { dashboard: TRIAGE_DASH, confirm: true }); } catch { /* absent already */ }
+  const config = JSON.parse(JSON.stringify(source.settings)) as { wid?: string; sources: Array<{ module: string; query: { filters: Array<{ field: string }> } }> };
+  delete config.wid;
+  for (const src of config.sources) {
+    if (src.module !== 'alerts') continue;
+    for (const f of src.query.filters) if (f.field === OPEN_WORK_FIELD) f.field = OPEN_WORK_BROKEN_FIELD;
+  }
   const [name, version] = [source.type.replace(/-\d+\.\d+\.\d+$/, ''), (source.type.match(/-(\d+\.\d+\.\d+)$/) ?? [])[1]];
-  const broken = renameField(source.settings) as Record<string, unknown>;
-  const placed = toolkit('place_widget', { dashboard: TRIAGE_DASH, widget: name, version, title: 'Severity (triage)', config: broken, confirm: true });
+  const placed = toolkit('place_widget', { dashboard: TRIAGE_DASH, widget: name, version, title: 'Open work (triage)', config, confirm: true });
   scratch?.track({ kind, id: String(placed.uuid), label: TRIAGE_DASH });
+  // Read back: the saved filter must name the broken field, and the box must reject it.
+  const seeded = tilesOf(TRIAGE_DASH).find((t) => JSON.stringify(t.settings).includes(`"${OPEN_WORK_BROKEN_FIELD}"`));
+  if (!seeded) throw new Error(`seed read-back: ${TRIAGE_DASH} has no tile that saves ${OPEN_WORK_BROKEN_FIELD}`);
+  if (!fieldRejected('alerts', OPEN_WORK_BROKEN_FIELD)) throw new Error(`seed is not broken: the box accepts ${OPEN_WORK_BROKEN_FIELD} on alerts`);
 }
 
 /**

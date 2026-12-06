@@ -137,7 +137,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
           onQuestion: labOrRecommended,
         });
         log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
-        const stillBroken = soc.tilesOf(soc.TRIAGE_DASH).some((t) => soc.namesField(t.settings, soc.RENAMED_TO));
+        const stillBroken = soc.tilesOf(soc.TRIAGE_DASH).some((t) => soc.namesOpenWorkBroken(t.settings));
         expect(stillBroken, `${soc.TRIAGE_DASH} still names the renamed field after the repair`).toBeFalsy();
         await shot(app, 'fsa10-40-break-the-widget-fortiagent');
       });

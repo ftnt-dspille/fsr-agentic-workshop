@@ -14,9 +14,11 @@ Give your agent this prompt:
 ```text
 Put my two SOC widgets on one dashboard called "Agent Lab SOC Overview": the
 open-work number from "Agent Lab Open Work" on the left, and the severity bars
-from "Severity 24h" on the right. If one of the two widgets is not installed on
-this box, tell me which one and stop. Otherwise build the dashboard, open it, and
-tell me what each tile shows and where it gets its numbers.
+from "Severity 24h" on the right. Open work means open alerts (status not Closed)
+plus open incidents (status not Resolved and not Closed). If one of the two
+widgets is not installed on this box, tell me which one and stop. Otherwise build
+the dashboard, open it, and tell me what each tile shows and where it gets its
+numbers.
 ```
 
 <!-- step: fsa10-30-assemble-dashboard -->
