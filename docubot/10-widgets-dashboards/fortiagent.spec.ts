@@ -131,7 +131,24 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
         });
         log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
         // A turn that proposes no change is answered in text: log that reply, so a failure says what the agent said.
-        if (!r.sheets.length) log(`no card; the newest turn: ${(await app.lastTurnText()).slice(0, 2000)}`);
+        let lastText = await app.lastTurnText();
+        // Observed failure: the agent wrote the create_dashboard call out as JSON text instead of calling the tool,
+        // so no card appeared. One nudge asks it to make the call; the approval rules above still gate it.
+        if (!r.sheets.length && /mcp__fortisoar__create_dashboard|"name"\s*:\s*"mcp__/.test(lastText)) {
+          log(`no card; the turn wrote the tool call as text. Sending one nudge to call the tool.`);
+          await app.send('Do not write the tool call out as text. Make the change now by calling the create_dashboard tool with the dashboard "Agent Lab SOC Overview" and the two widgets, then open it.');
+          const r2 = await app.runTurn({
+            allow: allowOnly([
+              [/place_widget|update_dashboard|create_dashboard/, (i) => i.dashboard === soc.OVERVIEW_DASH || i.name === soc.OVERVIEW_DASH],
+              [/delete_dashboard/, (i) => i.dashboard === soc.OVERVIEW_DASH],
+            ]),
+            onSheet: async () => 'approve',
+            onQuestion: labOrRecommended,
+          });
+          log(`nudge: cards ${r2.sheets.length}, approved ${r2.answers.filter((a) => a === 'approve').length}`);
+          lastText = await app.lastTurnText();
+        }
+        if (!soc.tilesOf(soc.OVERVIEW_DASH).length) log(`no dashboard; the newest turn: ${lastText.slice(0, 2000)}`);
         expect(soc.tilesOf(soc.OVERVIEW_DASH).length, `${soc.OVERVIEW_DASH} has fewer than two tiles`).toBeGreaterThanOrEqual(2);
         await shot(app, 'fsa10-30-assemble-dashboard-fortiagent');
       });
