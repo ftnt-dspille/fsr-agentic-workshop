@@ -198,7 +198,8 @@ export function ledgerNames(): string[] {
 
 /** Teardown for the dashboards the FortiAgent spec makes (it has no scratch ledger): delete by name, then read back. */
 export function removeChapterDashboards(): void {
-  const names = [SEVERITY_DASH, OVERVIEW_DASH, TRIAGE_DASH];
+  // The Open Work dashboard is this chapter's too (step 13 makes it): its tile holds a ledger widget, so it goes first.
+  const names = [SEVERITY_DASH, OVERVIEW_DASH, TRIAGE_DASH, OPEN_WORK];
   for (const dashboard of names) {
     try { toolkit('delete_dashboard', { dashboard, confirm: true }); } catch { /* absent already */ }
   }
@@ -212,9 +213,12 @@ export function removeLedgerWidgets(): void {
   if (!fs.existsSync(file)) return;
   const want = JSON.parse(fs.readFileSync(file, 'utf8')) as Array<{ name: string; uuid: string }>;
   if (!want.length) return;
-  const left = JSON.parse(execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', WIDGET_PY, 'remove', ...want.map((w) => w.uuid)],
-    { encoding: 'utf8', env: pyfsrEnv(), timeout: 120_000 }));
-  const stuck = left.filter((w: { uuid: string }) => want.some((x) => x.uuid === w.uuid));
+  // Remove only what is still installed: the box answers a batch that names an already-removed widget with a 500.
+  const live = new Set(installedWidgets().map((w) => w.uuid));
+  const present = want.filter((w) => live.has(w.uuid)).map((w) => w.uuid);
+  if (present.length) execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', WIDGET_PY, 'remove', ...present], { encoding: 'utf8', env: pyfsrEnv(), timeout: 120_000 });
+  const left = installedWidgets();
+  const stuck = left.filter((w) => want.some((x) => x.uuid === w.uuid));
   if (stuck.length) throw new Error(`widget teardown: still installed after remove: ${stuck.map((w: { name: string; version: string }) => `${w.name}-${w.version}`).join(', ')}`);
   fs.rmSync(file);
 }

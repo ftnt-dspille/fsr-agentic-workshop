@@ -282,7 +282,9 @@ export default chapter('10-widgets-dashboards', {
     'fsa10-90-remove-widgets': {
       run: async () => {
         // Teardown for the widgets this chapter's runs installed (the ledger), with a read-back: anything left throws.
+        // Dashboards first: a ledger widget placed on one of them cannot be removed while the placement exists.
         const names = soc.ledgerNames();
+        soc.removeChapterDashboards();
         soc.removeLedgerWidgets();
         const left = soc.installedWidgets().filter((w) => names.includes(w.name));
         return { left: left.map((w) => `${w.name}-${w.version}`) };

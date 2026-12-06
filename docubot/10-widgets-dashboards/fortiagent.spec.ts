@@ -46,7 +46,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
     try {
       await proof.assertManual();
 
-      await test.step(STEP, async () => {
+      await test.step('fsa10-13-dashboard-widget-fortiagent', async () => {
         if (!shouldRunStep(STEP)) return;
         try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
         // As chapter.spec.ts: three cases (two open), so the agent has cases to count and no reason to make its own.
