@@ -34,6 +34,18 @@ const P03 = '03-contain-and-retest';
 const P04 = '04-undo-and-clean-up';
 const P05 = '05-enrich-with-fortianalyzer';
 const P06 = '06-approval-gated-containment';
+const P07 = '07-scheduled-faz-sweep';
+const P08 = '08-fortimanager-faz-crosscheck';
+const SWEEP_PLAYBOOK = 'Agent Lab FAZ Sweep';
+const SWEEP_SCHEDULE = 'Agent Lab FAZ Sweep';
+const SWEEP_ALERT_PREFIX = 'Agent Lab Sweep';
+
+/** Remove the sweep's schedule, playbook and alerts before a step, so each run starts from the same state (belt and braces). */
+function clearSweep(): void {
+  try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE, confirm: true }); } catch { /* absent is the wanted state */ }
+  removeNamed('workflows', SWEEP_PLAYBOOK);
+  labSeed('delete-prefix', 'alerts', 'name', SWEEP_ALERT_PREFIX);
+}
 const BRANCH2 = 'branch2';       // the device key (labconfig)
 const GATE_CONFIG = 'Branch2';   // the FortiGate connector configuration the calls name
 const GROUP = 'SOAR-Blocklist';
@@ -564,6 +576,79 @@ export default chapter('11-fabric-integrations', {
       verify: (e: { members: string[]; alertsLeft: number }) => [
         ...(JSON.stringify(e.members) === JSON.stringify([SEED]) ? [] : [`the group is ${JSON.stringify(e.members)}, not the seed alone`]),
         ...(e.alertsLeft === 0 ? [] : ['the test alert is still on the box after teardown']),
+      ],
+    },
+
+    // Page 07: a scheduled FortiAnalyzer sweep. Run 1 creates one alert per source and hour; run 2 in the same hour creates none.
+    'ch11-07-sweep': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        clearSweep();
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 1), [
+          { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(SWEEP_PLAYBOOK) },
+          { tool: 'schedule_playbook', args: { name: SWEEP_SCHEDULE }, required: true, check: (a) => (String(a.playbook ?? '') === SWEEP_PLAYBOOK ? undefined : `the schedule must run "${SWEEP_PLAYBOOK}"`) },
+          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 12 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|delete_schedule|trigger_schedule_now)\b/ });
+        await (ctx.capture as any).agent('ch11-07-sweep', held, { expect: [/Agent Lab FAZ Sweep/], redact: true });
+        return { plain, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
+      },
+      verify: (e: { plain: string; alerts: number }) => [
+        ...(CLIENT_API_ERROR.test(e.plain) ? ['the client hit an API error mid-turn (re-take)'] : []),
+        ...(e.alerts === 0 ? [] : [`the build must not raise an alert yet, found ${e.alerts}`]),
+      ],
+    },
+
+    // Page 07, turn 2: the schedule is already on the box; two runs in a short session, so the picture stays whole.
+    'ch11-07-runs': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        const before = alertsWithPrefix(SWEEP_ALERT_PREFIX).length;
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 2), [
+          { tool: 'trigger_schedule_now', args: { name: SWEEP_SCHEDULE }, required: true },
+          { ...alertNamed(SWEEP_ALERT_PREFIX) },
+          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
+        ], { nudge: 'Yes, run it again.', timeoutMs: 15 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml)\b/ });
+        await (ctx.capture as any).agent('ch11-07-runs', held, { expect: [/Agent Lab Sweep/], redact: true });
+        return { plain, before, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
+      },
+      verify: (e: { plain: string; before: number; alerts: number }) => [
+        ...(CLIENT_API_ERROR.test(e.plain) ? ['the client hit an API error mid-turn (re-take)'] : []),
+        ...(e.before === 0 && e.alerts === 1 ? [] : [`expected one sweep alert after two runs from none, found ${e.alerts} (before ${e.before})`]),
+      ],
+    },
+
+    'ch11-07-teardown': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 3), [
+          { tool: 'delete_schedule', args: { name: SWEEP_SCHEDULE, confirm: true }, required: true },
+          { tool: 'delete_record', args: { module: 'workflows', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
+          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 8 * 60 * 1000, rows: 130 });
+        await (ctx.capture as any).agent('ch11-07-teardown', held, { expect: [/Agent Lab/], redact: true });
+        clearSweep();
+        return { plain, alertsLeft: alertsWithPrefix(SWEEP_ALERT_PREFIX).length, playbooksLeft: namedLeft('workflows', SWEEP_PLAYBOOK) };
+      },
+      verify: (e: { alertsLeft: number; playbooksLeft: number }) => [
+        ...(e.alertsLeft === 0 ? [] : ['sweep alerts are still on the box after teardown']),
+        ...(e.playbooksLeft === 0 ? [] : ['the sweep playbook is still on the box after teardown']),
+      ],
+    },
+
+    // Page 08: read only. FortiManager (the device record) and FortiAnalyzer (the traffic) are read; nothing is written.
+    'ch11-08-crosscheck': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P08, 1), [
+          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
+          { tool: 'run_connector_operation', args: { connector: 'fortinet-fortimanager-json-rpc', confirm: false }, required: false, check: (a) => (String(a.operation ?? '').startsWith('get') || String(a.operation ?? '').startsWith('list') ? undefined : 'not a FortiManager read') },
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 8 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit)\b/ });
+        await (ctx.capture as any).agent('ch11-08-crosscheck', held, { expect: [/Branch1/], redact: true });
+        return { plain };
+      },
+      verify: (e: { plain: string }) => [
+        ...(CLIENT_API_ERROR.test(e.plain) ? ['the client hit an API error mid-turn (re-take)'] : []),
+        ...(/changed nothing|read only|read-only/i.test(e.plain) ? [] : ['the agent did not say it changed nothing']),
       ],
     },
   },
