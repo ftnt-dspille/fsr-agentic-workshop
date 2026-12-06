@@ -27,8 +27,8 @@
 //                          the enrich_indicator tool fired (spends FortiAI credits).
 //                          Uses the built-in SOC Framework server the chat already
 //                          has, so it does NOT need the DeepWiki grant. Point
-//                          REPUTATION_IP at an IP VirusTotal currently rates
-//                          (default 204.168.212.68 - live verdicts age out).
+//                          REPUTATION_IP to override the documentation-range example
+//                          (default 198.51.100.23; VirusTotal may have no record of it).
 //
 // Authored offline from the pre-docubot spec tools/e2e/captures/ch05.spec.js.
 // Live-only (needs the box). Verify one spec at a time through Playwright
@@ -68,8 +68,8 @@ const AGENT = process.env.DOCUBOT_CH05_AGENT || 'Alert Investigation';
 // fsa05-05 proves a granted tool runs, in-domain, through the chat. The chat is
 // domain-guarded, so it will not ask an off-domain remote server (DeepWiki); it
 // WILL enrich an indicator with the built-in SOC Framework enrich_indicator tool.
-// REPUTATION_IP must be an IP VirusTotal currently rates (live IPs de-list).
-const REPUTATION_IP = process.env.REPUTATION_IP || '204.168.212.68';
+// REPUTATION_IP defaults to a documentation-range address (RFC 5737), so no public IP appears on screen.
+const REPUTATION_IP = process.env.REPUTATION_IP || '198.51.100.23';
 const QUESTION = `What is the reputation of the IP ${REPUTATION_IP}? Use your tools to enrich this indicator.`;
 
 test('chapter 5 - register MCP servers', async ({ gui, capture }) => {
@@ -266,15 +266,9 @@ test('chapter 5 - register MCP servers', async ({ gui, capture }) => {
       // refresh REPUTATION_IP to one VirusTotal currently rates malicious.
       // Assert on the ANSWER bubble; the question itself says "reputation".
       expect(answer).toMatch(/virustotal|fortiguard|malicious|phishing|command-and-control|malware|categor/i);
-      // The PUBLIC threat IP is deliberately on screen: the question bubble is the
-      // page's own example question with <ip> filled in. The scan can't tell a
-      // public IP from a lab one, so allow exactly this IP (scrubSkip's categories
-      // govern the secret scan, not the OCR gate). The lab box address is still
-      // guarded by the sensitive-term category (the base-URL host).
-      await capture.shot(soar, 'fsa05-05-chat-runs-tool-answer', {
-        scrubSkip: ['ip-address', 'date-or-time'],
-        ocrAllow: [new RegExp(REPUTATION_IP.replace(/\./g, '\\.'))],
-      });
+      // The question bubble carries the documentation-range example IP (198.51.100.x), which the
+      // scrub gate allows; only dates are skipped.
+      await capture.shot(soar, 'fsa05-05-chat-runs-tool-answer', { scrubSkip: ['date-or-time'] });
 
       // Prove the tool actually fired: the latest Chat Assistant trace must carry a
       // TOOL span for enrich_indicator. Read through the app's own session.

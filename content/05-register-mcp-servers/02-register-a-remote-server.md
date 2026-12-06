@@ -78,13 +78,9 @@ The enrichment playbooks the box ships answer IP questions with VirusTotal, and 
 <!-- capture: fsa05-04b-virustotal-config -->
 ![fsa05-04b-virustotal-config](fsa05-04b-virustotal-config.png?height=600px)
 
-{{% notice note %}}
-Live verdicts age out. If the answer says "no reputation available", pick an IP that VirusTotal currently rates as malicious, for example a known command-and-control address.
-{{% /notice %}}
-
 1. Open any alert's detail page.
 2. Open the **AI Assistant**.
-3. Ask: `What is the reputation of the IP <ip>? Use your tools to enrich this indicator.` Replace `<ip>` with a rated IP, for example a known command-and-control address.
+3. Ask: `What is the reputation of the IP <ip>? Use your tools to enrich this indicator.` Replace `<ip>` with the example address `198.51.100.23`, a documentation-range address that is safe to show.
 4. Read the answer. It names VirusTotal and gives a verdict.
 5. Open the trace for the answer. Find the **enrich_indicator** tool call.
 
