@@ -607,8 +607,6 @@ You don't have to leave the chat to answer the gate. FortiAgent can start the pl
 Run Agent Lab - Contain IP (with Approval) for 203.0.113.99.
 ```
 
-<!-- step: fsa10-11b-approval-chat -->
-
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
 Send the prompt in a new FortiAgent chat. FortiAgent asks before it starts the run: approve. The run pauses at **Approve Containment**, and FortiAgent shows you the approval's question and asks which option you want: answer **Reject**. It asks again before it sends your answer: approve that card. It then reads the run back.
