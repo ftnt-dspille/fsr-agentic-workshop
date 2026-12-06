@@ -19,12 +19,12 @@ Give your agent this prompt:
 
 ```text
 Build me a FortiSOAR connector that fetches a random dad joke from the public
-icanhazdadjoke.com API. Scaffold it as agentlab-dadjoke with the pyfsr connector
-CLI, then implement a get_joke operation that GETs https://icanhazdadjoke.com
-with an Accept: application/json header and returns the joke text. Keep the
-scaffold's server configuration field and use it as the base URL. Keep
-info.json's operation list in sync with operations.py. Show me the diff of what
-you changed.
+icanhazdadjoke.com API. Scaffold it as agentlab-dadjoke, then implement a get_joke
+operation that GETs https://icanhazdadjoke.com with an Accept: application/json
+header and returns the joke text. The connector's server URL configuration field
+must be named server, and both the health check and get_joke must read that field
+as the base URL. Keep info.json's operation list in sync with operations.py. Show
+me the diff of what you changed.
 ```
 
 <!-- step: fsa09-03-scaffold-connector -->
@@ -110,6 +110,8 @@ Send the prompt in the same FortiAgent chat. Running an operation is a change ca
 ![fsa09-05-run-own-connector-fortiagent](fsa09-05-run-own-connector-fortiagent.png?height=600px)
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
+<!-- capture: fsa09-05-run-own-connector-joke -->
+![fsa09-05-run-own-connector-joke](fsa09-05-run-own-connector-joke.png?height=600px)
 {{% /tab %}}
 {{% /tabs %}}
 

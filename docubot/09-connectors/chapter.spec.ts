@@ -49,10 +49,12 @@ test.describe.configure({ mode: 'serial' });
 const DEC = String.raw`(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
 const PACKAGE_SHELL = { segments: [String.raw`pyfsr connector package ${DADJOKE}${DEC}`, String.raw`ls(?: -[a-zA-Z]+)?(?: [\w./*-]+)*${DEC}`] };
 
-// The calls that save a connector's configuration. Each is a write Claude's own prompt asks about; the hook denies any other.
-const configTools = (connector: string): Allowed[] =>
-  ['setup_connector', 'upsert_connector_configuration', 'create_connector_configuration', 'update_connector_configuration', 'set_default_connector_config']
-    .map((tool) => ({ tool, args: { connector }, required: 'configure' }));
+// The call that saves a connector's configuration: setup_connector (the toolkit's one configuration tool; its
+// `confirm` argument is the approval). The hook denies any other tool that writes a configuration.
+const configTools = (connector: string): Allowed[] => [{
+  tool: 'setup_connector', args: { confirm: true }, anyTarget: true, required: 'configure',
+  check: (a) => (a.connector === connector ? undefined : `the configuration is not ${connector}`),
+}];
 
 test('chapter 9 — connectors', async ({ gui, capture, page }) => {
   // fsa09-06 and -07 are one conversation (the second prompt says "this connector").
@@ -115,8 +117,8 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // running the old code, so the health check reads stale).
     fs.rmSync(conndir, { recursive: true, force: true });
     labSeed('reset-connector', DADJOKE);
-    // 180 rows: a long build turn is stretched past the default height and the TUI repaints its transcript (the picture's guard refuses that).
-    buildAgent = await laptopAgentReal(null, { rows: 180 });
+    // 220 rows: the long build turn stretches the window past its height and the TUI repaints its transcript (the picture's guard refuses that; 2026-12-06 it stretched 180 to 194).
+    buildAgent = await laptopAgentReal(null, { rows: 220 });
     const agent = buildAgent;
     const screen = await agent.turn(promptFor('09-connectors', '02-build-a-connector', 1));
     await capture.agent('fsa09-03-scaffold-connector', agent.real);   // carried into fsa09-05 (its "this connector" prompt)
@@ -136,9 +138,14 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     const fieldIsServer = (): boolean =>
       (((JSON.parse(fs.readFileSync(path.join(conndir, 'info.json'), 'utf8')).configuration ?? {}).fields ?? []) as Array<{ name?: string }>)
         .some((f) => f.name === 'server');
+    const fnBody = (name: string): string =>
+      opsSource().match(new RegExp(`def ${name}\\b[\\s\\S]*?(?=\\ndef |$)`))?.[0] ?? '';
+    // A handler reads the server field either itself or through the shared request helper
+    // (the scaffold's check_health is `_request(...)`; the helper reads the field).
     const fnReadsServer = (fn: string): boolean => {
-      const m = opsSource().match(new RegExp(`def ${fn}\\b[\\s\\S]*?(?=\\ndef |$)`));
-      return !!m && /['"]server['"]/.test(m[0]);
+      const body = fnBody(fn);
+      if (/['"]server['"]/.test(body)) return true;
+      return /\b_request\(/.test(body) && /['"]server['"]/.test(fnBody('_request'));
     };
     if (!fieldIsServer() || !fnReadsServer('check_health') || !fnReadsServer('get_joke')) {
       await agent.turn(
