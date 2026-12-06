@@ -110,8 +110,6 @@ Send the prompt in the same FortiAgent chat. Running an operation is a change ca
 ![fsa09-05-run-own-connector-fortiagent](fsa09-05-run-own-connector-fortiagent.png?height=600px)
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
-<!-- capture: fsa09-05-run-own-connector-joke -->
-![fsa09-05-run-own-connector-joke](fsa09-05-run-own-connector-joke.png?height=600px)
 {{% /tab %}}
 {{% /tabs %}}
 
