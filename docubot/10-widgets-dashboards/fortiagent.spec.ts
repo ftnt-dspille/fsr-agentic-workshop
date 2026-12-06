@@ -76,6 +76,13 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
         const d = toolkit('get_dashboard', { dashboard: OPEN_WORK });
         const tiles = (d.rows ?? []).flatMap((row: any) => (row.columns ?? []).flatMap((c: any) => c.tiles ?? []));
         expect(tiles.length, `no tile on ${OPEN_WORK}`).toBeGreaterThan(0);
+        // config_saved: the widget the agent placed keeps its module config (the sources of both modules). Read from the dashboard's
+        // own widgets, not by widget name: the agent names its widget (openWorkTotal or openWork), and a name lookup misses the other.
+        const full = toolkit('get_dashboard', { dashboard: OPEN_WORK, full: true });
+        // The stored widgets (with their config) are under config.rows; the top-level rows hold the tiles without it.
+        const placed = ((full.config?.rows ?? []) as any[]).flatMap((row) => (row.columns ?? []).flatMap((c: any) => c.widgets ?? c.tiles ?? []));
+        const sources: Array<{ module?: string }> = placed.flatMap((w: any) => w.config?.sources ?? []);
+        expect(sources.map((x) => x.module).sort(), 'the widget config does not keep both modules (config_saved false)').toEqual(['alerts', 'incidents']);
         await shot(app, STEP);
       });
 
@@ -90,6 +97,9 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
             [/scaffold_widget|bump_widget/, () => true],
             [/^bash$/, (i) => widgetShellOk(String(i.command ?? ''))],
             [/deploy_widget/, () => true],
+            // Its own renders of the widget it deployed (PNGs in the render folder: the view and the settings shot), so it can look at
+            // the result; nothing else is read.
+            [/^read$/i, (i) => /widget-render-[^/"]*\/[^/"]*\.png/.test(JSON.stringify(i))],
             [/place_widget|update_dashboard/, (i) => i.dashboard === soc.SEVERITY_DASH],
             [/create_dashboard/, (i) => i.name === soc.SEVERITY_DASH],
             // Its own dashboard only (a render check failed, so it rebuilds the one it made): any other delete is declined.
