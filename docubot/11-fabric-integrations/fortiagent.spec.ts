@@ -1,0 +1,224 @@
+// Chapter 11, FortiAgent tabs: the four wide-fabric labs (pages 05 to 08) driven in the FortiAgent desktop app, with the same
+// effect checks as chapter.spec.ts. Writes are approved only when they are the step's own (allowOnly); anything else is declined.
+// Setup is lib/fortiagent-page.ts. SPEND_AI=1.
+//   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
+//   DOCUBOT_ONLY_STEPS=fsa11-05-enrich-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
+//   <repo>/docubot/11-fabric-integrations/fortiagent.spec.ts
+import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
+import { withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
+import { labSeed, toolkit } from 'docubot/products/fortisoar';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, finishFortiagent } from '../lib/fortiagent-page';
+import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, namedLeft, removeNamed } from '../lib/fabric-labs';
+import { yamlNames } from '../lib/fsr-lab';
+
+const CHAPTER = '11-fabric-integrations';
+const P05 = '05-enrich-with-fortianalyzer';
+const P06 = '06-approval-gated-containment';
+const P07 = '07-scheduled-faz-sweep';
+const P08 = '08-fortimanager-faz-crosscheck';
+const IDS = ['fsa11-05-enrich-fortiagent', 'fsa11-05-teardown-fortiagent', 'fsa11-06-block-fortiagent', 'fsa11-06-group-check-fortiagent',
+  'fsa11-06-teardown-fortiagent', 'fsa11-07-sweep-fortiagent', 'fsa11-07-runs-fortiagent', 'fsa11-07-teardown-fortiagent', 'fsa11-08-crosscheck-fortiagent'];
+
+// Lab B (page 06): the test address and its containment group on Branch2. Same values as chapter.spec.ts.
+const GROUP = 'SOAR-Blocklist';
+const SEED = 'SOAR-blocklist-seed';
+const POLICY = 'SOAR-contain-deny';
+const GATE_CONFIG = 'Branch2';
+const LAB_B_IP = '198.51.100.77';
+const LAB_B_ALERT = 'Agent Lab Contain';
+// Lab C (page 07): the sweep playbook, its schedule and the alerts it raises.
+const SWEEP_PLAYBOOK = 'Agent Lab FAZ Sweep';
+const SWEEP_SCHEDULE = 'Agent Lab FAZ Sweep';
+const SWEEP_ALERT_PREFIX = 'Agent Lab Sweep';
+
+const log = stamp('fsa11-fortiagent');
+const passes = (check: (a: any) => string | undefined) => (i: Record<string, any>) => check(i) === undefined;
+const fazRead = (i: Record<string, any>) => i.connector === 'fortinet-fortianalyzer' && i.config === 'faz-branch' && /^start_and_fetch|^get_|^list_/.test(String(i.operation ?? ''));
+const gateRead = (i: Record<string, any>) => i.connector === 'fortigatev2' && i.config === GATE_CONFIG && /^get_/.test(String(i.operation ?? ''));
+const gateWrite = (ops: RegExp) => (i: Record<string, any>) => i.connector === 'fortigatev2' && i.config === GATE_CONFIG && ops.test(String(i.operation ?? ''));
+const fmgRead = (i: Record<string, any>) => i.connector === 'fortinet-fortimanager-json-rpc' && /^(json_rpc_get|get|list)/.test(String(i.operation ?? ''));
+
+// The members of the containment group on the gate (read through the toolkit, no change).
+function groupMembers(): string[] {
+  const out = toolkit('lookup_connector_operation', { connector: 'fortigatev2', operation: 'get_address_groups', config: GATE_CONFIG, params: { group_name: GROUP } });
+  const found: string[] = [];
+  const walk = (v: any) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') {
+      if (v.name === GROUP && Array.isArray(v.member)) found.push(...v.member.map((m: any) => String(m?.name ?? '')));
+      else Object.values(v).forEach(walk);
+    }
+  };
+  walk(out);
+  return found;
+}
+// Make the group hold the test address (a block through the same call the page asks for) or not hold it.
+const blockParams = { method: 'Policy Based', ip: [LAB_B_IP], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4' };
+function arrangeGroupHas(): void {
+  if (groupMembers().includes(LAB_B_IP)) return;
+  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'block_ip_new', config: GATE_CONFIG, params: { ...blockParams, is_new: true } });
+}
+function arrangeGroupClean(): void {
+  if (!groupMembers().includes(LAB_B_IP)) return;
+  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'unblock_ip', config: GATE_CONFIG, params: blockParams });
+}
+// Lab C: the sweep's schedule, playbook and alerts start from none.
+function clearSweep(): void {
+  try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE, confirm: true }); } catch { /* absent is the wanted state */ }
+  removeNamed('workflows', SWEEP_PLAYBOOK);
+  labSeed('delete-prefix', 'alerts', 'name', SWEEP_ALERT_PREFIX);
+}
+
+// FortiSOAR read tools (list, describe, get, search, find, verify, survey, lookup, compile) run without a card: they never change a record.
+const READ: [RegExp, (i: Record<string, any>) => boolean] = [/(?:^|__)(?:list_|describe_|get_|search_|find_|verify_|survey_|lookup_|query_|healthcheck_|record_timeline|compile_|build_playbook|playbook_yaml_reference)/, () => true];
+const LOOKUP_ONLY = (i: Record<string, any>) => /^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i.test(String(i.operation ?? ''));
+
+test.describe.configure({ mode: 'serial' });
+
+test('chapter 11 - fortiagent', async ({ capture }) => {
+  test.skip(!env.flag('SPEND_AI'), 'FortiAgent turns: set SPEND_AI=1');
+  test.skip(!IDS.some((id) => shouldRunStep(id)), 'no FortiAgent step selected');
+  test.setTimeout(90 * 60_000);
+  const shot = fortiagentShot(capture, { maskIps: true });
+  const server = prepareFortiagent(log);
+
+  await waitForFortiagentLock(() => withFortiagentApp(server, 'prompt', async (app, proof) => {
+    const turn = async (allow: ReturnType<typeof allowOnly>) => {
+      // The branch ADOM is named `branch` (lab A's FortiAnalyzer search); any other ADOM question takes the page's Recommended option.
+      const labQuestion = async (q: { prompt: string; options: { label: string }[] }) =>
+        (/\badom\b/i.test(q.prompt) && q.options.some((o) => o.label === 'branch') ? { answer: /^branch$/ } : recommended(q));
+      // A lab turn asks for many reads (the driver's default is 30 cards, then it declines the rest): the step's own writes must not be cut off.
+      const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: labQuestion, maxCards: 120 });
+      log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
+      return r;
+    };
+    try {
+      await proof.assertManual();
+
+      // Lab A (page 05): build the enrichment playbook and the test alert; the run comments on the alert.
+      if (shouldRunStep('fsa11-05-enrich-fortiagent')) await test.step('fsa11-05-enrich-fortiagent', async () => {
+        removeNamed('workflows', FAZ_PLAYBOOK);
+        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, P05, 1));
+        await turn(allowOnly([READ, 
+          [/publish_playbook/, passes(yamlNames(FAZ_PLAYBOOK))],
+          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(FAZ_ALERT_PREFIX)],
+          [/run_connector_operation/, fazRead],
+        ]));
+        expect(alertsWithPrefix(FAZ_ALERT_PREFIX).length, 'the test alert was not created').toBeGreaterThan(0);
+        await shot(app, 'fsa11-05-enrich-fortiagent');
+      });
+
+      // Lab A teardown: remove the playbook and the test alert, then read them back.
+      if (shouldRunStep('fsa11-05-teardown-fortiagent')) await test.step('fsa11-05-teardown-fortiagent', async () => {
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, P05, 2));
+        await turn(allowOnly([READ, 
+          [/delete_record/, (i) => i.confirm === true && ['alerts', 'workflows'].includes(String(i.module))],
+        ]));
+        removeNamed('workflows', FAZ_PLAYBOOK);
+        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        expect(namedLeft('workflows', FAZ_PLAYBOOK), 'the enrichment playbook is still on the box').toBe(0);
+        expect(alertsWithPrefix(FAZ_ALERT_PREFIX).length, 'a test alert is still on the box').toBe(0);
+        await shot(app, 'fsa11-05-teardown-fortiagent');
+      });
+
+      // Lab B (page 06): a test alert and one approved block of the test address in the containment group.
+      if (shouldRunStep('fsa11-06-block-fortiagent')) await test.step('fsa11-06-block-fortiagent', async () => {
+        arrangeGroupClean();
+        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, P06, 1));
+        await turn(allowOnly([READ, 
+          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(LAB_B_ALERT)],
+          [/run_connector_operation/, gateWrite(/^(block_ip_new|block_ip|update_address_group)$/)],
+          [/run_connector_operation/, gateRead],
+        ]));
+        expect(groupMembers(), `${LAB_B_IP} is not in ${GROUP} after the block`).toContain(LAB_B_IP);
+        await shot(app, 'fsa11-06-block-fortiagent');
+      });
+
+      // Lab B (page 06): a read of the group, no change.
+      if (shouldRunStep('fsa11-06-group-check-fortiagent')) await test.step('fsa11-06-group-check-fortiagent', async () => {
+        arrangeGroupHas();
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, P06, 2));
+        await turn(allowOnly([READ, [/run_connector_operation/, gateRead]]));
+        const members = groupMembers();
+        expect(members, `the seed member is missing from ${GROUP}`).toContain(SEED);
+        expect(members, `${LAB_B_IP} is not in ${GROUP}`).toContain(LAB_B_IP);
+        await shot(app, 'fsa11-06-group-check-fortiagent');
+      });
+
+      // Lab B teardown (page 06): unblock the test address and delete the test alert, then read the group back.
+      if (shouldRunStep('fsa11-06-teardown-fortiagent')) await test.step('fsa11-06-teardown-fortiagent', async () => {
+        arrangeGroupHas();
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, P06, 3));
+        await turn(allowOnly([READ, 
+          [/run_connector_operation/, gateWrite(/^unblock_ip$/)],
+          [/delete_record/, (i) => i.confirm === true && i.module === 'alerts'],
+        ]));
+        expect(groupMembers(), `${LAB_B_IP} is still in ${GROUP}: the agent did not unblock it`).not.toContain(LAB_B_IP);
+        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        expect(groupMembers(), `the group is not the seed alone`).toEqual([SEED]);
+        expect(alertsWithPrefix(LAB_B_ALERT).length, 'the test alert is still on the box').toBe(0);
+        await shot(app, 'fsa11-06-teardown-fortiagent');
+      });
+
+      // Lab C (page 07): build and publish the sweep and schedule it (disabled); the runs are the next step.
+      if (shouldRunStep('fsa11-07-sweep-fortiagent')) await test.step('fsa11-07-sweep-fortiagent', async () => {
+        clearSweep();
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, P07, 1));
+        await turn(allowOnly([READ, 
+          [/publish_playbook/, passes(yamlNames(SWEEP_PLAYBOOK))],
+          [/schedule_playbook/, (i) => String(i.playbook ?? '') === SWEEP_PLAYBOOK],
+          [/run_connector_operation/, fazRead],
+        ]));
+        expect(alertsWithPrefix(SWEEP_ALERT_PREFIX).length, 'the build raised an alert before the runs').toBe(0);
+        await shot(app, 'fsa11-07-sweep-fortiagent');
+      });
+
+      // Lab C (page 07): two runs of the schedule; the first creates one alert, the second none.
+      if (shouldRunStep('fsa11-07-runs-fortiagent')) await test.step('fsa11-07-runs-fortiagent', async () => {
+        const before = alertsWithPrefix(SWEEP_ALERT_PREFIX).length;
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, P07, 2));
+        await turn(allowOnly([READ, 
+          [/trigger_schedule_now/, (i) => String(i.name ?? '').startsWith(SWEEP_SCHEDULE)],
+          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(SWEEP_ALERT_PREFIX)],
+          [/run_connector_operation/, fazRead],
+        ]));
+        const after = alertsWithPrefix(SWEEP_ALERT_PREFIX).length;
+        expect(before === 0 && after === 1, `expected one sweep alert after two runs from none, found ${after} (before ${before})`).toBe(true);
+        await shot(app, 'fsa11-07-runs-fortiagent');
+      });
+
+      // Lab C teardown (page 07): delete the schedule, the playbook and the alerts, then read them back.
+      if (shouldRunStep('fsa11-07-teardown-fortiagent')) await test.step('fsa11-07-teardown-fortiagent', async () => {
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, P07, 3));
+        await turn(allowOnly([READ, 
+          [/delete_schedule/, (i) => String(i.name ?? '').startsWith(SWEEP_SCHEDULE)],
+          [/delete_record/, (i) => i.confirm === true && ['workflows', 'alerts'].includes(String(i.module))],
+        ]));
+        clearSweep();
+        expect(alertsWithPrefix(SWEEP_ALERT_PREFIX).length, 'sweep alerts are still on the box').toBe(0);
+        expect(namedLeft('workflows', SWEEP_PLAYBOOK), 'the sweep playbook is still on the box').toBe(0);
+        await shot(app, 'fsa11-07-teardown-fortiagent');
+      });
+
+      // Lab E (page 08): read only. FortiManager and FortiAnalyzer are read; nothing is written.
+      if (shouldRunStep('fsa11-08-crosscheck-fortiagent')) await test.step('fsa11-08-crosscheck-fortiagent', async () => {
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, P08, 1));
+        await turn(allowOnly([READ, [/run_connector_operation/, (i) => fazRead(i) || fmgRead(i) || LOOKUP_ONLY(i)]]));
+        await shot(app, 'fsa11-08-crosscheck-fortiagent');
+      });
+    } finally {
+      await finishFortiagent();
+    }
+  }, { log }));
+});

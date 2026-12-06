@@ -19,6 +19,11 @@ Using the FortiManager connector, look up the Branch1 FortiGate and tell me its 
 The agent reads FortiManager and FortiAnalyzer. It asks before any write, and this lab has no write in it, so you should see no approval card. If the agent asks for one, decline it and tell it the lab is read only.
 
 {{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+<!-- step: fsa11-08-crosscheck-fortiagent -->
+<!-- capture: fsa11-08-crosscheck-fortiagent -->
+![fsa11-08-crosscheck-fortiagent](fsa11-08-crosscheck-fortiagent.png?height=600px)
+{{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- step: ch11-08-crosscheck -->
 <!-- capture: ch11-08-crosscheck -->

@@ -15,7 +15,7 @@ The playbook writes only to the alert it runs on. It does not change the shared 
 Give your agent this prompt:
 
 ```text
-Build a playbook named "Agent Lab FAZ Enrichment" in the "Agent Lab" collection. When an alert whose name starts with "Agent Lab FAZ" is created, take the alert's source IP, pull the FortiAnalyzer traffic logs for that IP from our faz-branch configuration (the branch ADOM, the last 30 days), and add a comment to the alert that says how many log lines there were, the top destination IPs and the actions seen. Publish it. Then create an alert named "Agent Lab FAZ check" whose source IP is the source of the port scan alert from the red-team host (the one named "Internal port scanning"). Wait for the playbook run, then show me the comment it added and the run's result.
+Build a playbook named "Agent Lab FAZ Enrichment" in the "Agent Lab" collection. When an alert whose name starts with "Agent Lab FAZ" is created, take the alert's source IP, pull the FortiAnalyzer traffic logs for that IP using the FortiAnalyzer connection we already have set up (the branch ADOM, the last 30 days), and post the findings as a comment on the alert: how many log lines there were, the top destination IPs and the actions seen. Only add the comment; do not change the alert itself. Publish it. Then create an alert named "Agent Lab FAZ check" whose source IP is the source of the port scan alert from the red-team host (the one named "Internal port scanning"). Wait for the playbook run, then show me the comment it added and the run's result.
 ```
 
 The agent reads the port-scan alert, builds the playbook, publishes it and creates the test alert. Publishing and creating the alert are writes, so your agent asks before each one. Approve both.
