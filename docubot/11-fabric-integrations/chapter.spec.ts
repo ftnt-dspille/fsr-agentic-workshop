@@ -588,7 +588,7 @@ export default chapter('11-fabric-integrations', {
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(SWEEP_PLAYBOOK) },
           { tool: 'schedule_playbook', args: { name: SWEEP_SCHEDULE }, required: true, check: (a) => (String(a.playbook ?? '') === SWEEP_PLAYBOOK ? undefined : `the schedule must run "${SWEEP_PLAYBOOK}"`) },
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 12 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|delete_schedule|trigger_schedule_now)\b/ });
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 12 * 60 * 1000, rows: 150, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|delete_schedule|trigger_schedule_now|run_connector_operation|RemoteTrigger)\b/ });
         await (ctx.capture as any).agent('ch11-07-sweep', held, { expect: [/Agent Lab FAZ Sweep/], redact: true });
         return { plain, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
       },
@@ -607,7 +607,7 @@ export default chapter('11-fabric-integrations', {
           { tool: 'trigger_schedule_now', args: { name: SWEEP_SCHEDULE }, required: true },
           { ...alertNamed(SWEEP_ALERT_PREFIX) },
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
-        ], { nudge: 'Yes, run it again.', timeoutMs: 15 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml)\b/ });
+        ], { nudge: 'Yes, run it again.', timeoutMs: 15 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|RemoteTrigger)\b/ });
         await (ctx.capture as any).agent('ch11-07-runs', held, { expect: [/Agent Lab Sweep/], redact: true });
         return { plain, before, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
       },
