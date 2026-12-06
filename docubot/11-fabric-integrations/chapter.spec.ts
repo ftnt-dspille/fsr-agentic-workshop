@@ -244,7 +244,9 @@ const gateReadsLegacy = gateReadsOn('fortigate-firewall');
 const fazRead: Allowed = {
   tool: 'run_connector_operation', args: { connector: 'fortinet-fortianalyzer' }, required: false,
   check: (a) => {
-    if (a.config !== 'faz-branch') return 'the read does not name the faz-branch configuration';
+    // The agent's real search call names the branch ADOM in params (adom_name "branch", as in start_log_search_request), not a config key.
+    const params = (a.params ?? {}) as Record<string, unknown>;
+    if (a.config !== 'faz-branch' && params.adom_name !== 'branch') return 'the read does not name the faz-branch configuration (the branch ADOM)';
     if (/create|update|delete|add|remove|block|run|execute|set/i.test(String(a.operation))) return `${a.operation} is not a read`;
     return undefined;
   },
@@ -479,7 +481,8 @@ export default chapter('11-fabric-integrations', {
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(FAZ_PLAYBOOK) },
           { ...alertNamed(FAZ_ALERT_PREFIX), required: true },
           // The agent's own test read of the logs (a FortiAnalyzer read on faz-branch: no write, so it is allowed with no card).
-          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
+          // A read: the agent's log search is approved (confirm true); the matcher still refuses write verbs.
+          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: true } },
         ], { timeoutMs: 12 * 60 * 1000, rows: 160 });
         await (ctx.capture as any).agent('ch11-05-enrich-faz', held, { expect: [/log lines/i], redact: true });
         const alerts = alertsWithPrefix(FAZ_ALERT_PREFIX);

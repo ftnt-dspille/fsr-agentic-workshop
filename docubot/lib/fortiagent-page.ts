@@ -1,3 +1,4 @@
+import { OPERATOR_EMAIL_RE, UNALLOWED_IPV4_RE } from 'docubot';
 // Shared setup for the FortiAgent tab specs (chapters 7-10): install the toolkit's skills into FortiAgent, find the MCP
 // server that runs the pinned toolkit, the approval rule builder, the question policy, and the picture masks.
 // Driving, locking and rule restore stay in docubot's FortiagentApp / withFortiagentApp.
@@ -129,8 +130,10 @@ export const recommended = async (q: { options: { label: string }[] }) =>
 /** What FortiAgent and the agent print for a call the person declined or cancelled (tool rows and reply prose). */
 export const SHOWS_A_REFUSAL = /\b(?:was|were|got|been) (?:denied|declined|cancell?ed|rejected)\b|\b(?:denied|declined) at the approval\b|\bdeclined (?:a|one|the) step\b|\bstep declined\b|\boperation was denied\b|\bcheck denied\b|\byou (?:denied|declined|cancell?ed)\b/i;
 
-const EMAIL_MASK = /[\w.+-]+@[\w.-]+\.\w+/;
-const IPV4_MASK = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
+// Operator e-mail addresses (admin@example.com and other documentation addresses show) and IPv4 addresses outside the
+// allowed doc and topology ranges (the kit's one allow-list, docubot UNALLOWED_IPV4_RE).
+const EMAIL_MASK = OPERATOR_EMAIL_RE;
+const IPV4_MASK = new RegExp(UNALLOWED_IPV4_RE.source);
 
 /** The picture policy every FortiAgent tab uses: box host, login and home paths shown as placeholders. */
 export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown> }, o: { maskIps?: boolean } = {}) {

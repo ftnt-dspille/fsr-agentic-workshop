@@ -37,9 +37,6 @@ const OPEN_WORK = 'Agent Lab Open Work';
 const WIDGET_DEC = String.raw`(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
 // Claude Code tells every session to keep temporary files in its own scratchpad, so a widget build writes a
 // check script there; the policy refuses it (lab writes stay in the lab folder) and the agent carries on.
-// macOS temp paths on an agent's screen (its lab folder, the page check's screenshots), as each line shows them.
-const tempPaths = (screen: string): string[] =>
-  [...new Set(screen.match(/(?:\/private)?\/var\/folders\/[^\s)\]`'"]+|(?<![\w.~-])(?:\/private)?\/tmp\/[^\s)\]`'"]+/g) ?? [])];
 // The lab box's own name: an agent that checks where it deployed may print it in its answer.
 const labHostTerms = (): string[] => {
   const url = pyfsrEnv().FSR_BASE_URL ?? '';
@@ -120,9 +117,8 @@ export default chapter('10-widgets-dashboards', {
           { tool: 'update_dashboard', args: { dashboard: OPEN_WORK } },
         // A full widget build's transcript ran 615 rows; the picture must start at the prompt.
         ], { tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
-          // The answer names the lab folder and the render's temp files. Full redaction also refuses the widget's
-          // picklist ids as key-like tokens, so box only the temp paths the screen shows (each line's piece of them).
-          snap: (run) => run.real.snap({ startAt: promptStart(promptFor(CHAPTER, PAGE, 1)), lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }) });
+          // The answer names the lab folder and the render's temp files: temp paths show (not masked). The lab box's host is boxed.
+          snap: (run) => run.real.snap({ startAt: promptStart(promptFor(CHAPTER, PAGE, 1)), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }) });
         soc.ledgerNewWidgets(widgetsBefore);
         const placed = openWorkTile();
         const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: null as OpenWork | null, shown: '' };
@@ -175,7 +171,7 @@ export default chapter('10-widgets-dashboards', {
         const prompt = promptFor(CHAPTER, SOC_SEVERITY_PAGE, 1);
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), prompt, soc.buildAllowed(soc.SEVERITY_DASH), {
           tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
-          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }),
+          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
         });
         soc.ledgerNewWidgets(before);
         const placed = soc.tilesOf(soc.SEVERITY_DASH).find((t) => !soc.isBuiltIn(t.type));
@@ -217,7 +213,7 @@ export default chapter('10-widgets-dashboards', {
           { tool: 'update_dashboard', args: { dashboard: soc.OVERVIEW_DASH } },
         ], {
           tolerateDeny: WIDGET_POKES, timeoutMs: 20 * 60 * 1000, rows: 480,
-          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }),
+          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
         });
         const overview = soc.tilesOf(soc.OVERVIEW_DASH);
         if (overview.length) {
@@ -260,7 +256,7 @@ export default chapter('10-widgets-dashboards', {
           { tool: 'update_dashboard', args: { dashboard: soc.TRIAGE_DASH }, required: true },
         ], {
           tolerateDeny: WIDGET_POKES, timeoutMs: 20 * 60 * 1000, rows: 480, writeFiles: false, bash: WIDGET_SHELL,
-          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...tempPaths(run.real.term.plainScreen()), ...labHostTerms()] }),
+          snap: (run) => run.real.snap({ startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
         });
         const soar = await open(ctx);
         await gotoDashboards(soar.page);
