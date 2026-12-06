@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 // Chapter 10, FortiAgent tabs: the investigation page's staging and investigate prompts and the registered-MCP-tool lab,
 // driven in the FortiAgent desktop app with the same effect checks as chapter.spec.ts. Not here yet: the labs that save
 // files or need extra environment (repair, connector review, staging vs production) stay Claude Code only until FortiAgent's
@@ -27,7 +29,7 @@ const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent
   'fsa10-13-trigger-build-fortiagent', 'fsa10-13b-trigger-fix-fortiagent',
   'fsa10-14-connector-build-fortiagent', 'fsa10-14b-connector-fix-fortiagent',
   'fsa10-15-picklist-build-fortiagent', 'fsa10-15b-picklist-fix-fortiagent',
-  'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent'];
+  'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent', 'fsa10-11b-approval-chat-fortiagent'];
 
 const HEARTBEAT = 'Agent Lab heartbeat';
 const LOST = 'agentlab_lost_devices';
@@ -379,6 +381,44 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         expect(reply, 'the forensics answer does not name the playbook').toMatch(/Tag Agent Lab Alerts|playbook/i);
         expect(reply, 'the agent could not read the record history').not.toMatch(/couldn't|could not read/i);
         await shot(app, 'fsa10-09-record-forensics-fortiagent');
+      });
+
+      if (shouldRunStep('fsa10-11b-approval-chat-fortiagent')) await test.step('fsa10-11b-approval-chat-fortiagent', async () => {
+        // Arrange: lab 11's gated playbook, published from the page's own YAML (the lab before this one publishes it).
+        const page = fs.readFileSync(path.join(env.value('DOCUBOT_TARGET', ''), 'content', CHAPTER, `${LABS}.md`), 'utf8');
+        const block = page.split('```text\n').find((b) => b.includes('Contain IP (with Approval)') && b.includes('collection:'))!;
+        toolkit('publish_playbook', { yaml_text: block.slice(block.indexOf('collection:'), block.indexOf('```')) });
+        const IP = '203.0.113.99';
+        const blocked = () => rows(toolkit('find_records', { module: 'threat_intel_feeds', where: `value=${IP}` })).length > 0;
+        // Lab 11's approve run leaves the IP on the block list; this lab starts from a clean list.
+        for (const f of rows(toolkit('find_records', { module: 'threat_intel_feeds', where: `value=${IP}` }))) {
+          toolkit('delete_record', { module: 'threat_intel_feeds', ref: f.uuid ?? f['@id'], confirm: true });
+        }
+        expect(blocked(), `${IP} is still on the block list after the reset`).toBe(false);
+        await app.newChat();
+        let n = 1;
+        while (!promptFor(CHAPTER, LABS, n).startsWith('Run Agent Lab - Contain IP (with Approval) for')) n++;
+        await app.send(promptFor(CHAPTER, LABS, n));
+        // The run, then the student's own answer (Reject) and its send; nothing else.
+        await turn(allowOnly([
+          [/run_playbook/, (i) => JSON.stringify(i).includes('Contain IP (with Approval)') && JSON.stringify(i).includes(IP)],
+          [/answer_input/, (i) => /^reject$/i.test(String(i.option ?? ''))],
+        ]), async (q) => (q.options.some((o) => /^reject$/i.test(o.label)) ? { answer: /^reject$/i } : labOrRecommended(q)));
+        // FortiAgent puts the choice to the student, as a question card or as plain text. A card was answered above;
+        // a plain-text question gets the student's typed answer, in the same chat.
+        const answer = allowOnly([[/answer_input/, (i) => /^reject$/i.test(String(i.option ?? ''))]]);
+        const sent = async () => {
+          const r = await app.runTurn({ allow: answer, onSheet: async () => 'approve', onQuestion: labOrRecommended });
+          return r.answers.includes('approve');
+        };
+        if (/which do you|approve or reject|choose/i.test(await app.lastReply())) {
+          await app.send('Reject');
+          expect(await sent(), 'the agent did not send the Reject answer').toBe(true);
+        }
+        const reply = await app.lastReply();
+        expect(reply, 'the agent did not report the declined branch').toMatch(/declin/i);
+        expect(blocked(), 'the IP reached the block list after a reject').toBe(false);
+        await shot(app, 'fsa10-11b-approval-chat-fortiagent');
       });
     } finally {
       await app.cleanup();
