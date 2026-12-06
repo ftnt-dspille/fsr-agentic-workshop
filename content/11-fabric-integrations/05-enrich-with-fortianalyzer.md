@@ -1,0 +1,51 @@
+---
+title: "Enrich an alert with FortiAnalyzer logs"
+linkTitle: Enrich with FortiAnalyzer
+weight: 50
+description: "Have the agent build a playbook that pulls the FortiAnalyzer traffic logs for an alert's source IP and writes a summary back to the alert as a comment."
+tags: ["fabric"]
+---
+
+An alert tells you what FortiSOAR saw. The FortiAnalyzer logs tell you what that source did. In this lab the agent builds a playbook that runs when an alert is created, pulls the traffic logs for the alert's source IP from FortiAnalyzer, and writes a short summary onto the alert as a comment.
+
+The playbook writes only to the alert it runs on. It does not change the shared port-scan alert, and you remove the playbook and the test alert at the end of the lab.
+
+## 1. Build the enrichment playbook
+
+Give your agent this prompt:
+
+```text
+Build a playbook named "Agent Lab FAZ Enrichment" in the "Agent Lab" collection. When an alert whose name starts with "Agent Lab FAZ" is created, take the alert's source IP, pull the FortiAnalyzer traffic logs for that IP from our faz-branch configuration (the branch ADOM, the last 30 days), and add a comment to the alert that says how many log lines there were, the top destination IPs and the actions seen. Publish it. Then create an alert named "Agent Lab FAZ check" whose source IP is the source of the port scan alert from the red-team host (the one named "Internal port scanning"). Wait for the playbook run, then show me the comment it added and the run's result.
+```
+
+The agent reads the port-scan alert, builds the playbook, publishes it and creates the test alert. Publishing and creating the alert are writes, so your agent asks before each one. Approve both.
+
+{{% tabs groupid="agent" %}}
+{{% tab title="Claude Code" %}}
+<!-- step: ch11-05-enrich-faz -->
+<!-- capture: ch11-05-enrich-faz -->
+![ch11-05-enrich-faz](ch11-05-enrich-faz.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
+
+**You are done when:** the run of **Agent Lab FAZ Enrichment** on the test alert is **finished**, and the alert has a comment with a log-line count and the top destination IPs. The count and the destinations come from the FortiAnalyzer logs, not from the agent's memory.
+
+## 2. Check the comment on the alert
+
+Open the **Agent Lab FAZ check** alert in FortiSOAR and read its comments. The comment reads like this:
+
+**FortiAnalyzer traffic logs for the source (faz-branch, ADOM branch, last 30 days):** the line count, then the top destinations and the action counts.
+
+A search returns at most 1,000 log lines, so the counts are the first 1,000 lines the search found. For a busy source, the totals can be low.
+
+## 3. Remove what the lab created
+
+Give your agent this prompt:
+
+```text
+Remove the Agent Lab FAZ Enrichment playbook and every alert named "Agent Lab FAZ check". Read each back and tell me what is left. Leave the port-scan alert alone.
+```
+
+The agent removes the playbook and the test alert, then reads both back. Approve the removals, and nothing else.
+
+**You are done when:** the agent reports that no **Agent Lab FAZ Enrichment** playbook and no **Agent Lab FAZ check** alert is left, and the port-scan alert is unchanged.

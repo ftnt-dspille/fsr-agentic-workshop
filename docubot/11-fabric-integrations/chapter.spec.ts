@@ -21,16 +21,18 @@
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 11-fabric-integrations
 import { request, test, chromium } from '@playwright/test';
 import { chapter, env, expect, pollUntil, promptFor, skipStep, type StepCtx } from 'docubot';
-import { findAlert, fortisoar, fortisoarPolicy, openRecord, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
+import { findAlert, fortisoar, fortisoarPolicy, labSeed, openRecord, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { agentScreen, agentTurn } from '../lib/agentlab';
 import { approvedTurnOnce, type Allowed } from '../lib/approve';
-import { FELL_BACK_TO_HANDS, laptopAgent } from '../lib/fsr-lab';
+import { FELL_BACK_TO_HANDS, alertNamed, laptopAgent, yamlNames } from '../lib/fsr-lab';
+import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, approvedTurnBoxed, namedLeft, removeNamed } from '../lib/fabric-labs';
 
 const CHAPTER = '11-fabric-integrations';
 const P01 = '01-fire-an-attack';
 const P02 = '02-investigate-the-alert';
 const P03 = '03-contain-and-retest';
 const P04 = '04-undo-and-clean-up';
+const P05 = '05-enrich-with-fortianalyzer';
 const BRANCH2 = 'branch2';       // the device key (labconfig)
 const GATE_CONFIG = 'Branch2';   // the FortiGate connector configuration the calls name
 const GROUP = 'SOAR-Blocklist';
@@ -449,6 +451,56 @@ export default chapter('11-fabric-integrations', {
       },
       verify: (e: { members: string[] }) => [
         ...(JSON.stringify(e.members) === JSON.stringify([SEED]) ? [] : [`the group is ${JSON.stringify(e.members)}, not the seed alone`]),
+      ],
+    },
+
+    // Page 05: the agent builds an alert-triggered playbook that pulls the FortiAnalyzer traffic logs for the alert's source IP
+    // and comments the summary on the alert. Writes: publish the playbook, create the test alert named with the lab prefix.
+    'ch11-05-enrich-faz': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        // The page starts clean: no playbook or test alert left from an earlier run (the shared scan alert is never named).
+        removeNamed('workflows', FAZ_PLAYBOOK);
+        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P05, 1), [
+          { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(FAZ_PLAYBOOK) },
+          { ...alertNamed(FAZ_ALERT_PREFIX), required: true },
+          // The agent's own test read of the logs (a FortiAnalyzer read on faz-branch: no write, so it is allowed with no card).
+          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
+        ], { timeoutMs: 12 * 60 * 1000, rows: 160 });
+        await (ctx.capture as any).agent('ch11-05-enrich-faz', held, { expect: [/log lines/i], redact: true });
+        const alerts = alertsWithPrefix(FAZ_ALERT_PREFIX);
+        const comments = alerts.flatMap((a) => (toolkit('list_comments', { module: 'alerts', ref: a.uuid })?.comments ?? []).map((c: any) => String(c?.text ?? '')));
+        const run = toolkit('list_playbook_runs', { playbook: FAZ_PLAYBOOK, limit: 1 });
+        return { plain, alerts: alerts.map((a) => a.name), comments, lastRun: JSON.stringify(run) };
+      },
+      verify: (e: { plain: string; alerts: string[]; comments: string[]; lastRun: string }) => [
+        ...(CLIENT_API_ERROR.test(e.plain) ? ['the client hit an API error mid-turn (re-take)'] : []),
+        ...(FELL_BACK_TO_HANDS.test(e.plain) ? ['the agent gave up and asked the student to do it by hand'] : []),
+        ...(e.alerts.length ? [] : ['no test alert named with the lab prefix was created']),
+        ...(e.comments.some((c) => /log lines?/i.test(c) && /destination|8\.8\.8\.8|accept/i.test(c)) ? [] : ['no FortiAnalyzer summary comment on the test alert']),
+        ...(/"status":\s*"finished"/.test(e.lastRun) ? [] : ['the enrichment playbook run did not finish']),
+      ],
+    },
+
+    // The student's own teardown (page 05, section 3): remove the playbook and test alert, read back, then a hard delete and a
+    // read-back of this step's own, so nothing the page made is left behind.
+    'ch11-05-teardown': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P05, 2), [
+          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, required: 'teardown', check: (a) => (String(a.ref ?? '') && String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
+          { tool: 'delete_record', args: { module: 'workflows', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
+        ], { timeoutMs: 8 * 60 * 1000, rows: 160 });
+        await (ctx.capture as any).agent('ch11-05-teardown', held, { expect: [/left|removed|gone/i], redact: true });
+        // Belt and braces: the hard delete the spec owns, then the read-back that proves it.
+        removeNamed('workflows', FAZ_PLAYBOOK);
+        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        return { plain, playbooksLeft: namedLeft('workflows', FAZ_PLAYBOOK), alertsLeft: alertsWithPrefix(FAZ_ALERT_PREFIX).length };
+      },
+      verify: (e: { playbooksLeft: number; alertsLeft: number }) => [
+        ...(e.playbooksLeft === 0 ? [] : ['the enrichment playbook is still on the box after teardown']),
+        ...(e.alertsLeft === 0 ? [] : ['test alerts are still on the box after teardown']),
       ],
     },
   },
