@@ -148,7 +148,6 @@ hand.
 {{% tab title="FortiAgent" %}}
 Send the prompt in a new FortiAgent chat, and send the next three prompts in the same chat. FortiAgent asks before it publishes the playbook and before it creates the schedule: approve both.
 
-<!-- step: fsa10-07-schedule-and-prove-create-fortiagent -->
 <!-- capture: fsa10-07-schedule-and-prove-create-fortiagent -->
 ![fsa10-07-schedule-and-prove-create-fortiagent](fsa10-07-schedule-and-prove-create-fortiagent.png?height=600px)
 {{% /tab %}}
