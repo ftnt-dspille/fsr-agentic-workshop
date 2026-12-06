@@ -483,6 +483,8 @@ export default chapter('11-fabric-integrations', {
           // The agent's own test read of the logs (a FortiAnalyzer read on faz-branch: no write, so it is allowed with no card).
           // A read: the agent's log search is approved (confirm true); the matcher still refuses write verbs.
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: true } },
+          // The agent's own cleanup of the test alert it created in this turn: an alert whose name starts with the Lab A prefix only.
+          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, check: (a) => (String(a.module) === 'alerts' && String(toolkit('get_record', { module: 'alerts', ref: String(a.ref ?? '') })?.name ?? '').startsWith(FAZ_ALERT_PREFIX) ? undefined : 'the delete is not an Agent Lab FAZ alert') },
         ], { timeoutMs: 12 * 60 * 1000, rows: 160 });
         await (ctx.capture as any).agent('ch11-05-enrich-faz', held, { expect: [/log lines/i], redact: true });
         const alerts = alertsWithPrefix(FAZ_ALERT_PREFIX);
