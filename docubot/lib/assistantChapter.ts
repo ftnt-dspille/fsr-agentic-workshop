@@ -5,7 +5,7 @@ import { randomBytes } from 'crypto';
 import { env, expect, type StepCtx } from 'docubot';
 import {
   askAgenticAssistant, askUntilStaged, decideAgenticCard, fillStagedCardBlanks, findAlert, fortigateBanState, waitForFortigateBan, labSeed, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, pendingActionCard, pendingDecisions, chatComposerOpen, waitForChatIdle, waitForPlaybookOffer, pressBuildFromTriage, playbookOfferAccept, undoableDecisions, cannotUndoRows, waitForIndicatorsExtracted, tapChatFeed, type ChatFeed, type MonitorTab, FSR_WORKFLOW_KIND, type FortisoarSession,
-  AGENTIC_ASSISTANT_CONNECTOR, FSR_COLLECTION_KIND, FSR_CONNECTOR_CONFIG_KIND, FSR_HUNT_KIND, fsrRecordKind, toolkit,
+  AGENTIC_ASSISTANT_CONNECTOR, FSR_AUTONOMY_POLICY_KIND, FSR_FORTIGATE_BLOCK_KIND, FSR_COLLECTION_KIND, FSR_CONNECTOR_CONFIG_KIND, FSR_HUNT_KIND, fsrRecordKind, toolkit,
 } from 'docubot/products/fortisoar';
 
 /** The FortiGate block the approve lab stages: a documentation-range address, so it may appear on a picture. */
@@ -333,6 +333,71 @@ export function seedFailingRun(ctx: StepCtx): Promise<{ collection: string; play
       return { collection, playbook, alertId };
     })();
     seededOnce.set('fail-run', p);
+  }
+  return p;
+}
+
+// ---- autonomy: an action an autonomy rule enforces by itself (the Monitor's Autonomy tab) ----------------------------
+// The arrange is the connector's own operations: set_autonomy_policy (an enforce-mode rule for an external address),
+// a seeded alert, and auto_triage (the unattended triage that the on-create playbook runs). The rule acts with no
+// person in the loop, so the block lands on the FortiGate and the Monitor lists it with its Undo. Teardown writes the
+// prior policy back and lifts the block (both through the scratch ledger, read back).
+// The address is from a documentation range: it shows on a picture as itself.
+export const AUTONOMY_IP = '198.51.100.77';
+export const AUTONOMY_RULE_ID = 'docubot-block-external-ip';
+const AUTONOMY_CONNECTOR = 'connector-fsr-agentic-assistant';
+const AUTONOMY_ALERT = 'Autonomy lab - beaconing to an external address';
+
+/** The autonomy policy as the connector reads it (get_autonomy_policy). */
+export function readAutonomyPolicy(): { rules?: Array<{ id?: string }>; [k: string]: unknown } {
+  const out = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'get_autonomy_policy', params: {}, confirm: true });
+  const policy = out?.data?.policy ?? out?.policy;
+  expect(policy, 'the connector reads its autonomy policy').toBeTruthy();
+  return policy;
+}
+
+/** The one enforce-mode rule the run needs: a true-positive verdict on an external address blocks it on the FortiGate. */
+function enforcedBlockPolicy(): Record<string, unknown> {
+  return {
+    version: 1,
+    enabled: true,
+    mode: 'enforce',
+    rules: [{
+      id: AUTONOMY_RULE_ID,
+      action: { connector: 'fortigate-firewall', op: 'block_ip_new' },
+      when: {
+        verdict: { disposition: ['true_positive'], min_confidence: 0.0 },
+        target: { kind: 'ip', external_only: true },
+      },
+      undo: { connector: 'fortigate-firewall', op: 'unblock_ip' },
+    }],
+  };
+}
+
+/**
+ * Arrange an action that an autonomy rule enforces on its own. Once per run: the prior policy is tracked first (teardown
+ * restores it), the enforce-mode rule is saved, an alert for the address is seeded and triaged unattended, and the block
+ * is awaited on the FortiGate ban list. Spends FortiAI tokens (the triage writes the verdict the rule reads).
+ * Returns the seeded alert's id.
+ */
+export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
+  let p = seededOnce.get('autonomy-block') as Promise<string> | undefined;
+  if (!p) {
+    p = (async () => {
+      const prior = readAutonomyPolicy();
+      ctx.scratch.track({ kind: FSR_AUTONOMY_POLICY_KIND, id: JSON.stringify(prior), label: AUTONOMY_RULE_ID });
+      toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'set_autonomy_policy', params: { policy: enforcedBlockPolicy() }, confirm: true });
+      expect((readAutonomyPolicy().rules ?? []).some((r) => r.id === AUTONOMY_RULE_ID), 'the enforce-mode rule is saved').toBeTruthy();
+      const alertId = await seedAlert(ctx, 'autonomy-alert', AUTONOMY_ALERT, {
+        type: 'Malware', severity: 'High', source: 'Firewall', sourceIp: AUTONOMY_IP,
+        description: `Hourly HTTPS beacons from web-server-01 to ${AUTONOMY_IP} since 02:00 UTC. Regular interval, low data volume, destination in a feed-flagged command-and-control range.`,
+      });
+      toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: alertId }, confirm: true });
+      trackOnce(ctx, FSR_FORTIGATE_BLOCK_KIND, `${FGT_CONFIG}|${AUTONOMY_IP}`, AUTONOMY_IP);
+      expect(await waitForFortigateBan(AUTONOMY_IP, 'present', { config: FGT_CONFIG, seconds: 300 }), 'the enforced rule blocked the address on the FortiGate').toBeTruthy();
+      return alertId;
+    })();
+    seededOnce.set('autonomy-block', p);
   }
   return p;
 }
