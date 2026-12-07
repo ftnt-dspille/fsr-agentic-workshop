@@ -3,6 +3,11 @@ title: Author and Publish a Playbook
 linkTitle: Author + Publish
 weight: 10
 description: "The agent writes playbook YAML, compiles it offline, and publishes it to the box."
+fsa08_02_publish_playbook:
+  - image: fsa08-02-publish-playbook-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa08-02-publish-playbook-part2.png
+    caption: "Part 2 of 2"
 ---
 
 A playbook is automation that runs on its own, without an agent. In this page the agent writes the playbook as YAML (the fsr_playbooks format), compiles it offline to catch mistakes, and then publishes it to the box.
@@ -90,8 +95,9 @@ Send the second prompt in the same FortiAgent chat. FortiAgent asks with an appr
 ![fsa08-02-publish-playbook-fortiagent](fsa08-02-publish-playbook-fortiagent.png?height=600px)
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
-<!-- capture: fsa08-02-publish-playbook -->
-![fsa08-02-publish-playbook](fsa08-02-publish-playbook.png?height=600px)
+<!-- capture: fsa08-02-publish-playbook-part1 -->
+<!-- capture: fsa08-02-publish-playbook-part2 -->
+{{< carousel name="fsa08_02_publish_playbook" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 

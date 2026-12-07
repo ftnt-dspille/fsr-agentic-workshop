@@ -4,6 +4,11 @@ linkTitle: Scheduled FortiAnalyzer sweep
 weight: 70
 description: "Have the agent schedule a playbook that sweeps FortiAnalyzer for denied traffic, raises one alert per source and hour, and proves that a second run creates nothing."
 tags: ["fabric"]
+ch11_07_sweep:
+  - image: ch11-07-sweep-part1.png
+    caption: "Part 1 of 2"
+  - image: ch11-07-sweep-part2.png
+    caption: "Part 2 of 2"
 ---
 
 A one-off enrichment answers a question once. A sweep runs on its own, so it has to be safe to run again. In this lab the agent schedules a playbook that looks in FortiAnalyzer for denied traffic from the port-scan source, raises one alert for it, and marks that alert with a key built from the source and the hour. A second run in the same hour finds the key already there and creates nothing.
@@ -23,8 +28,9 @@ The agent builds the playbook and lists its steps. Read the list, then approve t
 {{% tabs groupid="agent" %}}
 {{% tab title="Claude Code" %}}
 <!-- step: ch11-07-sweep -->
-<!-- capture: ch11-07-sweep -->
-![ch11-07-sweep](ch11-07-sweep.png?height=600px)
+<!-- capture: ch11-07-sweep-part1 -->
+<!-- capture: ch11-07-sweep-part2 -->
+{{< carousel name="ch11_07_sweep" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 

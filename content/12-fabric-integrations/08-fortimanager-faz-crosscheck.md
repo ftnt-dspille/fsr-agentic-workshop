@@ -4,6 +4,11 @@ linkTitle: FortiManager and FortiAnalyzer cross-check
 weight: 80
 description: "Have the agent read a FortiGate's record in FortiManager and its traffic in FortiAnalyzer, then compare the two, without changing anything on either."
 tags: ["fabric"]
+ch11_08_crosscheck:
+  - image: ch11-08-crosscheck-part1.png
+    caption: "Part 1 of 2"
+  - image: ch11-08-crosscheck-part2.png
+    caption: "Part 2 of 2"
 ---
 
 FortiManager says what a device should look like. FortiAnalyzer says what the device actually sent. In this lab the agent reads one FortiGate from FortiManager and checks its traffic in FortiAnalyzer, then tells you whether the two agree. Both reads are read only: the agent writes nothing to FortiManager, FortiAnalyzer or FortiSOAR.
@@ -26,8 +31,9 @@ The agent reads FortiManager and FortiAnalyzer. It asks before any write, and th
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- step: ch11-08-crosscheck -->
-<!-- capture: ch11-08-crosscheck -->
-![ch11-08-crosscheck](ch11-08-crosscheck.png?height=600px)
+<!-- capture: ch11-08-crosscheck-part1 -->
+<!-- capture: ch11-08-crosscheck-part2 -->
+{{< carousel name="ch11_08_crosscheck" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 

@@ -4,6 +4,18 @@ linkTitle: Approval-gated containment
 weight: 60
 description: "Have the agent block a test source address in the SOAR-Blocklist group on Branch2 only after you approve the call, then read the group back and remove the block."
 tags: ["fabric"]
+ch11_06_block:
+  - image: ch11-06-block-part1.png
+    caption: "Part 1 of 3"
+  - image: ch11-06-block-part2.png
+    caption: "Part 2 of 3"
+  - image: ch11-06-block-part3.png
+    caption: "Part 3 of 3"
+ch11_06_teardown:
+  - image: ch11-06-teardown-part1.png
+    caption: "Part 1 of 2"
+  - image: ch11-06-teardown-part2.png
+    caption: "Part 2 of 2"
 ---
 
 Blocking a source on a firewall changes what the network does, so an agent does not block on its own word. In this lab the agent wants to add an address to the **SOAR-Blocklist** address group on Branch2, and Claude or FortiAgent asks you before it makes that call. You approve the one block, read the group back, then remove the block.
@@ -23,8 +35,10 @@ The agent creates the alert first, which is a write, so it asks before it create
 {{% tabs groupid="agent" %}}
 {{% tab title="Claude Code" %}}
 <!-- step: ch11-06-block -->
-<!-- capture: ch11-06-block -->
-![ch11-06-block](ch11-06-block.png?height=600px)
+<!-- capture: ch11-06-block-part1 -->
+<!-- capture: ch11-06-block-part2 -->
+<!-- capture: ch11-06-block-part3 -->
+{{< carousel name="ch11_06_block" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -55,7 +69,8 @@ On the Branch2 gate, take 198.51.100.77 back out of the SOAR-Blocklist address g
 Approve the unblock and the delete when the agent asks. The agent reads the group back and the alert list, so you can see what is left.
 
 <!-- step: ch11-06-teardown -->
-<!-- capture: ch11-06-teardown -->
-![ch11-06-teardown](ch11-06-teardown.png?height=600px)
+<!-- capture: ch11-06-teardown-part1 -->
+<!-- capture: ch11-06-teardown-part2 -->
+{{< carousel name="ch11_06_teardown" autoplay="false" height="600px" >}}
 
 **You are done when:** the agent reports that the group holds **SOAR-blocklist-seed** only, and that no **Agent Lab Contain check** alert is left.

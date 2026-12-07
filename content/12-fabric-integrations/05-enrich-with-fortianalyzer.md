@@ -4,6 +4,11 @@ linkTitle: Enrich with FortiAnalyzer
 weight: 50
 description: "Have the agent build a playbook that pulls the FortiAnalyzer traffic logs for an alert's source IP and writes a summary back to the alert as a comment."
 tags: ["fabric"]
+ch11_05_enrich_faz:
+  - image: ch11-05-enrich-faz-part1.png
+    caption: "Part 1 of 2"
+  - image: ch11-05-enrich-faz-part2.png
+    caption: "Part 2 of 2"
 ---
 
 An alert tells you what FortiSOAR saw. The FortiAnalyzer logs tell you what that source did. In this lab the agent builds a playbook that runs when an alert is created, pulls the traffic logs for the alert's source IP from FortiAnalyzer, and writes a short summary onto the alert as a comment.
@@ -23,8 +28,9 @@ The agent reads the port-scan alert, builds the playbook, publishes it and creat
 {{% tabs groupid="agent" %}}
 {{% tab title="Claude Code" %}}
 <!-- step: ch11-05-enrich-faz -->
-<!-- capture: ch11-05-enrich-faz -->
-![ch11-05-enrich-faz](ch11-05-enrich-faz.png?height=600px)
+<!-- capture: ch11-05-enrich-faz-part1 -->
+<!-- capture: ch11-05-enrich-faz-part2 -->
+{{< carousel name="ch11_05_enrich_faz" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 

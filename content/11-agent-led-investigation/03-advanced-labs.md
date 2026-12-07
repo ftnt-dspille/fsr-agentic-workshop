@@ -4,6 +4,56 @@ linkTitle: Advanced Labs
 weight: 30
 description: "More agent jobs with proof: call a FortiSOAR-registered MCP server, repair a playbook, security-review a connector, schedule automation, and gate destructive actions behind human approval."
 aliases: [/10-capstone-investigation/03-advanced-labs/]
+fsa10_04_registered_mcp_tool:
+  - image: fsa10-04-registered-mcp-tool-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-04-registered-mcp-tool-part2.png
+    caption: "Part 2 of 2"
+fsa10_05_repair_playbook:
+  - image: fsa10-05-repair-playbook-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-05-repair-playbook-part2.png
+    caption: "Part 2 of 2"
+fsa10_06_review_connector:
+  - image: fsa10-06-review-connector-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-06-review-connector-part2.png
+    caption: "Part 2 of 2"
+fsa10_07_schedule_and_prove_fortiagent:
+  - image: fsa10-07-schedule-and-prove-fortiagent-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-07-schedule-and-prove-fortiagent-part2.png
+    caption: "Part 2 of 2"
+fsa10_07b_fix_inactive_fortiagent:
+  - image: fsa10-07b-fix-inactive-fortiagent-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-07b-fix-inactive-fortiagent-part2.png
+    caption: "Part 2 of 2"
+fsa10_07c_fix_failing_run_fortiagent:
+  - image: fsa10-07c-fix-failing-run-fortiagent-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-07c-fix-failing-run-fortiagent-part2.png
+    caption: "Part 2 of 2"
+fsa10_08_plan_and_build:
+  - image: fsa10-08-plan-and-build-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-08-plan-and-build-part2.png
+    caption: "Part 2 of 2"
+fsa10_09_record_forensics:
+  - image: fsa10-09-record-forensics-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-09-record-forensics-part2.png
+    caption: "Part 2 of 2"
+fsa10_09_record_forensics_fortiagent:
+  - image: fsa10-09-record-forensics-fortiagent-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-09-record-forensics-fortiagent-part2.png
+    caption: "Part 2 of 2"
+fsa10_10_staging_vs_production:
+  - image: fsa10-10-staging-vs-production-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa10-10-staging-vs-production-part2.png
+    caption: "Part 2 of 2"
 ---
 
 These labs give the agent larger jobs. Each job ends with evidence you can check. Each lab uses the same agent and `.mcp.json` you set up earlier. To have the agent build a dashboard widget, see [Widgets and Dashboards](../10-widgets-dashboards/01-dashboard-widget.html).
@@ -42,8 +92,9 @@ FortiAgent asks before it calls the registered server's tool. Click **Allow once
 ![fsa10-04-registered-mcp-tool-fortiagent](fsa10-04-registered-mcp-tool-fortiagent.png?height=600px)
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
-<!-- capture: fsa10-04-registered-mcp-tool -->
-![fsa10-04-registered-mcp-tool](fsa10-04-registered-mcp-tool.png?height=600px)
+<!-- capture: fsa10-04-registered-mcp-tool-part1 -->
+<!-- capture: fsa10-04-registered-mcp-tool-part2 -->
+{{< carousel name="fsa10_04_registered_mcp_tool" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -98,8 +149,9 @@ playbooks:
 
 <!-- step: fsa10-05-repair-playbook -->
 
-<!-- capture: fsa10-05-repair-playbook -->
-![fsa10-05-repair-playbook](fsa10-05-repair-playbook.png?height=600px)
+<!-- capture: fsa10-05-repair-playbook-part1 -->
+<!-- capture: fsa10-05-repair-playbook-part2 -->
+{{< carousel name="fsa10_05_repair_playbook" autoplay="false" height="600px" >}}
 
 debug_playbook_run names the failing step and the doubled reference. repair_playbook removes the extra `/api/3/alerts/` prefix and checks the result. It applies only fixes it can make mechanically. Anything else, it reports as a change for you to make by hand.
 
@@ -120,8 +172,9 @@ is clean.
 
 <!-- step: fsa10-06-review-connector -->
 
-<!-- capture: fsa10-06-review-connector -->
-![fsa10-06-review-connector](fsa10-06-review-connector.png?height=600px)
+<!-- capture: fsa10-06-review-connector-part1 -->
+<!-- capture: fsa10-06-review-connector-part2 -->
+{{< carousel name="fsa10_06_review_connector" autoplay="false" height="600px" >}}
 
 Both checks read the connector folder only, so nothing on the box changes. Turning off TLS certificate verification (`verify=False`) is a common shortcut in connector code. The scan flags it.
 
@@ -171,8 +224,9 @@ whether it has any problems, and what its last run did.
 This prompt only reads, so FortiAgent asks nothing.
 
 <!-- step: fsa10-07-schedule-and-prove-fortiagent -->
-<!-- capture: fsa10-07-schedule-and-prove-fortiagent -->
-![fsa10-07-schedule-and-prove-fortiagent](fsa10-07-schedule-and-prove-fortiagent.png?height=600px)
+<!-- capture: fsa10-07-schedule-and-prove-fortiagent-part1 -->
+<!-- capture: fsa10-07-schedule-and-prove-fortiagent-part2 -->
+{{< carousel name="fsa10_07_schedule_and_prove_fortiagent" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-07-schedule-and-prove -->
@@ -200,8 +254,9 @@ now it has stopped doing anything. Find out why and fix it.
 FortiAgent asks before it publishes the fix: approve it.
 
 <!-- step: fsa10-07b-fix-inactive-fortiagent -->
-<!-- capture: fsa10-07b-fix-inactive-fortiagent -->
-![fsa10-07b-fix-inactive-fortiagent](fsa10-07b-fix-inactive-fortiagent.png?height=600px)
+<!-- capture: fsa10-07b-fix-inactive-fortiagent-part1 -->
+<!-- capture: fsa10-07b-fix-inactive-fortiagent-part2 -->
+{{< carousel name="fsa10_07b_fix_inactive_fortiagent" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-07b-fix-inactive -->
@@ -230,8 +285,9 @@ the "Agent Lab heartbeat" schedule.
 FortiAgent asks before it publishes the fix and before it deletes the schedule: approve both.
 
 <!-- step: fsa10-07c-fix-failing-run-fortiagent -->
-<!-- capture: fsa10-07c-fix-failing-run-fortiagent -->
-![fsa10-07c-fix-failing-run-fortiagent](fsa10-07c-fix-failing-run-fortiagent.png?height=600px)
+<!-- capture: fsa10-07c-fix-failing-run-fortiagent-part1 -->
+<!-- capture: fsa10-07c-fix-failing-run-fortiagent-part2 -->
+{{< carousel name="fsa10_07c_fix_failing_run_fortiagent" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-07c-fix-failing-run -->
@@ -444,8 +500,9 @@ Send the prompt in a new FortiAgent chat. FortiAgent shows its plan and asks bef
 ![fsa10-08-plan-and-build-fortiagent](fsa10-08-plan-and-build-fortiagent.png?height=600px)
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
-<!-- capture: fsa10-08-plan-and-build -->
-![fsa10-08-plan-and-build](fsa10-08-plan-and-build.png?height=600px)
+<!-- capture: fsa10-08-plan-and-build-part1 -->
+<!-- capture: fsa10-08-plan-and-build-part2 -->
+{{< carousel name="fsa10_08_plan_and_build" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -477,12 +534,14 @@ an API user or a playbook made it. Mark anything you cannot attribute.
 Send the prompt in a new FortiAgent chat. The timeline only reads records, so FortiAgent asks nothing.
 
 <!-- step: fsa10-09-record-forensics-fortiagent -->
-<!-- capture: fsa10-09-record-forensics-fortiagent -->
-![fsa10-09-record-forensics-fortiagent](fsa10-09-record-forensics-fortiagent.png?height=600px)
+<!-- capture: fsa10-09-record-forensics-fortiagent-part1 -->
+<!-- capture: fsa10-09-record-forensics-fortiagent-part2 -->
+{{< carousel name="fsa10_09_record_forensics_fortiagent" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
-<!-- capture: fsa10-09-record-forensics -->
-![fsa10-09-record-forensics](fsa10-09-record-forensics.png?height=600px)
+<!-- capture: fsa10-09-record-forensics-part1 -->
+<!-- capture: fsa10-09-record-forensics-part2 -->
+{{< carousel name="fsa10_09_record_forensics" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -512,8 +571,9 @@ production.
 
 <!-- step: fsa10-10-staging-vs-production -->
 
-<!-- capture: fsa10-10-staging-vs-production -->
-![fsa10-10-staging-vs-production](fsa10-10-staging-vs-production.png?height=600px)
+<!-- capture: fsa10-10-staging-vs-production-part1 -->
+<!-- capture: fsa10-10-staging-vs-production-part2 -->
+{{< carousel name="fsa10_10_staging_vs_production" autoplay="false" height="600px" >}}
 
 **You are done when:** the table lists real differences from both boxes, and the agent names at least one difference that would break a promoted playbook. If there is none, it says so.
 

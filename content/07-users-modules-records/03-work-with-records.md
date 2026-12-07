@@ -3,6 +3,11 @@ title: Work with Records
 linkTitle: Records
 weight: 30
 description: "Add several records, query them back, and read the history of one record."
+fsa07_03_seed_records:
+  - image: fsa07-03-seed-records-part1.png
+    caption: "Part 1 of 2"
+  - image: fsa07-03-seed-records-part2.png
+    caption: "Part 2 of 2"
 ---
 
 The module is live. Now the agent adds several assets, queries them, and shows the history of one record.
@@ -32,8 +37,9 @@ FortiAgent checks which hosts already exist, asks before each record it creates,
 ![fsa07-03-seed-records-fortiagent](fsa07-03-seed-records-fortiagent.png?height=600px)
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
-<!-- capture: fsa07-03-seed-records -->
-![fsa07-03-seed-records](fsa07-03-seed-records.png?height=600px)
+<!-- capture: fsa07-03-seed-records-part1 -->
+<!-- capture: fsa07-03-seed-records-part2 -->
+{{< carousel name="fsa07_03_seed_records" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 

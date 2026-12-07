@@ -1,24 +1,13 @@
-<div>
-  {{ $carouselName := .Get "name" | default "carousel" }}
-  {{ $width := .Get "width" | default "auto" }}
-  {{ $height := .Get "height" | default "auto" }}
-  <div id="carousel{{ $carouselName }}">
-    {{ $carousel := index .Page.Params $carouselName }} {{ if $carousel }} {{
-    range $index, $slide := $carousel }}
-    <div>
-      <div>
-        <img src="{{$slide.image}}" alt="{{$slide.caption}}"
-          style="max-width: {{$width}}; max-height: {{$height}}; width: auto; height: auto;" />
-      </div>
-      <div style="text-align: center"><b>{{$slide.caption}}</b></div>
-    </div>
-    {{ end }} {{ end }}
-  </div>
-</div>
+{{- /* Slides come from the front-matter list named by name=. autoplay defaults on (existing carousels are unchanged); chat parts pass autoplay="false". The markup is compact on purpose: an indented line after a blank line inside a markdown tab becomes a code block. */ -}}
+{{- $carouselName := .Get "name" | default "carousel" -}}
+{{- $width := .Get "width" | default "auto" -}}
+{{- $height := .Get "height" | default "auto" -}}
+{{- $autoplay := .Get "autoplay" | default "true" -}}
+<div><div id="carousel{{ $carouselName }}">{{- with index .Page.Params $carouselName -}}{{- range . -}}<div><div><img src="{{ .image }}" alt="{{ .caption }}" style="max-width: {{ $width }}; max-height: {{ $height }}; width: auto; height: auto;" /></div><div style="text-align: center"><b>{{ .caption }}</b></div></div>{{- end -}}{{- end -}}</div></div>
 <script>
   tns({
     container: "#carousel{{ $carouselName  }}",
-    autoplay: true,
+    autoplay: {{ if eq $autoplay "false" }}false{{ else }}true{{ end }},
     autoplayButtonOutput: false,
     navPosition: "bottom",
     controlsPosition: "bottom",
