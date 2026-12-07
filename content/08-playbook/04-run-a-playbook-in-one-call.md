@@ -2,6 +2,7 @@
 title: Run a Playbook in One Call
 linkTitle: Run in One Call
 weight: 40
+tags: ["copilot"]
 description: "Check, publish, run and read back a playbook with a single tool, and read the failure modes it reports."
 ---
 
@@ -50,6 +51,13 @@ FortiAgent asks once, for the run_playbook_yaml call. Click **Allow once**.
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-05-run-in-one-call -->
 ![fsa08-05-run-in-one-call](fsa08-05-run-in-one-call.png?height=600px)
+{{% /tab %}}
+{{% tab title="Copilot" %}}
+Copilot asks once, for the run_playbook_yaml call. Check that it carries the probe YAML, then choose **1. Yes**.
+
+<!-- step: fsa08-05-run-in-one-call-copilot -->
+<!-- capture: fsa08-05-run-in-one-call-copilot -->
+![fsa08-05-run-in-one-call-copilot](fsa08-05-run-in-one-call-copilot.png?height=600px)
 {{% /tab %}}
 {{% /tabs %}}
 

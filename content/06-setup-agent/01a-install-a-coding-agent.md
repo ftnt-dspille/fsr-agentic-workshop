@@ -2,6 +2,7 @@
 title: Install a Coding Agent
 linkTitle: Install an Agent
 weight: 15
+tags: ["copilot"]
 description: "Install Claude Code, Codex, GitHub Copilot CLI, OpenCode or FortiAgent, sign in, and check that it runs before you connect it to FortiSOAR."
 ---
 

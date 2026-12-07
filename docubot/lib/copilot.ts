@@ -81,15 +81,23 @@ export async function copilotSlash(t: RealTerminal, cmd: string): Promise<void> 
 }
 
 /**
- * Send `prompt` and drive the turn: every READ tool's approval is answered 1. Yes. Returns when the turn ends (null)
+ * Send `prompt` and drive the turn: every READ tool's approval, and every write `allow` accepts (the step's own scratch
+ * target, judged on the box's tool name and arguments), is answered 1. Yes. Returns when the turn ends (null)
  * or when a non-read tool asks (its name; the box is left open for the step to photograph and answer).
  */
-export async function copilotTurn(t: RealTerminal, prompt: string | null, timeoutMs = 8 * 60_000): Promise<string | null> {
+export async function copilotTurn(t: RealTerminal, prompt: string | null, timeoutMs = 8 * 60_000, allow: (tool: string, box: string) => boolean = () => false): Promise<string | null> {
   if (prompt !== null) {
     t.term.type(prompt);
-    await settle(500);
-    t.term.enter();
-    await t.waitFor('turn started', (s) => RUNNING.test(s) || COPILOT_ASK.test(s), 60_000);
+    // A long prompt is typed key by key (a YAML prompt takes over a minute). An Enter sent before the input box has
+    // drawn the last line is dropped, so wait for that line, then submit, and submit again if the turn has not started.
+    const last = prompt.split('\n').filter((l) => l.trim()).pop()!.trim().slice(-30);
+    await t.waitFor('prompt typed', (s) => s.includes(last), 5 * 60_000);
+    const started = (s: string) => RUNNING.test(s) || COPILOT_ASK.test(s);
+    for (let i = 0; ; i++) {
+      await settle(1_000);
+      t.term.enter();
+      try { await t.waitFor('turn started', started, 15_000); break; } catch (e) { if (i >= 2) throw e; }
+    }
   }
   const end = Date.now() + timeoutMs;
   let idleSince = 0;
@@ -98,7 +106,9 @@ export async function copilotTurn(t: RealTerminal, prompt: string | null, timeou
     const tool = askedTool(s);
     if (COPILOT_ASK.test(s)) {
       idleSince = 0;
-      if (!tool || !COPILOT_READS.has(tool)) return tool ?? 'unknown';
+      // The open box's text (tool + arguments): what a step's allow rule judges a write by.
+      const box = s.slice(Math.max(0, s.lastIndexOf('╭', s.search(COPILOT_ASK))));
+      if (!tool || !(COPILOT_READS.has(tool) || allow(tool, box))) return tool ?? 'unknown';
       t.term.enter();   // 1. Yes (highlighted); never row 2
       await t.waitFor(`${tool} answered`, (x) => askedTool(x) !== tool || !COPILOT_ASK.test(x), 30_000);
       continue;

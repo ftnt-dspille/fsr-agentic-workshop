@@ -2,6 +2,7 @@
 title: Work with Records
 linkTitle: Records
 weight: 30
+tags: ["copilot"]
 description: "Add several records, query them back, and read the history of one record."
 fsa07_03_seed_records:
   - image: fsa07-03-seed-records-part1.png
@@ -78,6 +79,13 @@ This only reads, so FortiAgent shows no approval card. It answers from the recor
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa07-04-record-lifecycle -->
 ![fsa07-04-record-lifecycle](fsa07-04-record-lifecycle.png?height=600px)
+{{% /tab %}}
+{{% tab title="Copilot" %}}
+Every call here only reads, but Copilot still asks before each one. Approve them with **1. Yes**. It answers from the record's timeline.
+
+<!-- step: fsa07-04-record-lifecycle-copilot -->
+<!-- capture: fsa07-04-record-lifecycle-copilot -->
+![fsa07-04-record-lifecycle-copilot](fsa07-04-record-lifecycle-copilot.png?height=600px)
 {{% /tab %}}
 {{% /tabs %}}
 

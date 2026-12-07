@@ -2,6 +2,7 @@
 title: Wire the Agent to FortiSOAR
 linkTitle: Wire the Agent
 weight: 20
+tags: ["copilot"]
 description: "Install the FortiSOAR toolkit, add it to your agent as an MCP server, and check that the agent can reach FortiSOAR."
 ---
 

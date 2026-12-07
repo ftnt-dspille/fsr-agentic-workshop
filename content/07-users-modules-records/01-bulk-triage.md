@@ -2,6 +2,7 @@
 title: Triage Records in Bulk
 linkTitle: Bulk Triage
 weight: 10
+tags: ["copilot"]
 description: "Have the agent find alerts that match a condition and update all of them from one prompt."
 ---
 
@@ -31,6 +32,13 @@ FortiAgent finds the alerts, then shows one approval card for the status change.
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa07-01-bulk-triage -->
 ![fsa07-01-bulk-triage](fsa07-01-bulk-triage.png?height=600px)
+{{% /tab %}}
+{{% tab title="Copilot" %}}
+Copilot asks before each tool, reads included. Approve the searches with **1. Yes**, then check that each `update_record` names the **alerts** module and **Investigating** before you approve it.
+
+<!-- step: fsa07-01-bulk-triage-copilot -->
+<!-- capture: fsa07-01-bulk-triage-copilot -->
+![fsa07-01-bulk-triage-copilot](fsa07-01-bulk-triage-copilot.png?height=600px)
 {{% /tab %}}
 {{% /tabs %}}
 

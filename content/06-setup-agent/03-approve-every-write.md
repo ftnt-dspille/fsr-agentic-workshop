@@ -2,6 +2,7 @@
 title: Approve Every Write
 linkTitle: Approve Writes
 weight: 30
+tags: ["copilot"]
 description: "Make the agent ask you before it changes anything on the box, in whichever coding agent you use."
 ---
 
