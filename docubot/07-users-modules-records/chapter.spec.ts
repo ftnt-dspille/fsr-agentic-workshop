@@ -52,6 +52,15 @@ test.describe.configure({ mode: 'serial' });
 const CHAPTER = '07-users-modules-records';
 const MODULE = 'agentlab_assets';
 const RUN_AGENT = env.flag('SPEND_AI');
+// Read-only shell for the build step: the agent lists and reads the lab folder it works in (its README, its files). Each
+// &&/; segment must be one of these shapes; paths stay inside the folder (no absolute path, no "..").
+const READ_SHELL = { segments: [
+  String.raw`ls(?: -[a-zA-Z]+)?(?: (?!/|~|\.\.)[\w./*-]+)*(?: 2>/dev/null)?(?: \| head(?: -\d+)?)?`,
+  String.raw`pwd`,
+  String.raw`cat (?!/|~|\.\.)[\w./*-]+(?: 2>/dev/null)?(?: \| head(?: -\d+)?)?`,
+  // find, read-only: only its listing options (no -exec, -delete or -print0 shapes).
+  String.raw`find \.(?: -maxdepth \d+| -not -path '[^'&|;]*'| -name '[^'&|;]*'| -type [fd])*(?: \| head(?: -\d+)?)?`,
+] };
 
 const text = (v: unknown) => JSON.stringify(v ?? '');
 const query = queryRows;
@@ -120,7 +129,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       // earlier runs' copies so a rerun does not add a duplicate.
       if (moduleExists(MODULE)) labSeed('delete-records', MODULE, 'hostname', 'build-server-01');
       const prompt = promptFor(CHAPTER, '02-create-a-module', 1);
-      const run = await startClaude(page);
+      const run = await startClaude(page, { bash: READ_SHELL });
       try {
         await approvedTurn(run, prompt, [
           // A new module is provisioned; one that already exists is only checked, and the page's test record is then a plain write.

@@ -1,4 +1,4 @@
-import { OPERATOR_EMAIL_RE, UNALLOWED_IPV4_RE } from 'docubot';
+import { OPERATOR_EMAIL_RE, UNALLOWED_IPV4_RE, env } from 'docubot';
 // Shared setup for the FortiAgent tab specs (chapters 7-10): install the toolkit's skills into FortiAgent, find the MCP
 // server that runs the pinned toolkit, the approval rule builder, the question policy, and the picture masks.
 // Driving, locking and rule restore stay in docubot's FortiagentApp / withFortiagentApp.
@@ -20,8 +20,12 @@ export const text = (v: unknown) => JSON.stringify(v ?? '');
 export const stamp = (tag: string) => (m: string) => console.log(`[${tag} ${new Date().toISOString().slice(11, 19)}] ${m}`);
 
 /** The pinned toolkit CLI beside DOCUBOT_PYTHON (the page venv). */
-export const pageToolkitBin = () =>
-  path.join(path.dirname(process.env.DOCUBOT_PYTHON || process.env.FSR_PYTHON || ''), 'fsr-agentic-toolkit');
+// Same resolution as the toolkit's own CLI path (docubot's env accessor: DOCUBOT_PYTHON, alias FSR_PYTHON), so the check and the
+// chapter-6 arrange (writeClaudeMcpJson) name one binary.
+export const pageToolkitBin = () => {
+  const py = env.optional('DOCUBOT_PYTHON');
+  return py && py.includes(path.sep) ? path.join(path.dirname(py), 'fsr-agentic-toolkit') : 'fsr-agentic-toolkit';
+};
 
 function fa(args: string[]): string {
   const r = spawnSync(FA, args, { encoding: 'utf8', input: '', timeout: 60_000 });
@@ -69,7 +73,13 @@ export function prepareFortiagent(log: (m: string) => void): string {
     type Row = { id: string; enabled?: boolean; status?: string; userConfig?: { command?: string } };
     const mine = (): Row[] => (JSON.parse(fa(['mcp', 'list', '--json'])) as Row[]).filter((s) => s.enabled !== false && String(s.userConfig?.command || '') === bin);
     let hit = mine();
-    if (hit.length !== 1) throw new Error(`need exactly one enabled FortiAgent server running ${bin} (chapter 6 adds it); found ${hit.map((s) => s.id).join(', ') || 'none'}`);
+    if (hit.length !== 1) {
+      // Name every row the check saw, so the failure shows which server is missing, disabled or pointed at another venv.
+      const all = (JSON.parse(fa(['mcp', 'list', '--json'])) as Row[])
+        .filter((s) => s.userConfig?.command || s.id === 'fortisoar')
+        .map((s) => `${s.id} (enabled ${s.enabled !== false}, status ${s.status ?? '?'}, command ${s.userConfig?.command ?? 'none'})`);
+      throw new Error(`need exactly one enabled FortiAgent server running ${bin} (chapter 6 adds it); found ${hit.map((s) => s.id).join(', ') || 'none'}; rows: ${all.join('; ') || 'no user servers'}`);
+    }
     // A server that never connects leaves every turn without its tools: fail here, not after a silent turn.
     // 1.0.2 reports a running server as "ready" (no app attached) or "connected" (the app open): both mean its tools are listed.
     const up = (st?: string) => st === 'ready' || st === 'connected';
