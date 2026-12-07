@@ -17,7 +17,7 @@ const TOKEN = env.value('GAP_TOKEN', '');
 const HUNT_NAME = `Gap hunt - repeat beacons (${TOKEN})`;
 const HUNT_SCHEDULE = 'Every day at 06:00';
 const HUNT_QUESTION = 'Is any internal server beaconing on a fixed interval to 203.0.113.99? Check the open alerts and the logs for repeat connections.';
-const CONNECTOR = env.value('GAP_CONNECTOR_LABEL', 'Agentic Assistant');
+const CONNECTOR = env.value('GAP_CONNECTOR_LABEL', 'FSR Agentic Assistant');
 const CONFIG = env.value('GAP_CONFIG_NAME', 'fsrpb-live');
 const origin = (s: FortisoarSession): string => s.base();
 
