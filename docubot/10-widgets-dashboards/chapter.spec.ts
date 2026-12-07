@@ -51,11 +51,21 @@ const WIDGET_MAX_ROWS = 1200;
 const WIDGET_POKES = /^(Bash|Monitor|McpTask\w*|Write|Edit|AskUserQuestion|mcp__fortisoar-lab__run_connector_operation)$/;
 // The picture starts at the student's prompt: the whole conversation, not its last screen.
 const promptStart = (prompt: string): RegExp => new RegExp(`^\\s*[>❯]\\s+${escapeRe(prompt.split('\n')[0].trim().slice(0, 24))}`);
+// The read-only family the connector step uses (ch9), on the lab folder: relative paths only, never / or ~ or .. ; a listing
+// with a flag (ls -la, ls -R) is a read, and so is a head/tail/wc/cat/grep/find of a relative file.
+const W_REL = String.raw`(?!/|~|\.\.)[\w./*-]+`;
+const WIDGET_READ = [
+  String.raw`ls(?: -[a-zA-Z]+)*(?: ${W_REL})*${WIDGET_DEC}`,
+  String.raw`(?:cat|head|tail|wc)(?: -[a-zA-Z0-9]+)*(?: ${W_REL})+${WIDGET_DEC}`,
+  String.raw`grep(?: -[a-zA-Z]+)*(?: '[^']*'| [\w.*-]+)+(?: ${W_REL})*${WIDGET_DEC}`,
+  String.raw`find \.(?: -maxdepth \d+| -name [\w.*-]+| -type [fd])*${WIDGET_DEC}`,
+];
 const WIDGET_SHELL = { segments: [
   String.raw`npm (?:install|i|test)(?: [\w@./=-]+)*${WIDGET_DEC}`,
   String.raw`npx (?:--yes )?jest(?: [\w@./=-]+)*${WIDGET_DEC}`,
   String.raw`node [\w./-]+(?: [\w./=-]+)*${WIDGET_DEC}`,
   String.raw`ls(?: -[a-zA-Z]+)?(?: [\w./*-]+)*${WIDGET_DEC}`,
+  ...WIDGET_READ,
 ] };
 const BUILT_IN_TILE = /^(cardCount|chart|grid|simpleGrid|cardList|summary|performanceMetrics|relationshipCount)/i;
 function openWorkTile(): { type: string; wid: string } | null {
