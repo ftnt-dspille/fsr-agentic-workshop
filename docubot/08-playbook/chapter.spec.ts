@@ -240,7 +240,8 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
 
   if (shouldRunStep('fsa08-05-run-in-one-call')) await test.step('fsa08-05-run-in-one-call', async () => {
     if (AGENT) {
-      const a = await freshAgent();
+      // This turn's transcript needs about 48 rows: start the session tall enough that the picture never stretches the window.
+      const a = await laptopAgentReal(null, { cols: 100, rows: 60 });
       try {
         const screen = await a.turn(promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1));
         await capture.agent('fsa08-05-run-in-one-call', a.real);
