@@ -132,7 +132,10 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
         labSeed('delete-records', 'workflows', 'name', playbook);
         await app.newChat();
         await app.send(promptFor(CHAPTER, GALLERY, n));
-        await turn(allowOnly([[/publish_playbook|run_playbook_yaml|build_playbook/, yamlIs(playbook)], [/create_record/, agentLabAlert]]));
+        // A published playbook may also be run by name and then deleted (the sweep asks for no leftovers): only this step's own one.
+        const own = (i: Record<string, any>) => playbookRows(playbook).some((r: any) => [r.uuid, r['@id'], r.name].includes(String(i.ref ?? i.uuid ?? i.id ?? i.playbook ?? '')) || String(i.ref ?? '').endsWith(String(r.uuid)));
+        await turn(allowOnly([[/publish_playbook|run_playbook_yaml|build_playbook/, yamlIs(playbook)], [/create_record/, agentLabAlert],
+          [/run_playbook$/, (i) => i.playbook === playbook], [/delete_record$/, (i) => i.module === 'workflows' && own(i)]]));
         expect(await app.lastReply()).not.toMatch(FELL_BACK_TO_HANDS);
         await pollUntil('the gallery effect check', () => { check(); return true; }, { timeoutMs: 60_000, intervalMs: 5_000 });
         await shot(app, id);
