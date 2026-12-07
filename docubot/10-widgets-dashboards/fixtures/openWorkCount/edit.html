@@ -1,0 +1,64 @@
+<!-- Copyright start
+   MIT License
+   Copyright (c) 2026 Your Team
+   Copyright end -->
+<form data-ng-submit="save()" name="editOpenWorkCountForm" class="noMargin" novalidate data-testid="openWorkCount-cfg-form">
+  <div class="modal-header">
+    <h3 class="modal-title col-md-9">Open Work Count - Settings</h3>
+    <button type="button" class="close" data-ng-click="cancel()" data-dismiss="modal" aria-label="Close"
+            data-testid="openWorkCount-cfg-close">
+      <div aria-hidden="true" class="version-button">+</div>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="form-group">
+      <label class="control-label" for="openWorkCount-title">Title</label>
+      <input id="openWorkCount-title" type="text" class="form-control" data-ng-model="config.title"
+             data-testid="openWorkCount-cfg-title">
+    </div>
+
+    <div data-ng-repeat="src in sources track by $index" class="panel panel-default" style="padding: 10px; margin-bottom: 10px;" data-testid="openWorkCount-source">
+      <div class="form-group" style="margin-bottom: 8px;">
+        <label class="control-label">Module {{ $index + 1 }} <span class="text-danger">*</span></label>
+        <div class="row">
+          <div class="col-md-9">
+            <select class="form-control" data-ng-model="src.module" data-ng-change="onModuleChange($index)"
+                    data-ng-options="m.type as m.name for m in modules | orderBy: 'name'" required
+                    data-testid="openWorkCount-cfg-module">
+              <option value="">Select an Option</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <button type="button" class="btn btn-sm btn-danger" data-ng-click="removeSource($index)" data-testid="openWorkCount-remove-source">Remove</button>
+          </div>
+        </div>
+      </div>
+      <div data-ng-if="src.module">
+        <h6>Filter Criteria for {{ src.module }}</h6>
+        <div class="text-danger" data-ng-if="fieldSets[$index].error">{{ fieldSets[$index].error }}</div>
+        <div data-cs-conditional
+             data-ng-if="fieldSets[$index].fieldsArray.length > 0"
+             data-fields="fieldSets[$index].fields"
+             data-mode="'queryFilters'"
+             data-ng-model="src.query"
+             data-enable-nested-filter="true"
+             data-parent-form="editOpenWorkCountForm"
+             data-enable-expression="(page==='dashboard' || page==='reporting')"
+             data-reset-field="src.module"
+             data-show-uuid="true"
+             data-form-name="'editOpenWorkCountForm'"></div>
+      </div>
+    </div>
+
+    <button type="button" class="btn btn-sm btn-default" data-ng-click="addSource()" data-testid="openWorkCount-add-source">+ Add module</button>
+  </div>
+  <div class="modal-footer">
+    <button type="submit" class="btn btn-sm btn-primary" id="widget-edit-save" data-testid="openWorkCount-cfg-save">
+      <i class="icon icon-check margin-right-sm"></i>Save
+    </button>
+    <button type="button" class="btn btn-sm btn-default" id="widget-edit-cancel" data-ng-click="cancel()"
+            data-testid="openWorkCount-cfg-cancel">
+      <i class="icon icon-close margin-right-sm"></i>Close
+    </button>
+  </div>
+</form>

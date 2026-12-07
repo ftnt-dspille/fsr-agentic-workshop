@@ -12,6 +12,7 @@
 import { chapter, env, promptFor, type Capture, type StepCtx } from 'docubot';
 import { closeModals, discardDashboardEdits, enterEditMode, escapeRe, gotoDashboards, selectDashboard, fortisoar, fortisoarPolicy, fsrRecordKind, pyfsrEnv, labSeed, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
+import * as path from 'path';
 import { approvedTurnOnce } from '../lib/approve';
 import { FELL_BACK_TO_HANDS } from '../lib/fsr-lab';
 import * as soc from '../lib/soc-widgets';
@@ -68,6 +69,19 @@ function openWorkTile(): { type: string; wid: string } | null {
 }
 // The lab box starts with no cases, and an agent with none to count makes its own test records unasked
 // (seen in a mapping run). Seed three, two of them open, so the number has something to add.
+// The open-work tile the seed copies: the page-01 widget (openWorkCount 1.0.1) on Agent Lab Open Work, counting alerts and
+// incidents that are not Closed. Installed from the committed build when the box has none, placed when the dashboard lacks one.
+const OPEN_WORK_FIXTURE = path.resolve(__dirname, 'fixtures', 'openWorkCount');
+const OPEN_WORK_CONFIG = { sources: ['alerts', 'incidents'].map((module) => ({
+  module, query: { logic: 'AND', filters: [{ field: 'status', operator: 'neq', value: 'Closed' }] },
+})) };
+function ensureOpenWorkTile(): void {
+  if (soc.tilesOf(OPEN_WORK).some((t) => t.type.startsWith('openWorkCount') && Array.isArray(t.settings.sources))) return;
+  if (!soc.installedWidgets().some((w) => w.name === 'openWorkCount' && w.version === '1.0.1')) {
+    toolkit('deploy_widget', { path: OPEN_WORK_FIXTURE, confirm: true });
+  }
+  toolkit('place_widget', { dashboard: OPEN_WORK, widget: 'openWorkCount', version: '1.0.1', title: 'Open Work', config: OPEN_WORK_CONFIG, confirm: true });
+}
 const OPEN_CASE = 'Agent Lab open case';
 function seedOpenCases(): void {
   labSeed('delete-prefix', 'incidents', 'name', OPEN_CASE);
@@ -254,7 +268,9 @@ export default chapter('10-widgets-dashboards', {
     'fsa10-40-break-the-widget': {
       spend: 'subscription',
       run: async (ctx) => {
-        // Arrange: the broken tile is seeded (its saved field renamed); the turn is the agent's repair.
+        // Arrange: the open-work widget (page 01's build, kept in fixtures/openWorkCount) is installed if the box lacks it, and
+        // its tile is on the Open Work dashboard; then the broken tile is seeded (its saved field renamed). The turn is the repair.
+        ensureOpenWorkTile();
         soc.clearForStep([soc.TRIAGE_DASH], []);
         soc.seedBrokenTile(ctx.scratch, fsrRecordKind('dashboard'));
         const before = soc.tilesOf(soc.TRIAGE_DASH);

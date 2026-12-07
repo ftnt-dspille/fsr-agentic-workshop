@@ -1,0 +1,28 @@
+{
+  "name": "openWorkCount",
+  "title": "Open Work Count",
+  "subTitle": "Open records across modules, added together.",
+  "version": "1.0.1",
+  "published_date": 1748908800,
+  "releaseNotes": "Multi-module version: choose any modules, each with its own filters; the tile shows the summed count.",
+  "development": true,
+  "metadata": {
+    "description": "Sums the counts of the modules you configure, each with its own filter, into one number on the dashboard.",
+    "publisher": "Your Team",
+    "certified": "No",
+    "compatibility": [
+      "7.6.0"
+    ],
+    "snapshots": [],
+    "category": [
+      "Utilities"
+    ],
+    "pages": [
+      "Dashboard",
+      "Reports"
+    ],
+    "standalone": false,
+    "windowClass": "Full Width",
+    "size": "lg"
+  }
+}
