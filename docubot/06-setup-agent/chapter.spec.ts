@@ -33,8 +33,8 @@
 // shows it. Teardown deletes it and reads back that it is gone; a crashed run's leftover is swept by the next run.
 import { chapter, env, expect, promptFor, skipStep, type Capture, type StepCtx } from 'docubot';
 import { buildExpect, startOpencodeTui, type Expect } from 'docubot/agents';
-import { openPeopleList, fortisoar, fortisoarPolicy, alertsNamed, boxHost, boxIdentity, escapeRe, writeClaudeMcpJson, labSeed, pyfsrEnv, queryRows } from 'docubot/products/fortisoar';
-import { AGENT_CWD, CODEX_HOME, SHOWN_LOGIN, laptopAgentReal, runReal, shellReal, startClaudeApproval, startCodexApproval, startCodexReal } from '../lib/agentlab';
+import { openPeopleList, openPersonByLogin, expectRolesAssigned, fortisoar, fortisoarPolicy, alertsNamed, boxHost, boxIdentity, escapeRe, writeClaudeMcpJson, labSeed, pyfsrEnv, queryRows } from 'docubot/products/fortisoar';
+import { AGENT_CWD, CODEX_HOME, SHOWN_LOGIN, laptopAgentReal, shellReal, startClaudeApproval, startCodexApproval, startCodexReal } from '../lib/agentlab';
 import { READ_BUILTINS } from '../lib/approve';
 import * as fs from 'fs';
 import { spawnSync } from 'child_process';
@@ -68,9 +68,6 @@ function stubMcpJson(): string {
   return file;
 }
 
-/** The real paths under the shot's feet (the lab folder), boxed in the PNG like every governed shot. */
-
-/** The full Capture behind ctx.capture (agent / screen / shellShot pictures; soar.shot is the policy path for UI shots). */
 /** The box's host (with port) and its bare hostname: boxed on every agent picture, since the answer names the box and
  *  the terminal link around it defeats the plain-text match. */
 const boxTerms = (): string[] => {
@@ -121,7 +118,7 @@ export default chapter('06-setup-agent', {
   policy: {
     ...fortisoarPolicy,
     // Whole-chapter redaction: the lab host, port and login are boxed on every picture, agent turns included, and the
-    // leak refusals run on each shot. Without it an agent answer that names the box printed the real host (2026-12-05: fsa06-04).
+    // leak refusals run on each shot. Without it an agent answer that names the box printed the real host (fsa06-04).
     redact: true,
     // The People grid shows the lab login's e-mail address; the page shows it on purpose, so e-mails are a scrub
     // category this chapter skips and the kit's e-mail mask is cleared (the gate still refuses IPs, hosts and secrets).
@@ -209,7 +206,7 @@ export default chapter('06-setup-agent', {
         // input"), so the wait accepts both wordings.
         const page = (await ctx.open(fortisoar, 'soar')).page;
         const shot = await startOpencodeTui(page, {
-          id: 'fsa06-07-opencode-approval', stub: STUB, model: 'frank/coding-b200/eco', timeoutMs: 180_000,
+          id: 'fsa06-07-opencode-approval', stub: STUB, model: 'frank/coding-b200/eco', timeoutMs: 180_000, rows: 60,
           prompt: prompt(),
           waitFor: /permission required|is requesting input/i,
           permissions: [
@@ -308,13 +305,9 @@ export default chapter('06-setup-agent', {
       }
     },
 
-    // Page 02 s2: `pyfsr instances check lab`, run against a throwaway registry that names
-    // the capture box `lab`, so the shot shows exactly the page's command. The registry and
-    // its env file live in a 0600 temp folder; the student's real ~/.pyfsr is never read.
-    // Page 02 s3: the MCP check in a shell. Both are plain commands in a pty, so no model
-    // turn and no tokens. The mcp list runs in a throwaway folder with an isolated
-    // CLAUDE_CONFIG_DIR, so a user-level fortisoar server cannot shadow the project file
-    // the page tells the student to save.
+    // Page 02 s2: `pyfsr instances check lab`, run against a throwaway registry that names the capture box `lab`, so the
+    // shot shows exactly the page's command. The registry and its env file live in a 0600 temp folder; the student's real
+    // ~/.pyfsr is never read.
     'fsa06-02-instances-check': async (ctx) => {
       // The page's own install in a neutral path, so the warning lines name a student-shaped venv (built once, then reused).
       const studentVenv = '/tmp/fsa-student-venv';
@@ -382,21 +375,14 @@ export default chapter('06-setup-agent', {
     'fsa06-01b-user-roles': async (ctx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await openPeopleList(soar.page);
-      // The page's login is "agentlab" (the masked name the shots show). The box's own login
-      // is not the workshop user, so only the page's name is looked for.
-      // The list shows names and emails, not login ids: match the login itself or an
-      // email that starts with it (agentlab_user@...).
-      const row = soar.page.getByText(new RegExp(`^${SHOWN_LOGIN}(\\b|_)`, 'i')).filter({ visible: true }).first();
-      if (!(await row.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false))) {
-        // Not created here: a missing login is reported, so the capture is skipped, not faked.
+      // The page's login is "agentlab" (the masked name the shots show). The box's own login is not the workshop user,
+      // so only the page's name is looked for. Not created here: a missing login is reported, so the capture is skipped.
+      if (!(await openPersonByLogin(soar.page, SHOWN_LOGIN))) {
         skipStep('fsa06-01b-user-roles', `no ${SHOWN_LOGIN} login on this box: page 01 creates it by hand`);
         return;
       }
-      await row.click();
       // Checked before the capture: the roles the page says the login holds.
-      for (const role of ['Full App Permissions', 'Application Administrator', 'Security Administrator', 'Playbook Administrator']) {
-        await expect(soar.page.getByText(role, { exact: true }).filter({ visible: true }).first(), `role ${role} is assigned`).toBeVisible({ timeout: 30_000 });
-      }
+      await expectRolesAssigned(soar.page, ['Full App Permissions', 'Application Administrator', 'Security Administrator', 'Playbook Administrator']);
       await soar.shot('fsa06-01b-user-roles', { expect: /Full App Permissions/ });
     },
 
