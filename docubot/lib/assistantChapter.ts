@@ -1,12 +1,15 @@
 // Chapter 3 shared flows (the Agentic Assistant family). The chapter 3 specs each open what their step needs through
 // these, so DOCUBOT_ONLY_STEPS=<id> runs one beat alone: a beat that depends on earlier state arranges it here first
 // instead of assuming the earlier step ran. Selectors and waits live in the kit's fsr-ui driver, not in this file.
+import { randomBytes } from 'crypto';
 import { env, expect, type StepCtx } from 'docubot';
 import {
   askAgenticAssistant, askUntilStaged, decideAgenticCard, fillStagedCardBlanks, findAlert, fortigateBanState, waitForFortigateBan, labSeed, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, pendingActionCard, pendingDecisions, chatComposerOpen, waitForChatIdle, waitForPlaybookOffer, pressBuildFromTriage, playbookOfferAccept, undoableDecisions, cannotUndoRows, waitForIndicatorsExtracted, tapChatFeed, type ChatFeed, type MonitorTab, FSR_WORKFLOW_KIND, type FortisoarSession,
+  AGENTIC_ASSISTANT_CONNECTOR, FSR_COLLECTION_KIND, FSR_CONNECTOR_CONFIG_KIND, FSR_HUNT_KIND, fsrRecordKind, toolkit,
 } from 'docubot/products/fortisoar';
 
 /** The FortiGate block the approve lab stages: a documentation-range address, so it may appear on a picture. */
+const AGENTIC_ASSISTANT_CONNECTOR_NAME = 'connector-fsr-agentic-assistant';
 export const CONTAINMENT_IP = '203.0.113.99';
 /** The FortiGate connector configuration the block runs on (the lab's; override with DOCUBOT_FGT_CONFIG). */
 export const FGT_CONFIG = env.value('DOCUBOT_FGT_CONFIG', 'Enterprise_Core');
@@ -176,4 +179,160 @@ export async function monitorAt(soar: FortisoarSession, origin: string, tab: Mon
   await soar.viewport(1600, height);
   await soar.ui.agenticAssistantMonitor.openMonitor(origin);
   await soar.ui.agenticAssistantMonitor.openMonitorTab(tab);
+}
+
+// ---- self-seeding: every object a beat needs is created by its arrange (toolkit), tracked on the run's ledger at
+// creation, and named with the run token so no other run's object can be mistaken for ours.
+
+/**
+ * The run's token: the name suffix that keeps this run's scratch objects apart from any other run's. Random (never the
+ * run id: that encodes the time, and a picture shows the name), fixed for the process.
+ */
+const RUN_TOKEN = randomBytes(4).toString('hex');
+export function runToken(): string {
+  return RUN_TOKEN;
+}
+
+const seededOnce = new Map<string, Promise<unknown>>();
+
+/**
+ * Create one scratch alert for this run (once per process): `title` gets the run token, the uuid is tracked at creation
+ * and teardown deletes it. Returns the uuid. `key` names the seed, so a step that needs it again gets the same alert.
+ */
+export function seedAlert(ctx: StepCtx, key: string, title: string, fields: Record<string, unknown>): Promise<string> {
+  let p = seededOnce.get(key) as Promise<string> | undefined;
+  if (!p) {
+    p = (async () => {
+      const name = `${title} (${runToken()})`;
+      const made = toolkit('create_record', { module: 'alerts', data: { ...fields, name }, resolve_picklists: true });
+      const id = String(made?.uuid ?? '');
+      expect(id, `the scratch alert "${title}" is created`).toBeTruthy();
+      trackOnce(ctx, fsrRecordKind('alerts'), id, name);
+      return id;
+    })();
+    seededOnce.set(key, p);
+  }
+  return p;
+}
+
+/** A hunt as the Agentic Assistant connector lists it (list_hunts). */
+export interface ScratchHunt { name: string; cron?: string; case_id?: string; [k: string]: unknown }
+
+/** The hunts on the box, read through the connector's own list_hunts (the same call the Monitor's hunt tab makes). */
+export function listHunts(): ScratchHunt[] {
+  const out = toolkit('run_connector_operation', { connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, operation: 'list_hunts', params: {}, confirm: true });
+  return (out?.data?.hunts ?? out?.hunts ?? []) as ScratchHunt[];
+}
+
+/** Save a daily hunt for this run (once per process) through the connector's save_hunt, read it back, and track it. */
+export function seedHunt(ctx: StepCtx, question: string): Promise<string> {
+  let p = seededOnce.get('hunt') as Promise<string> | undefined;
+  if (!p) {
+    p = (async () => {
+      const name = `Gap hunt - repeat beacons (${runToken()})`;
+      toolkit('run_connector_operation', {
+        connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, operation: 'save_hunt', confirm: true,
+        params: { name, question, cron: '0 6 * * *', module: 'alerts' },
+      });
+      expect(listHunts().some((h) => h.name === name), 'the hunt is saved and listed').toBeTruthy();
+      trackHunt(ctx, name);
+      return name;
+    })();
+    seededOnce.set('hunt', p);
+  }
+  return p;
+}
+
+/** Track a hunt on the run's ledger by its name (the default configuration: the handler reads it with list_hunts). */
+export function trackHunt(ctx: StepCtx, name: string): void {
+  trackOnce(ctx, FSR_HUNT_KIND, `|${name}`, name);
+}
+
+/** The case a hunt opened (its alert uuid), read off the hunt's list row; '' while the hunt has not opened one. */
+export async function huntCaseId(name: string): Promise<string> {
+  const h = listHunts().find((x) => x.name === name);
+  const c = h?.case_id ?? h?.caseId ?? h?.alert_id ?? h?.alertId ?? h?.case ?? '';
+  return typeof c === 'string' ? c : String((c as { uuid?: string })?.uuid ?? '');
+}
+
+/** Track the hunt's case on the run's ledger (an alert record, labelled with its name) once the hunt has opened one. */
+export async function trackCase(ctx: StepCtx, name: string): Promise<void> {
+  const id = await huntCaseId(name);
+  if (!id) return;
+  const rec = toolkit('get_record', { module: 'alerts', ref: id });
+  trackOnce(ctx, fsrRecordKind('alerts'), id, String(rec?.name ?? id));
+}
+
+/** Create a connector configuration for this run (named with the token), track it and return its name. */
+export function seedConnectorConfig(ctx: StepCtx, baseName: string): string {
+  const name = `${baseName} (${runToken()})`;
+  const base = toolkit('get_default_connector_config', { connector: AGENTIC_ASSISTANT_CONNECTOR_NAME });
+  const fields = Object.fromEntries(Object.entries(base ?? {}).filter(([k]) => !/key|token|secret|password/i.test(k)));
+  toolkit('setup_connector', { connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, config_name: name, fields, healthcheck: false, make_default: false, confirm: true });
+  trackOnce(ctx, FSR_CONNECTOR_CONFIG_KIND, `${AGENTIC_ASSISTANT_CONNECTOR}::${name}`, name);
+  return name;
+}
+
+/** A playbook whose second step raises on purpose: the run it makes is the failed run the diagnosis beat asks about. */
+function failingPlaybookYaml(token: string): string {
+  return [
+    `collection: Agent Lab Gap ${token}`,
+    'description: Fails on purpose so the assistant has a failed run to diagnose.',
+    'visible: true',
+    '',
+    'playbooks:',
+    `  - name: Gap fail ${token}`,
+    '    description: Raises an error on its second step.',
+    '    is_active: true',
+    '    steps:',
+    '      - name: Start',
+    '        type: start',
+    '        next: Raise the error',
+    '        module: alerts',
+    '        button_label: "Gap fail"',
+    '        requires_record: true',
+    '        run_mode: per_record',
+    '',
+    '      - name: Raise the error',
+    '        type: connector',
+    '        next: Stop here',
+    '        connector: cyops_utilities',
+    '        operation: raise_exception',
+    '        config: ""',
+    '        params:',
+    '          msg: "Enrichment failed: the feed returned no data for this alert"',
+    '',
+    '      - name: Stop here',
+    '        type: stop',
+    '',
+  ].join('\n');
+}
+
+/**
+ * The failed run the diagnosis beat reads (once per process): the scratch playbook and its collection are published and
+ * tracked at creation, its alert is seeded, and one run is made on that alert and must end "failed".
+ */
+export function seedFailingRun(ctx: StepCtx): Promise<{ collection: string; playbook: string; alertId: string }> {
+  let p = seededOnce.get('fail-run') as Promise<{ collection: string; playbook: string; alertId: string }> | undefined;
+  if (!p) {
+    p = (async () => {
+      const token = runToken();
+      const collection = `Agent Lab Gap ${token}`;
+      const playbook = `Gap fail ${token}`;
+      const pub = toolkit('publish_playbook', { yaml_text: failingPlaybookYaml(token) });
+      expect(pub?.published, 'the failing scratch playbook is published').toBeTruthy();
+      trackOnce(ctx, FSR_WORKFLOW_KIND, String(pub?.on_box?.[0]?.uuid ?? ''), playbook);
+      trackOnce(ctx, FSR_COLLECTION_KIND, String(pub?.result?.collection_uuid ?? ''), collection);
+      const alertId = await seedAlert(ctx, 'gap-fail', 'Gap failed run: enrichment source', {
+        type: 'Malware', severity: 'Medium', source: 'Agent Lab EDR',
+        description: 'A host reached a feed-flagged address. Enrichment for this alert is the step that failed on the last run.',
+        sourceIp: '203.0.113.70',
+      });
+      const run = toolkit('run_playbook', { playbook, record: alertId, module: 'alerts', wait: true, timeout: 180 });
+      expect(run?.status, 'the scratch run ends failed').toBe('failed');
+      return { collection, playbook, alertId };
+    })();
+    seededOnce.set('fail-run', p);
+  }
+  return p;
 }
