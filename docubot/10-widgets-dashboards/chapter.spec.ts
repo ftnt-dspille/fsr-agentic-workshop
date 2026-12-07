@@ -82,9 +82,12 @@ function openWorkTile(): { type: string; wid: string } | null {
 // The open-work tile the seed copies: the page-01 widget (openWorkCount 1.0.1) on Agent Lab Open Work, counting alerts and
 // incidents that are not Closed. Installed from the committed build when the box has none, placed when the dashboard lacks one.
 const OPEN_WORK_FIXTURE = path.resolve(__dirname, 'fixtures', 'openWorkCount');
-const OPEN_WORK_CONFIG = { sources: ['alerts', 'incidents'].map((module) => ({
-  module, query: { logic: 'AND', filters: [{ field: 'status', operator: 'neq', value: 'Closed' }] },
-})) };
+// Incidents have no Closed status (Open, In Progress, Awaiting, Resolved, Inactive), so "not closed" for incidents is
+// status nin (Resolved, Inactive). Alerts use neq Closed.
+const OPEN_WORK_CONFIG = { sources: [
+  { module: 'alerts', query: { logic: 'AND', filters: [{ field: 'status', operator: 'neq', value: 'Closed' }] } },
+  { module: 'incidents', query: { logic: 'AND', filters: [{ field: 'status', operator: 'nin', value: ['Resolved', 'Inactive'] }] } },
+] };
 function ensureOpenWorkTile(): void {
   if (soc.tilesOf(OPEN_WORK).some((t) => t.type.startsWith('openWorkCount') && Array.isArray(t.settings.sources))) return;
   if (!soc.installedWidgets().some((w) => w.name === 'openWorkCount' && w.version === '1.0.1')) {
@@ -177,7 +180,7 @@ export default chapter('10-widgets-dashboards', {
         await enterEditMode(soar.page);
         await soar.page.locator(`#edit-widget-${placed.wid}`).first().evaluate((b: HTMLElement) => b.click());
         await soar.page.locator('.modal-content').first().waitFor({ state: 'visible', timeout: 20_000 });
-        await soar.shot('fsa10-13-dashboard-widget-settings', { expect: /alerts/i });
+        await soar.shot('fsa10-13-dashboard-widget-settings', { target: soar.page.locator('.modal-content').first(), expect: /alerts/i });
         await closeModals(soar.page);
         await discardDashboardEdits(soar.page, OPEN_WORK);
         await soar.reloadAppRoot();
