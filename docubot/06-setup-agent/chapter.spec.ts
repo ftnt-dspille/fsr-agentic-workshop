@@ -162,14 +162,14 @@ export default chapter('06-setup-agent', {
       spend: 'subscription',
       run: async (ctx) => {
         if (!agentShotsOn) return skipStep('fsa06-05-claude-approval', 'set DOCUBOT_AGENT_SHOTS=1 (and DOCUBOT_PYTHON) to capture the agent TUI pages');
-        // The governed claude path: ClaudeApproval's hook holds the ask on screen
-        // (quietDialog: false -- the dialog is visible and the answer is the student's own
-        // keys), the step photographs it, answers "No" by keys and photographs the declined
-        // state. The stub MCP server means the call never touches a box; the expect makes
+        // The governed claude path: ClaudeApproval's hook holds the ask on screen with
+        // Claude's own dialog (quiet: no hook note or call tag on screen), the step photographs
+        // it, answers "No" by keys and photographs the declined state. The stub MCP server means
+        // the call never touches a box; the expect makes
         // THIS the one call the turn may ask about.
         const page = (await ctx.open(fortisoar, 'soar')).page;
         const run = await startClaudeApproval(page, {
-          mcpConfig: stubMcpJson(), cwd: AGENT_CWD, quietDialog: false, cols: 100, rows: 90,
+          mcpConfig: stubMcpJson(), cwd: AGENT_CWD, cols: 100, rows: 90,
           policyExtra: { noConfirm: true, builtins: READ_BUILTINS },
         });
         try {
