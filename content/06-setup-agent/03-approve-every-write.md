@@ -42,13 +42,13 @@ Claude shows the tool, the module and the arguments. Then it asks **"Do you want
 
 <!-- step: fsa06-05-claude-approval manual: triggers a write in Claude Code to show the approval prompt; spends tokens -->
 <!-- capture: fsa06-05-claude-approval -->
-![fsa06-05-claude-approval](fsa06-05-claude-approval.png?height=600px)
+![fsa06-05-claude-approval](fsa06-05-claude-approval.png)
 
 Decline, and Claude reports that the write was interrupted. It asks what to do instead:
 
 <!-- step: fsa06-09-claude-declined manual: declines the Claude Code approval to show the result; spends tokens -->
 <!-- capture: fsa06-09-claude-declined -->
-![fsa06-09-claude-declined](fsa06-09-claude-declined.png?height=600px)
+![fsa06-09-claude-declined](fsa06-09-claude-declined.png)
 
 {{% /tab %}}
 {{% tab title="Codex" %}}

@@ -75,7 +75,8 @@ For the status dots and reloading, see the **MCP Servers** chapter of the FortiA
 
 <!-- step: fsa06-03-agent-init -->
 <!-- capture: fsa06-03-agent-init -->
-![fsa06-03-agent-init](fsa06-03-agent-init.png?height=600px)
+![fsa06-03-agent-init](fsa06-03-agent-init.png)
+
 {{% /tab %}}
 {{% tab title="Codex" %}}
 `install` adds the server to `~/.codex/config.toml`, and the skills to `.agents/skills` with a pointer in `AGENTS.md`.
@@ -92,6 +93,7 @@ For the status dots and reloading, see the **MCP Servers** chapter of the FortiA
    <!-- step: fsa06-12b-codex-mcp-connected -->
    <!-- capture: fsa06-12b-codex-mcp-connected -->
    ![fsa06-12b-codex-mcp-connected](fsa06-12b-codex-mcp-connected.png)
+
 {{% /tab %}}
 {{% tab title="Copilot" %}}
 `install` adds the server to `~/.copilot/mcp-config.json`, and the skills to `.agents/skills` with a pointer in `AGENTS.md`.
@@ -101,6 +103,7 @@ Start `copilot` in the lab folder and type `/mcp`. **fortisoar** is listed next 
 <!-- step: fsa06-20-copilot-mcp-list -->
 <!-- capture: fsa06-20-copilot-mcp-list -->
 ![fsa06-20-copilot-mcp-list](fsa06-20-copilot-mcp-list.png)
+
 {{% /tab %}}
 {{% tab title="OpenCode" %}}
 `install` adds the server to `opencode.json` in the lab folder, and the skills to `.agents/skills` with a pointer in `AGENTS.md`.
@@ -123,7 +126,7 @@ me do here?
 The agent calls whoami. It answers with your login id and the box version. whoami only reads, so nothing on the box changes. Every write that you allow later runs under this login, and the audit log records it under this login.
 
 <!-- capture: fsa06-04-whoami-claude -->
-![fsa06-04-whoami-claude](fsa06-04-whoami-claude.png?height=600px)
+![fsa06-04-whoami-claude](fsa06-04-whoami-claude.png)
 
 Codex answers the same way. It shows the whoami call as it runs, then the answer:
 

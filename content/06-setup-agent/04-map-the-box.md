@@ -28,7 +28,11 @@ whether FortiAI is on, and how many MCP servers are registered.
 <!-- step: fsa06-11-map-the-box -->
 
 <!-- capture: fsa06-11-map-the-box-part1 -->
+![fsa06-11-map-the-box-part1](fsa06-11-map-the-box-part1.png?height=600px)
+
 <!-- capture: fsa06-11-map-the-box-part2 -->
+![fsa06-11-map-the-box-part2](fsa06-11-map-the-box-part2.png?height=600px)
+
 {{< carousel name="fsa06_11_map_the_box" autoplay="false" height="600px" >}}
 
 The agent calls survey_box first. That one call returns the version, the FortiAI state, the MCP servers and the configured connectors. The agent then checks each connector's health and lists the modules. Every claim in the answer should point to one of those results.
