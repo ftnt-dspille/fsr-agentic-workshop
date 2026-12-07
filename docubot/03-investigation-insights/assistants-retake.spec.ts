@@ -9,14 +9,11 @@
 //     make chapter CHAPTER=03-investigation-insights
 import { chapter, fortisoarPolicy, type StepCtx } from 'docubot';
 import {
-  cancelPolicyEditor, declinePersonaOffer, fortisoar, hideAgenticYaml, monitorRoot, newAgenticConversation, openAgentic,
-  openAgenticAssistant, openPlaybook, openPolicyEditor, teachPersona, trimMonitorRows, waitForHunts, waitForMonitorOverview,
-  waitForMonitorQueue, waitForPlaybookQuickActions, waitForQuickActions, waitForShiftSummary, agenticWidget,
-  waitForPersonaResolved, type FortisoarSession,
+  cancelPolicyEditor, declinePersonaOffer, fortisoar, hideAgenticYaml, monitorRoot, newAgenticConversation, openAgentic, openAgenticAssistant, openPlaybook, openPolicyEditor, teachPersona, trimMonitorRows, waitForHunts, waitForMonitorOverview, waitForMonitorQueue, waitForPlaybookQuickActions, waitForQuickActions, waitForShiftSummary, agenticWidget, waitForPersonaResolved, type FortisoarSession,
 } from 'docubot/products/fortisoar';
 import { labAlertId, monitorAt, openChatOn, shownShot } from '../lib/assistantChapter';
 
-const origin = (s: FortisoarSession): string => new URL(s.page.url()).origin;
+const origin = (s: FortisoarSession): string => s.base();
 
 export default chapter('03-assistants-retake', {
   devices: ['soar'],
@@ -24,10 +21,10 @@ export default chapter('03-assistants-retake', {
   steps: {
     'fsa03-61-chat-quick-actions': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
-      await openAgenticAssistant(soar.page, origin(soar), 'alerts', await labAlertId(soar));
-      await newAgenticConversation(soar.page);
-      await waitForQuickActions(soar.page);
-      await shownShot(soar, 'fsa03-61-chat-quick-actions', agenticWidget(soar.page));
+      await soar.ui.agenticAssistantRecord.openAgenticAssistant(origin(soar), 'alerts', await labAlertId(soar));
+      await soar.ui.agenticAssistantRecord.newAgenticConversation();
+      await soar.ui.agenticAssistantRecord.waitForQuickActions();
+      await shownShot(soar, 'fsa03-61-chat-quick-actions', soar.ui.agenticAssistantRecord.agenticWidget());
     },
 
     'fsa03-62-persona-builder': {
@@ -35,22 +32,22 @@ export default chapter('03-assistants-retake', {
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         await openChatOn(soar, origin(soar), await labAlertId(soar));
-        await newAgenticConversation(soar.page);
+        await soar.ui.agenticAssistantRecord.newAgenticConversation();
         // Teach How to Handle These: the draft offer card is awaited, then pictured at widget scope.
-        const offer = await teachPersona(soar.page);
-        await shownShot(soar, 'fsa03-62-persona-builder', agenticWidget(soar.page));
+        const offer = await soar.ui.agenticAssistantRecord.teachPersona();
+        await shownShot(soar, 'fsa03-62-persona-builder', soar.ui.agenticAssistantRecord.agenticWidget());
         // Decline: nothing is saved to the Key Store.
-        await declinePersonaOffer(soar.page, offer);
-        await waitForPersonaResolved(soar.page);
+        await soar.ui.agenticAssistantRecord.declinePersonaOffer(offer);
+        await soar.ui.agenticAssistantRecord.waitForPersonaResolved();
       },
     },
 
     'fsa03-65-designer-quick-actions': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
-      await openPlaybook(soar.page, { collectionName: 'Agent Lab', playbookName: 'Agent Lab Diagnose Practice' });
-      await openAgentic(soar.page);
-      await hideAgenticYaml(soar.page);
-      await waitForPlaybookQuickActions(soar.page);
+      await soar.ui.designer.openPlaybook({ collectionName: 'Agent Lab', playbookName: 'Agent Lab Diagnose Practice' });
+      await soar.ui.agenticAssistant.openAgentic();
+      await soar.ui.agenticAssistant.hideAgenticYaml();
+      await soar.ui.agenticAssistant.waitForPlaybookQuickActions();
       await shownShot(soar, 'fsa03-65-designer-quick-actions');
     },
 
@@ -58,63 +55,63 @@ export default chapter('03-assistants-retake', {
     'fsa03-66-monitor-cases': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'queue');
-      await waitForMonitorQueue(soar.page);
-      await shownShot(soar, 'fsa03-66-monitor-cases', monitorRoot(soar.page));
+      await soar.ui.agenticAssistantMonitor.waitForMonitorQueue();
+      await shownShot(soar, 'fsa03-66-monitor-cases', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
     'fsa03-67-monitor-overview': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'overview');
-      await waitForMonitorOverview(soar.page);
-      await shownShot(soar, 'fsa03-67-monitor-overview', monitorRoot(soar.page));
+      await soar.ui.agenticAssistantMonitor.waitForMonitorOverview();
+      await shownShot(soar, 'fsa03-67-monitor-overview', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
     'fsa03-68-monitor-pending': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'pending');
-      await shownShot(soar, 'fsa03-68-monitor-pending', monitorRoot(soar.page));
+      await shownShot(soar, 'fsa03-68-monitor-pending', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
     'fsa03-69-monitor-sessions': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'sessions');
-      await trimMonitorRows(soar.page, 'sm-sessions-row', 6);
-      await shownShot(soar, 'fsa03-69-monitor-sessions', monitorRoot(soar.page));
+      await soar.ui.agenticAssistantMonitor.trimMonitorRows('sm-sessions-row', 6);
+      await shownShot(soar, 'fsa03-69-monitor-sessions', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
     'fsa03-70-monitor-scheduled': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'scheduled');
-      await shownShot(soar, 'fsa03-70-monitor-scheduled', monitorRoot(soar.page));
+      await shownShot(soar, 'fsa03-70-monitor-scheduled', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
     'fsa03-71-monitor-hunts': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'hunts');
-      await waitForHunts(soar.page);
-      await shownShot(soar, 'fsa03-71-monitor-hunts', monitorRoot(soar.page));
+      await soar.ui.agenticAssistantMonitor.waitForHunts();
+      await shownShot(soar, 'fsa03-71-monitor-hunts', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
     'fsa03-72-monitor-audit': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'audit');
-      await trimMonitorRows(soar.page, 'sm-audit-row', 8);
-      await shownShot(soar, 'fsa03-72-monitor-audit', monitorRoot(soar.page));
+      await soar.ui.agenticAssistantMonitor.trimMonitorRows('sm-audit-row', 8);
+      await shownShot(soar, 'fsa03-72-monitor-audit', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
     'fsa03-73-monitor-autonomy': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'autonomy');
-      await trimMonitorRows(soar.page, 'sm-autonomy-decision', 3);
-      await shownShot(soar, 'fsa03-73-monitor-autonomy', monitorRoot(soar.page));
+      await soar.ui.agenticAssistantMonitor.trimMonitorRows('sm-autonomy-decision', 3);
+      await shownShot(soar, 'fsa03-73-monitor-autonomy', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
     'fsa03-74-monitor-policy-editor': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       // The editor is taller than the Autonomy tab: the picture is taken at the editor's height.
       await monitorAt(soar, origin(soar), 'autonomy', 2300);
-      await openPolicyEditor(soar.page);
-      await shownShot(soar, 'fsa03-74-monitor-policy-editor', monitorRoot(soar.page));
+      await soar.ui.agenticAssistantMonitor.openPolicyEditor();
+      await shownShot(soar, 'fsa03-74-monitor-policy-editor', soar.ui.agenticAssistantMonitor.monitorRoot());
       // Leave without saving: the policy is never changed by a picture.
-      await cancelPolicyEditor(soar.page);
+      await soar.ui.agenticAssistantMonitor.cancelPolicyEditor();
     },
     'fsa03-75-monitor-shift-summary': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'shift');
-      await waitForShiftSummary(soar.page);
-      await shownShot(soar, 'fsa03-75-monitor-shift-summary', monitorRoot(soar.page));
+      await soar.ui.agenticAssistantMonitor.waitForShiftSummary();
+      await shownShot(soar, 'fsa03-75-monitor-shift-summary', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
   },
 });

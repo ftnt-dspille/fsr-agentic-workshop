@@ -9,23 +9,23 @@
 //   DOCUBOT_TARGET=<repo> DOCUBOT_SPEND_AI=1 JOURNEY_TOKEN=<token> make chapter CHAPTER=03-investigation-insights
 import { chapter, env, expect, fortisoarPolicy, skipStep, type StepCtx } from 'docubot';
 import {
-  apiViaApp, askAgenticAssistant, designerComposerOpen, expandToolRow, fortisoar, hideAgenticYaml, newAgenticConversation,
-  openAgentic, openAgenticAssistant, openPlaybook, playbookOfferAccept, runPlaybookQuickAction, scrollAgenticTranscript,
-  agenticWidget, acceptPlaybookOffer, type FortisoarSession,
+  askAgenticAssistant, designerComposerOpen, expandToolRow, fortisoar, hideAgenticYaml, newAgenticConversation, openAgentic, openAgenticAssistant, openPlaybook, playbookOfferAccept, runPlaybookQuickAction, scrollAgenticTranscript, agenticWidget, acceptPlaybookOffer, type FortisoarSession,
 } from 'docubot/products/fortisoar';
 import {
   feedOf, newestPlaybook, offerPlaybookFromTriage, playbookOfferReady, shownShot, trackSavedPlaybook,
+  trackOnce,
 } from '../lib/assistantChapter';
+import { fsrRecordKind } from 'docubot/products/fortisoar';
 
 const TOKEN = env.value('JOURNEY_TOKEN', '');
-const origin = (s: FortisoarSession): string => new URL(s.page.url()).origin;
+const origin = (s: FortisoarSession): string => s.base();
 
 /** The seeded alert whose name carries the token and matches `needle`. */
-async function seededAlert(soar: FortisoarSession, needle: RegExp): Promise<string> {
-  const r = await apiViaApp<{ 'hydra:member'?: Array<{ uuid?: string; name?: string }> } | null>(
-    soar.page, 'GET', `/api/3/alerts?$limit=10&$orderby=-createDate&$search=${encodeURIComponent(TOKEN)}`);
+async function seededAlert(ctx: StepCtx, soar: FortisoarSession, needle: RegExp): Promise<string> {
+  const r = await soar.apiGet<{ 'hydra:member'?: Array<{ uuid?: string; name?: string }> } | null>(`/api/3/alerts?$limit=10&$orderby=-createDate&$search=${encodeURIComponent(TOKEN)}`);
   const hit = (r?.['hydra:member'] || []).find((a) => needle.test(String(a.name)));
   expect(hit, `a scratch alert matching ${needle}`).toBeTruthy();
+  trackOnce(ctx, fsrRecordKind('alerts'), String(hit!.uuid), String(hit!.name));
   return String(hit!.uuid);
 }
 
@@ -37,7 +37,7 @@ async function savedPlaybook(ctx: StepCtx, soar: FortisoarSession, vncId: string
   let pb = await newestPlaybook(soar);
   if (!pb) {
     await offerPlaybookFromTriage(soar, feedOf(soar), origin(soar), vncId);
-    await acceptPlaybookOffer(soar.page);
+    await soar.ui.agenticAssistantRecord.acceptPlaybookOffer();
     pb = await newestPlaybook(soar);
     if (pb) trackSavedPlaybook(ctx, pb);
   }
@@ -48,19 +48,19 @@ async function savedPlaybook(ctx: StepCtx, soar: FortisoarSession, vncId: string
 export default chapter('03-assistants-playbook', {
   devices: ['soar'],
   policy: fortisoarPolicy,
-  scratch: ['workflows'],
+  scratch: ['alerts', 'workflows'],
   steps: {
     'fsj03-07-endpoint-pivot': {
       spend: 'ai',
       run: async (ctx: StepCtx) => {
         if (!TOKEN) return skipStep('fsj03-07-endpoint-pivot', 'set JOURNEY_TOKEN to the seeded alerts');
         const soar = await ctx.open(fortisoar, 'soar');
-        await openAgenticAssistant(soar.page, origin(soar), 'alerts', await seededAlert(soar, /host ubuntu/i));
-        await newAgenticConversation(soar.page);
-        await askAgenticAssistant(soar.page, feedOf(soar),
+        await soar.ui.agenticAssistantRecord.openAgenticAssistant(origin(soar), 'alerts', await seededAlert(ctx, soar, /host ubuntu/i));
+        await soar.ui.agenticAssistantRecord.newAgenticConversation();
+        await soar.ui.agenticAssistantRecord.askAgenticAssistant(feedOf(soar),
           'What does the endpoint say about this host? Is there anything running or leaving it that should worry me?');
-        await expandToolRow(soar.page, /FortiEDR|EDR|endpoint|host|SIEM/i);
-        await shownShot(soar, 'fsj03-07-endpoint-pivot', agenticWidget(soar.page));
+        await soar.ui.agenticAssistantRecord.expandToolRow(/FortiEDR|EDR|endpoint|host|SIEM/i);
+        await shownShot(soar, 'fsj03-07-endpoint-pivot', soar.ui.agenticAssistantRecord.agenticWidget());
       },
     },
 
@@ -69,12 +69,12 @@ export default chapter('03-assistants-playbook', {
       run: async (ctx: StepCtx) => {
         if (!TOKEN) return skipStep('fsj03-08-playbook-offer', 'set JOURNEY_TOKEN to the seeded alerts');
         const soar = await ctx.open(fortisoar, 'soar');
-        const vnc = await seededAlert(soar, /Internet VNC session/i);
+        const vnc = await seededAlert(ctx, soar, /Internet VNC session/i);
         await offerPlaybookFromTriage(soar, feedOf(soar), origin(soar), vnc, {
-          onReady: () => shownShot(soar, 'fsj03-08a-ready-to-automate', agenticWidget(soar.page)),
+          onReady: () => shownShot(soar, 'fsj03-08a-ready-to-automate', soar.ui.agenticAssistantRecord.agenticWidget()),
         });
-        await playbookOfferAccept(soar.page).scrollIntoViewIfNeeded();
-        await shownShot(soar, 'fsj03-08-playbook-offer', agenticWidget(soar.page));
+        await soar.ui.agenticAssistantRecord.playbookOfferAccept().scrollIntoViewIfNeeded();
+        await shownShot(soar, 'fsj03-08-playbook-offer', soar.ui.agenticAssistantRecord.agenticWidget());
       },
     },
 
@@ -83,16 +83,16 @@ export default chapter('03-assistants-playbook', {
       run: async (ctx: StepCtx) => {
         if (!TOKEN) return skipStep('fsj03-09-playbook-saved', 'set JOURNEY_TOKEN to the seeded alerts');
         const soar = await ctx.open(fortisoar, 'soar');
-        const vnc = await seededAlert(soar, /Internet VNC session/i);
+        const vnc = await seededAlert(ctx, soar, /Internet VNC session/i);
         if (!(await playbookOfferReady(soar))) {
           // Arranged: the offer is taken from the triage first when this step runs alone.
           await offerPlaybookFromTriage(soar, feedOf(soar), origin(soar), vnc);
         }
-        await acceptPlaybookOffer(soar.page);
+        await soar.ui.agenticAssistantRecord.acceptPlaybookOffer();
         const pb = await newestPlaybook(soar);
         if (pb) trackSavedPlaybook(ctx, pb);
-        await scrollAgenticTranscript(soar.page, 'bottom');
-        await shownShot(soar, 'fsj03-09-playbook-saved', agenticWidget(soar.page));
+        await soar.ui.agenticAssistantRecord.scrollAgenticTranscript('bottom');
+        await shownShot(soar, 'fsj03-09-playbook-saved', soar.ui.agenticAssistantRecord.agenticWidget());
       },
     },
 
@@ -101,8 +101,8 @@ export default chapter('03-assistants-playbook', {
       run: async (ctx: StepCtx) => {
         if (!TOKEN) return skipStep('fsj03-10-playbook-designer', 'set JOURNEY_TOKEN to the seeded alerts');
         const soar = await ctx.open(fortisoar, 'soar');
-        const pb = await savedPlaybook(ctx, soar, await seededAlert(soar, /Internet VNC session/i));
-        await openPlaybook(soar.page, { collectionName: pb.collectionName, playbookName: pb.name });
+        const pb = await savedPlaybook(ctx, soar, await seededAlert(ctx, soar, /Internet VNC session/i));
+        await soar.ui.designer.openPlaybook({ collectionName: pb.collectionName, playbookName: pb.name });
         await shownShot(soar, 'fsj03-10-playbook-designer');
       },
     },
@@ -112,12 +112,12 @@ export default chapter('03-assistants-playbook', {
       run: async (ctx: StepCtx) => {
         if (!TOKEN) return skipStep('fsj03-12-designer-explain', 'set JOURNEY_TOKEN to the seeded alerts');
         const soar = await ctx.open(fortisoar, 'soar');
-        const pb = await savedPlaybook(ctx, soar, await seededAlert(soar, /Internet VNC session/i));
-        await openPlaybook(soar.page, { collectionName: pb.collectionName, playbookName: pb.name });
-        await openAgentic(soar.page);
-        await hideAgenticYaml(soar.page);
-        await runPlaybookQuickAction(soar.page, 'explain');
-        await scrollAgenticTranscript(soar.page, 'top');
+        const pb = await savedPlaybook(ctx, soar, await seededAlert(ctx, soar, /Internet VNC session/i));
+        await soar.ui.designer.openPlaybook({ collectionName: pb.collectionName, playbookName: pb.name });
+        await soar.ui.agenticAssistant.openAgentic();
+        await soar.ui.agenticAssistant.hideAgenticYaml();
+        await soar.ui.agenticAssistant.runPlaybookQuickAction('explain');
+        await soar.ui.agenticAssistantRecord.scrollAgenticTranscript('top');
         await shownShot(soar, 'fsj03-12-designer-explain');
       },
     },
@@ -127,12 +127,12 @@ export default chapter('03-assistants-playbook', {
       run: async (ctx: StepCtx) => {
         if (!TOKEN) return skipStep('fsj03-13-designer-find-issues', 'set JOURNEY_TOKEN to the seeded alerts');
         const soar = await ctx.open(fortisoar, 'soar');
-        const pb = await savedPlaybook(ctx, soar, await seededAlert(soar, /Internet VNC session/i));
-        await openPlaybook(soar.page, { collectionName: pb.collectionName, playbookName: pb.name });
-        if (!(await designerComposerOpen(soar.page))) await openAgentic(soar.page);
-        await newAgenticConversation(soar.page);
-        await runPlaybookQuickAction(soar.page, 'find_issues');
-        await scrollAgenticTranscript(soar.page, 'bottom');
+        const pb = await savedPlaybook(ctx, soar, await seededAlert(ctx, soar, /Internet VNC session/i));
+        await soar.ui.designer.openPlaybook({ collectionName: pb.collectionName, playbookName: pb.name });
+        if (!(await soar.ui.agenticAssistant.designerComposerOpen())) await soar.ui.agenticAssistant.openAgentic();
+        await soar.ui.agenticAssistantRecord.newAgenticConversation();
+        await soar.ui.agenticAssistant.runPlaybookQuickAction('find_issues');
+        await soar.ui.agenticAssistantRecord.scrollAgenticTranscript('bottom');
         await shownShot(soar, 'fsj03-13-designer-find-issues');
       },
     },

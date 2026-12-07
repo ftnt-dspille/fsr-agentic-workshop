@@ -18,17 +18,14 @@
 //     make chapter CHAPTER=03-investigation-insights
 import { chapter, expect, fortisoarPolicy, skipStep, type StepCtx } from 'docubot';
 import {
-  ASSISTANTS, askAgenticAssistant, askFortiSOARAssistant, askUntilStaged, assistantLauncher, closeAgenticAssistant,
-  decideAgenticCard, fortisoar, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, openRecord,
-  scrollAgenticTranscript, undoableDecisions, undoEnforcedAction, verdictCards, waitForAssistantLaunchers, waitForFortigateBan,
-  waitForRecordSettled, agenticWidget, type FortisoarSession,
+  ASSISTANTS, askAgenticAssistant, askFortiSOARAssistant, askUntilStaged, assistantLauncher, closeAgenticAssistant, decideAgenticCard, fortisoar, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, openRecord, scrollAgenticTranscript, undoableDecisions, undoEnforcedAction, verdictCards, waitForAssistantLaunchers, waitForFortigateBan, waitForRecordSettled, agenticWidget, type FortisoarSession,
 } from 'docubot/products/fortisoar';
 import {
   CONTAINMENT_IP, FGT_CONFIG, CONTAIN_PROMPT_BLOCK_LIST, approveContainment, ensureExecutedBlock, feedOf, labAlertId,
   newestThreatFeed, openChatOn, shownShot, TRIAGE_PROMPT,
 } from '../lib/assistantChapter';
 
-const origin = (s: FortisoarSession): string => new URL(s.page.url()).origin;
+const origin = (s: FortisoarSession): string => s.base();
 
 export default chapter('03-assistants', {
   devices: ['soar'],
@@ -37,11 +34,11 @@ export default chapter('03-assistants', {
     'fsa03-20-assistant-launchers': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       const alertId = await labAlertId(soar);
-      await openRecord(soar.page, 'alerts', alertId, { tab: 'Alert Details' });
-      await waitForRecordSettled(soar.page);
+      await soar.ui.modules.openRecord('alerts', alertId, { tab: 'Alert Details' });
+      await soar.ui.modules.waitForRecordSettled();
       // Both launchers sit on the right edge of the record page and differ only by title.
-      await waitForAssistantLaunchers(soar.page);
-      await assistantLauncher(soar.page, ASSISTANTS.agentic).hover();
+      await soar.ui.agenticAssistantRecord.waitForAssistantLaunchers();
+      await soar.ui.agenticAssistantRecord.assistantLauncher(ASSISTANTS.agentic).hover();
       await shownShot(soar, 'fsa03-20-assistant-launchers');
     },
 
@@ -51,13 +48,12 @@ export default chapter('03-assistants', {
         const soar = await ctx.open(fortisoar, 'soar');
         const alertId = await labAlertId(soar);
         // Alert Details is the context behind the drawer; the drawer opens from the record's own launcher.
-        await openRecord(soar.page, 'alerts', alertId, { tab: 'Alert Details' });
-        const { answer } = await askFortiSOARAssistant(soar.page,
-          'What is this alert about, how severe is it, and what should I check first? Do not change anything.');
+        await soar.ui.modules.openRecord('alerts', alertId, { tab: 'Alert Details' });
+        const { answer } = await soar.ui.assistant.askFortiSOARAssistant('What is this alert about, how severe is it, and what should I check first? Do not change anything.');
         // Grounded, not generic: the answer talks about THIS alert's beaconing / C2 and its severity.
         expect(String(answer), 'the answer is about this alert').toMatch(/beacon|command.and.control|C2/i);
         expect(String(answer), 'the answer states the severity').toMatch(/high/i);
-        await waitForRecordSettled(soar.page);
+        await soar.ui.modules.waitForRecordSettled();
         await shownShot(soar, 'fsa03-21-ai-assistant-answer');
       },
     },
@@ -67,14 +63,14 @@ export default chapter('03-assistants', {
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const feed = feedOf(soar);
-        await openAgenticAssistant(soar.page, origin(soar), 'alerts', await labAlertId(soar));
-        await newAgenticConversation(soar.page);
-        await askAgenticAssistant(soar.page, feed, TRIAGE_PROMPT);
-        expect((await verdictCards(soar.page)).length, 'the Agentic Assistant drew a verdict card').toBeGreaterThan(0);
+        await soar.ui.agenticAssistantRecord.openAgenticAssistant(origin(soar), 'alerts', await labAlertId(soar));
+        await soar.ui.agenticAssistantRecord.newAgenticConversation();
+        await soar.ui.agenticAssistantRecord.askAgenticAssistant(feed, TRIAGE_PROMPT);
+        expect((await soar.ui.agenticAssistantRecord.verdictCards()).length, 'the Agentic Assistant drew a verdict card').toBeGreaterThan(0);
         await shownShot(soar, 'fsa03-22-agentic-assistant-triage');
         // The same turn at widget scope, bottom of the transcript (the widget docs' picture).
-        await scrollAgenticTranscript(soar.page, 'bottom');
-        await shownShot(soar, 'fsa03-63-chat-triage-full-turn', agenticWidget(soar.page));
+        await soar.ui.agenticAssistantRecord.scrollAgenticTranscript('bottom');
+        await shownShot(soar, 'fsa03-63-chat-triage-full-turn', soar.ui.agenticAssistantRecord.agenticWidget());
       },
     },
 
@@ -85,27 +81,27 @@ export default chapter('03-assistants', {
         const feed = feedOf(soar);
         await openChatOn(soar, origin(soar), await labAlertId(soar));
         const before = await newestThreatFeed(soar);
-        const staged = await askUntilStaged(soar.page, feed, CONTAIN_PROMPT_BLOCK_LIST, ['Go ahead.']);
+        const staged = await soar.ui.agenticAssistantRecord.askUntilStaged(feed, CONTAIN_PROMPT_BLOCK_LIST, ['Go ahead.']);
         if (!staged) {
           skipStep('fsa03-23-agentic-assistant-approval', 'the assistant did not stage a write for approval on this turn (read the transcript)');
           return;
         }
         // Reject: the card is captured with the card on screen, the widget-scope picture of the same card follows.
-        await decideAgenticCard(soar.page, feed, 'reject', {
+        await soar.ui.agenticAssistantRecord.decideAgenticCard(feed, 'reject', {
           onCard: async () => {
             await shownShot(soar, 'fsa03-23-agentic-assistant-approval');
-            await shownShot(soar, 'fsa03-64-chat-approval-request', agenticWidget(soar.page));
+            await shownShot(soar, 'fsa03-64-chat-approval-request', soar.ui.agenticAssistantRecord.agenticWidget());
           },
         });
         expect(await newestThreatFeed(soar), 'a rejected card writes nothing').toBe(before);
-        await closeAgenticAssistant(soar.page);
+        await soar.ui.agenticAssistantRecord.closeAgenticAssistant();
       },
     },
 
     'fsa03-24-agentic-assistant-monitor': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
-      await openMonitor(soar.page, origin(soar));
-      await openMonitorTab(soar.page, 'pending');
+      await soar.ui.agenticAssistantMonitor.openMonitor(origin(soar));
+      await soar.ui.agenticAssistantMonitor.openMonitorTab('pending');
       await shownShot(soar, 'fsa03-24-agentic-assistant-monitor');
     },
 
@@ -143,7 +139,7 @@ export default chapter('03-assistants', {
           return;
         }
         // The reverse is one click: the Undo on the executed action runs the paired unblock, and the row reads Undone.
-        await undoEnforcedAction(soar.page, undoableDecisions(soar.page, /block_ip_new|203\.0\.113\.99/i));
+        await soar.ui.agenticAssistantMonitor.undoEnforcedAction(soar.ui.agenticAssistantMonitor.undoableDecisions(/block_ip_new|203\.0\.113\.99/i));
         expect(await waitForFortigateBan(CONTAINMENT_IP, 'absent', { config: FGT_CONFIG }), 'the undo lifted the block on the FortiGate').toBeTruthy();
         await shownShot(soar, 'fsa03-27-agentic-assistant-undo');
       },

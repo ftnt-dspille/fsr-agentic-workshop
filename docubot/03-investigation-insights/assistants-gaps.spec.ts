@@ -9,9 +9,7 @@
 //   DOCUBOT_TARGET=<repo> DOCUBOT_SPEND_AI=1 GAP_TOKEN=<token> make chapter CHAPTER=03-investigation-insights
 import { chapter, env, expect, fortisoarPolicy, pollUntil, skipStep, type StepCtx } from 'docubot';
 import {
-  askAgenticAssistant, createHunt, deleteHunt, fortisoar, huntRow, maskConfigSecrets, monitorRoot, newAgenticConversation,
-  openAgentic, openConnector, openConnectorTab, openPlaybook, openRecord, readHunt, revealConfigField, runHuntNow,
-  scrollAgenticTranscript, selectConfig, waitForRecordSettled, type FortisoarSession,
+  askAgenticAssistant, createHunt, deleteHunt, fortisoar, huntRow, maskConfigSecrets, monitorRoot, newAgenticConversation, openAgentic, openConnector, openConnectorTab, openPlaybook, openRecord, readHunt, revealConfigField, runHuntNow, scrollAgenticTranscript, selectConfig, waitForRecordSettled, type FortisoarSession,
 } from 'docubot/products/fortisoar';
 import { feedOf, monitorAt, shownShot } from '../lib/assistantChapter';
 
@@ -21,20 +19,20 @@ const HUNT_SCHEDULE = 'Every day at 06:00';
 const HUNT_QUESTION = 'Is any internal server beaconing on a fixed interval to 203.0.113.99? Check the open alerts and the logs for repeat connections.';
 const CONNECTOR = env.value('GAP_CONNECTOR_LABEL', 'Agentic Assistant');
 const CONFIG = env.value('GAP_CONFIG_NAME', 'fsrpb-live');
-const origin = (s: FortisoarSession): string => new URL(s.page.url()).origin;
+const origin = (s: FortisoarSession): string => s.base();
 
 /** The scratch hunt exists on the Monitor's Scheduled hunts tab (created when it is missing). */
 async function ensureHunt(soar: FortisoarSession): Promise<void> {
   await monitorAt(soar, origin(soar), 'hunts');
-  if (await huntRow(soar.page, HUNT_NAME).isVisible().catch(() => false)) return;
-  await createHunt(soar.page, { name: HUNT_NAME, schedule: HUNT_SCHEDULE, question: HUNT_QUESTION });
+  if (await soar.ui.agenticAssistantMonitor.huntRow(HUNT_NAME).isVisible().catch(() => false)) return;
+  await soar.ui.agenticAssistantMonitor.createHunt({ name: HUNT_NAME, schedule: HUNT_SCHEDULE, question: HUNT_QUESTION });
 }
 
 /** Open the connector's Configurations tab on the named configuration (a picture of its fields, not a save). */
 async function openConfig(soar: FortisoarSession): Promise<void> {
-  await openConnector(soar.page, CONNECTOR);
-  await openConnectorTab(soar.page, 'Configurations');
-  expect(await selectConfig(soar.page, CONFIG), `the configuration ${CONFIG} is listed`).toBeTruthy();
+  await soar.ui.contentHub.openConnector(CONNECTOR);
+  await soar.ui.contentHub.openConnectorTab('Configurations');
+  expect(await soar.ui.contentHub.selectConfig(CONFIG), `the configuration ${CONFIG} is listed`).toBeTruthy();
 }
 
 export default chapter('03-assistants-gaps', {
@@ -46,7 +44,7 @@ export default chapter('03-assistants-gaps', {
       if (!TOKEN) return skipStep('fsj03-41-gap-c-hunt-created', 'set GAP_TOKEN to name the scratch hunt');
       const soar = await ctx.open(fortisoar, 'soar');
       await ensureHunt(soar);
-      await shownShot(soar, 'fsj03-41-gap-c-hunt-created', monitorRoot(soar.page));
+      await shownShot(soar, 'fsj03-41-gap-c-hunt-created', soar.ui.agenticAssistantMonitor.monitorRoot());
     },
 
     'fsj03-42-gap-c-hunt-ran': {
@@ -56,16 +54,16 @@ export default chapter('03-assistants-gaps', {
         const soar = await ctx.open(fortisoar, 'soar');
         await ensureHunt(soar);
         await monitorAt(soar, origin(soar), 'hunts');
-        await runHuntNow(soar.page, HUNT_NAME);
+        await soar.ui.agenticAssistantMonitor.runHuntNow(HUNT_NAME);
         // The run goes through the scheduler: reload the list until the row reports an outcome.
         const done = await pollUntil('the hunt reports its last run', async () => {
           await monitorAt(soar, origin(soar), 'queue');
-          const h = await readHunt(soar.page, HUNT_NAME);
+          const h = await soar.ui.agenticAssistantMonitor.readHunt(HUNT_NAME);
           return h.outcome && h.outcome !== '-' ? h : false;
         }, { timeoutMs: 12 * 60_000, intervalMs: 10_000 });
         console.log(`HUNT_RESULT outcome=${done.outcome} case=${done.hasCase} last=${done.last}`);
-        await huntRow(soar.page, HUNT_NAME).scrollIntoViewIfNeeded();
-        await shownShot(soar, 'fsj03-42-gap-c-hunt-ran', monitorRoot(soar.page));
+        await soar.ui.agenticAssistantMonitor.huntRow(HUNT_NAME).scrollIntoViewIfNeeded();
+        await shownShot(soar, 'fsj03-42-gap-c-hunt-ran', soar.ui.agenticAssistantMonitor.monitorRoot());
       },
     },
 
@@ -74,8 +72,8 @@ export default chapter('03-assistants-gaps', {
       const caseId = env.value('GAP_CASE_ID', '');
       if (!caseId) return skipStep('fsj03-43-gap-c-case', 'set GAP_CASE_ID to the case the hunt opened (read from the hunt row)');
       const soar = await ctx.open(fortisoar, 'soar');
-      await openRecord(soar.page, 'alerts', caseId, { tab: 'Alert Details' });
-      await waitForRecordSettled(soar.page);
+      await soar.ui.modules.openRecord('alerts', caseId, { tab: 'Alert Details' });
+      await soar.ui.modules.waitForRecordSettled();
       await shownShot(soar, 'fsj03-43-gap-c-case');
     },
 
@@ -84,7 +82,7 @@ export default chapter('03-assistants-gaps', {
       const soar = await ctx.open(fortisoar, 'soar');
       await monitorAt(soar, origin(soar), 'hunts');
       // deleteHunt returns once the row is gone from the reloaded list: that is the read-back.
-      if (await huntRow(soar.page, HUNT_NAME).isVisible().catch(() => false)) await deleteHunt(soar.page, HUNT_NAME);
+      if (await soar.ui.agenticAssistantMonitor.huntRow(HUNT_NAME).isVisible().catch(() => false)) await soar.ui.agenticAssistantMonitor.deleteHunt(HUNT_NAME);
     },
 
     // ---- D: why did this run fail -----------------------------------------------------------------------------------
@@ -95,11 +93,11 @@ export default chapter('03-assistants-gaps', {
         const collection = env.value('GAP_FAIL_COLLECTION', '');
         if (!playbook || !collection) return skipStep('fsj03-45-gap-d-diagnosis', 'set GAP_FAIL_PLAYBOOK and GAP_FAIL_COLLECTION to a failing scratch playbook');
         const soar = await ctx.open(fortisoar, 'soar');
-        await openPlaybook(soar.page, { collectionName: collection, playbookName: playbook });
-        await openAgentic(soar.page);
-        await newAgenticConversation(soar.page);
-        await askAgenticAssistant(soar.page, feedOf(soar), 'Why did this run fail?');
-        await scrollAgenticTranscript(soar.page, 'top');
+        await soar.ui.designer.openPlaybook({ collectionName: collection, playbookName: playbook });
+        await soar.ui.agenticAssistant.openAgentic();
+        await soar.ui.agenticAssistantRecord.newAgenticConversation();
+        await soar.ui.agenticAssistantRecord.askAgenticAssistant(feedOf(soar), 'Why did this run fail?');
+        await soar.ui.agenticAssistantRecord.scrollAgenticTranscript('top');
         await shownShot(soar, 'fsj03-45-gap-d-diagnosis');
       },
     },
@@ -108,15 +106,15 @@ export default chapter('03-assistants-gaps', {
     'fsj03-48-gap-g-connector-config': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await openConfig(soar);
-      await maskConfigSecrets(soar.page);
+      await soar.ui.contentHub.maskConfigSecrets();
       await shownShot(soar, 'fsj03-48-gap-g-connector-config');
     },
 
     'fsj03-49-gap-g-redaction': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
       await openConfig(soar);
-      await maskConfigSecrets(soar.page);
-      await revealConfigField(soar.page, 'Model Provider Redaction:');
+      await soar.ui.contentHub.maskConfigSecrets();
+      await soar.ui.contentHub.revealConfigField('Model Provider Redaction:');
       await shownShot(soar, 'fsj03-49-gap-g-redaction');
     },
   },

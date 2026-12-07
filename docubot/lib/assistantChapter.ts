@@ -3,12 +3,7 @@
 // instead of assuming the earlier step ran. Selectors and waits live in the kit's fsr-ui driver, not in this file.
 import { env, expect, type StepCtx } from 'docubot';
 import {
-  apiViaApp, askAgenticAssistant, askUntilStaged, decideAgenticCard, fillStagedCardBlanks, findAlert, fortigateBanState,
-  waitForFortigateBan, ipDisplayPolicy, labSeed, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab,
-  pendingActionCard, pendingDecisions, chatComposerOpen, waitForChatIdle, waitForPlaybookOffer, pressBuildFromTriage,
-  playbookOfferAccept, undoableDecisions, cannotUndoRows, waitForIndicatorsExtracted, tapChatFeed, type ChatFeed,
-  type MonitorTab, FSR_WORKFLOW_KIND,
-  type FortisoarSession,
+  askAgenticAssistant, askUntilStaged, decideAgenticCard, fillStagedCardBlanks, findAlert, fortigateBanState, waitForFortigateBan, labSeed, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, pendingActionCard, pendingDecisions, chatComposerOpen, waitForChatIdle, waitForPlaybookOffer, pressBuildFromTriage, playbookOfferAccept, undoableDecisions, cannotUndoRows, waitForIndicatorsExtracted, tapChatFeed, type ChatFeed, type MonitorTab, FSR_WORKFLOW_KIND, type FortisoarSession,
 } from 'docubot/products/fortisoar';
 
 /** The FortiGate block the approve lab stages: a documentation-range address, so it may appear on a picture. */
@@ -28,15 +23,12 @@ export const CONTAIN_NUDGES = [
   'The C2 evidence is conclusive. Block the IP and stage it for my approval.',
 ];
 
-/** One IP mapping for the whole chapter run: a real address reads the same under the same documentation address in every picture. */
-const ipView = ipDisplayPolicy();
-
 /**
  * Shot an Assistant or Monitor picture with every non-documentation IPv4 shown under a documentation address (display
  * only). `target` narrows the picture to one element (the chat widget, the Monitor root, a card).
  */
 export async function shownShot(soar: FortisoarSession, id: string, target?: ReturnType<FortisoarSession['page']['locator']>): Promise<unknown> {
-  const showAs = await ipView(soar.page, target);
+  const showAs = await soar.ipDisplayMap(target);
   return soar.shot(id, { showAs, ...(target ? { target } : {}) });
 }
 
@@ -45,9 +37,9 @@ let labAlert: Promise<string> | undefined;
 export function labAlertId(soar: FortisoarSession): Promise<string> {
   labAlert ??= (async () => {
     labSeed('seed');
-    const alert = await findAlert(soar.page, LAB_ALERT, { search: 'Agent Lab - beaconing', oldest: true });
+    const alert = await soar.findAlert(LAB_ALERT, { search: 'Agent Lab - beaconing', oldest: true });
     expect(alert, 'the lab alert to open the assistant on').toBeTruthy();
-    await waitForIndicatorsExtracted(soar.page, alert!.id);
+    await soar.ui.modules.waitForIndicatorsExtracted(alert!.id);
     return alert!.id;
   })();
   return labAlert;
@@ -55,13 +47,13 @@ export function labAlertId(soar: FortisoarSession): Promise<string> {
 
 /** Open the Agentic Assistant on an alert unless its composer is already up (a step may run after another left it open). */
 export async function openChatOn(soar: FortisoarSession, origin: string, alertId: string): Promise<void> {
-  if (!(await chatComposerOpen(soar.page))) await openAgenticAssistant(soar.page, origin, 'alerts', alertId);
+  if (!(await soar.ui.agenticAssistantRecord.chatComposerOpen())) await soar.ui.agenticAssistantRecord.openAgenticAssistant(origin, 'alerts', alertId);
 }
 
 /** Open the Autonomy tab of the Monitor (the lead's view of what the assistant ran on its own or after an approval). */
 export async function openAutonomyTab(soar: FortisoarSession, origin: string): Promise<void> {
-  await openMonitor(soar.page, origin);
-  await openMonitorTab(soar.page, 'autonomy');
+  await soar.ui.agenticAssistantMonitor.openMonitor(origin);
+  await soar.ui.agenticAssistantMonitor.openMonitorTab('autonomy');
 }
 
 /**
@@ -75,14 +67,14 @@ export async function approveContainment(soar: FortisoarSession, feed: ChatFeed,
   // A leftover block from a run that died between approve and undo is lifted first (the self-heal).
   if (fortigateBanState(CONTAINMENT_IP, { config: FGT_CONFIG, mode: 'clear' }) === 'present') return 'busy';
   await openChatOn(soar, origin, alertId);
-  await newAgenticConversation(soar.page);
-  await askAgenticAssistant(soar.page, feed, TRIAGE_PROMPT);
-  const staged = await askUntilStaged(soar.page, feed, CONTAIN_PROMPT, CONTAIN_NUDGES);
+  await soar.ui.agenticAssistantRecord.newAgenticConversation();
+  await soar.ui.agenticAssistantRecord.askAgenticAssistant(feed, TRIAGE_PROMPT);
+  const staged = await soar.ui.agenticAssistantRecord.askUntilStaged(feed, CONTAIN_PROMPT, CONTAIN_NUDGES);
   if (!staged) return 'not-staged';
   // Approving the wrong action would be a real incident: assert the operation before the click.
-  const card = await pendingActionCard(soar.page);
+  const card = await soar.ui.agenticAssistantRecord.pendingActionCard();
   expect(card?.operation, 'the staged action is the FortiGate block').toBe('fortigate-firewall.block_ip_new');
-  await decideAgenticCard(soar.page, feed, 'approve', { onCard });
+  await soar.ui.agenticAssistantRecord.decideAgenticCard(feed, 'approve', { onCard });
   expect(await waitForFortigateBan(CONTAINMENT_IP, 'present', { config: FGT_CONFIG }), 'the approved block reached the FortiGate ban list').toBeTruthy();
   return 'approved';
 }
@@ -93,7 +85,7 @@ export async function approveContainment(soar: FortisoarSession, feed: ChatFeed,
  */
 export async function ensureExecutedBlock(soar: FortisoarSession, feed: ChatFeed, origin: string): Promise<boolean> {
   await openAutonomyTab(soar, origin);
-  if ((await undoableDecisions(soar.page, /block_ip_new|203\.0\.113\.99/i).count()) > 0) return true;
+  if ((await soar.ui.agenticAssistantMonitor.undoableDecisions(/block_ip_new|203\.0\.113\.99/i).count()) > 0) return true;
   const alertId = await labAlertId(soar);
   const outcome = await approveContainment(soar, feed, origin, alertId);
   if (outcome !== 'approved') return false;
@@ -107,31 +99,29 @@ export async function ensureExecutedBlock(soar: FortisoarSession, feed: ChatFeed
  */
 export async function ensureTicketApproved(soar: FortisoarSession, feed: ChatFeed, origin: string, alertId: string): Promise<boolean> {
   await openChatOn(soar, origin, alertId);
-  await newAgenticConversation(soar.page);
-  await askAgenticAssistant(soar.page, feed, 'Open a ServiceNow incident for this alert so the network team can follow up.');
-  let staged = await askUntilStaged(soar.page, feed, 'Go ahead.', ['Yes, create the incident now.']);
-  if (!staged && (await fillStagedCardBlanks(soar.page, 'SOC analyst')) > 0) staged = (await pendingDecisions(soar.page)) > 0;
+  await soar.ui.agenticAssistantRecord.newAgenticConversation();
+  await soar.ui.agenticAssistantRecord.askAgenticAssistant(feed, 'Open a ServiceNow incident for this alert so the network team can follow up.');
+  let staged = await soar.ui.agenticAssistantRecord.askUntilStaged(feed, 'Go ahead.', ['Yes, create the incident now.']);
+  if (!staged && (await soar.ui.agenticAssistantRecord.fillStagedCardBlanks('SOC analyst')) > 0) staged = (await soar.ui.agenticAssistantRecord.pendingDecisions()) > 0;
   if (!staged) return false;
-  await decideAgenticCard(soar.page, feed, 'approve');
-  await waitForChatIdle(soar.page);
+  await soar.ui.agenticAssistantRecord.decideAgenticCard(feed, 'approve');
+  await soar.ui.agenticAssistantRecord.waitForChatIdle();
   return true;
 }
 
 /** Whether an approved-in-chat row with no reverse is listed on the Autonomy tab (after ensureTicketApproved). */
 export async function hasCannotUndoRow(soar: FortisoarSession, origin: string): Promise<boolean> {
   await openAutonomyTab(soar, origin);
-  return (await cannotUndoRows(soar.page).count()) > 0;
+  return (await soar.ui.agenticAssistantMonitor.cannotUndoRows().count()) > 0;
 }
 
 /** The newest saved playbook on the box (the one a triage offer just saved), with its collection name. */
 export async function newestPlaybook(soar: FortisoarSession): Promise<{ name: string; uuid: string; collectionName: string } | null> {
-  const r = await apiViaApp<{ 'hydra:member'?: Array<{ name?: string; uuid?: string; collection?: string }> } | null>(
-    soar.page, 'GET', '/api/3/workflows?$limit=1&$orderby=-createDate');
+  const r = await soar.apiGet<{ 'hydra:member'?: Array<{ name?: string; uuid?: string; collection?: string }> } | null>('/api/3/workflows?$limit=1&$orderby=-createDate');
   const wf = r?.['hydra:member']?.[0];
   if (!wf?.name) return null;
   const colIri = String(wf.collection);
-  const col = await apiViaApp<{ name?: string } | null>(soar.page, 'GET',
-    colIri.startsWith('/') ? colIri : `/api/3/workflow_collections/${colIri}`);
+  const col = await soar.apiGet<{ name?: string } | null>(colIri.startsWith('/') ? colIri : `/api/3/workflow_collections/${colIri}`);
   return { name: wf.name, uuid: String(wf.uuid ?? ''), collectionName: String(col?.name ?? '') };
 }
 
@@ -141,16 +131,22 @@ export async function newestPlaybook(soar: FortisoarSession): Promise<{ name: st
  */
 export async function offerPlaybookFromTriage(soar: FortisoarSession, feed: ChatFeed, origin: string, alertId: string,
   { onReady }: { onReady?: () => Promise<unknown> } = {}): Promise<void> {
-  await openAgenticAssistant(soar.page, origin, 'alerts', alertId);
-  if (!(await playbookOfferAccept(soar.page).isVisible().catch(() => false))) {
-    await pressBuildFromTriage(soar.page, feed, TRIAGE_PROMPT, { onReady });
+  await soar.ui.agenticAssistantRecord.openAgenticAssistant(origin, 'alerts', alertId);
+  if (!(await soar.ui.agenticAssistantRecord.playbookOfferAccept().isVisible().catch(() => false))) {
+    await soar.ui.agenticAssistantRecord.pressBuildFromTriage(feed, TRIAGE_PROMPT, { onReady });
   }
-  await waitForPlaybookOffer(soar.page);
+  await soar.ui.agenticAssistantRecord.waitForPlaybookOffer();
 }
 
 /** Whether a playbook offer can be accepted right now. */
 export async function playbookOfferReady(soar: FortisoarSession): Promise<boolean> {
-  return playbookOfferAccept(soar.page).isVisible().catch(() => false);
+  return soar.ui.agenticAssistantRecord.playbookOfferAccept().isVisible().catch(() => false);
+}
+
+/** Record a seeded object on the run's scratch ledger once (a second track of the same id would delete twice). */
+export function trackOnce(ctx: StepCtx, kind: string, id: string, label: string): void {
+  if (!id || ctx.scratch.tracked().some((r) => r.kind === kind && r.id === id)) return;
+  ctx.scratch.track({ kind, id, label });
 }
 
 /** Record a saved playbook on the step's scratch ledger, so the chapter's teardown deletes it and reads back that it is gone. */
@@ -161,23 +157,23 @@ export function trackSavedPlaybook(ctx: StepCtx, pb: { uuid: string; name: strin
 /** The chat feed of a page (the widget's wire traffic), attached once per page: a turn is read off the wire, not the DOM. */
 const feeds = new WeakMap<object, ChatFeed>();
 export function feedOf(soar: FortisoarSession): ChatFeed {
-  let feed = feeds.get(soar.page);
+  let feed = feeds.get(soar);
   if (!feed) {
-    feed = tapChatFeed(soar.page);
-    feeds.set(soar.page, feed);
+    feed = soar.ui.agenticAssistantRecord.tapChatFeed();
+    feeds.set(soar, feed);
   }
   return feed;
 }
 
 /** The newest threat-intel feed row, as text: a rejected card must leave it exactly as it was. */
 export async function newestThreatFeed(soar: FortisoarSession): Promise<string> {
-  const r = await apiViaApp<{ 'hydra:member'?: unknown[] } | null>(soar.page, 'GET', '/api/3/threat_intel_feeds?$limit=1&$orderby=-createDate');
+  const r = await soar.apiGet<{ 'hydra:member'?: unknown[] } | null>('/api/3/threat_intel_feeds?$limit=1&$orderby=-createDate');
   return JSON.stringify(r?.['hydra:member']?.[0] || null);
 }
 
 /** Open one Monitor tab at the viewport height its picture needs (every Monitor step opens what it shows). */
 export async function monitorAt(soar: FortisoarSession, origin: string, tab: MonitorTab, height = 1400): Promise<void> {
-  await soar.page.setViewportSize({ width: 1600, height });
-  await openMonitor(soar.page, origin);
-  await openMonitorTab(soar.page, tab);
+  await soar.viewport(1600, height);
+  await soar.ui.agenticAssistantMonitor.openMonitor(origin);
+  await soar.ui.agenticAssistantMonitor.openMonitorTab(tab);
 }
