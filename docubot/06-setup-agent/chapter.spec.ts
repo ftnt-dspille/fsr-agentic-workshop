@@ -131,6 +131,7 @@ export default chapter('06-setup-agent', {
     ocrAllow: {
       'fsa06-02-instances-check': ['PycharmProjects'],
       'fsa06-03-claude-mcp-list': ['PycharmProjects'],
+      'fsa06-05-install': ['PycharmProjects'],
       'fsa06-12-codex-mcp-list': ['/tmp'],
       'fsa06-12b-codex-mcp-connected': ['/private/var/folders'],
       'fsa06-13-codex-whoami': ['PycharmProjects', '/private/var/folders'],
@@ -311,9 +312,9 @@ export default chapter('06-setup-agent', {
     // ~/.pyfsr is never read.
     'fsa06-02-instances-check': async (ctx) => {
       // The page's own install in a neutral path, so the warning lines name a student-shaped venv (built once, then reused).
-      const studentVenv = '/tmp/fsa-student-venv';
+      const studentVenv = '/tmp/fsa-student-venv-0418';
       if (!fs.existsSync(path.join(studentVenv, 'bin', 'pyfsr'))) {
-        const pins = ['fsr-agentic-toolkit==0.4.16', 'pyfsr>=0.38.4'];
+        const pins = ['fsr-agentic-toolkit==0.4.18', 'pyfsr>=0.38.6'];
         for (const args of [['venv', '-q', '--python', '3.14', studentVenv], ['pip', 'install', '-q', '--python', path.join(studentVenv, 'bin', 'python'), ...pins]]) {
           const r = spawnSync('uv', args, { encoding: 'utf8', timeout: 300_000 });
           expect(r.status, `uv ${args.join(' ')}: ${r.stderr}`).toBe(0);
@@ -327,13 +328,36 @@ export default chapter('06-setup-agent', {
         await shellReal(null, cap(ctx), 'fsa06-02-instances-check', {
           command: 'pyfsr instances check lab',
           // A real page-style venv first (/tmp/fsa-student-venv: the page's pinned install): the urllib3 warning lines name the venv, and a linked venv still prints the checkout path.
-          env: { PYFSR_INSTANCES: path.join(reg, 'instances.toml'), FSR_BASE_URL: '', PATH: `/tmp/fsa-student-venv/bin:${process.env.PATH ?? ''}` },
+          env: { PYFSR_INSTANCES: path.join(reg, 'instances.toml'), FSR_BASE_URL: '', PATH: `${studentVenv}/bin:${process.env.PATH ?? ''}` },
           // The line the page says a good registration shows.
           expect: [/^lab\s+\S+\s+ok\s+\d/m],
         });
       } finally {
         fs.rmSync(reg, { recursive: true, force: true });
       }
+    },
+
+    // Page 02 s3: `fsr-agentic-toolkit install` in a fresh lab folder, run from the page's pinned venv. Its own HOME, so the
+    // operator's ~/.codex and ~/.copilot are never touched, and a PATH holding only the four terminal agents (FortiAgent is
+    // left out: its install writes into the running app). Nothing reaches the box.
+    'fsa06-05-install': async (ctx) => {
+      const venv = '/tmp/fsa-student-venv-0418';
+      expect(fs.existsSync(path.join(venv, 'bin', 'fsr-agentic-toolkit')), `${venv} is built by fsa06-02-instances-check; run that step first`).toBe(true);
+      const root = path.join(os.tmpdir(), 'fsa-workshop', 'install');
+      fs.rmSync(root, { recursive: true, force: true });
+      const home = path.join(root, 'home'); const lab = path.join(home, 'agent-lab'); const bin = path.join(root, 'bin');
+      for (const d of [lab, bin]) fs.mkdirSync(d, { recursive: true });
+      for (const exe of ['claude', 'codex', 'copilot', 'opencode', 'ttyd', 'node']) {   // ttyd draws the terminal; node runs claude
+        const r = spawnSync('which', [exe], { encoding: 'utf8' });
+        expect(r.status, `${exe} is not on PATH`).toBe(0);
+        fs.symlinkSync(r.stdout.trim(), path.join(bin, exe));
+      }
+      await shellReal(null, cap(ctx), 'fsa06-05-install', {
+        command: 'fsr-agentic-toolkit install',
+        cwd: lab,
+        env: { HOME: home, CODEX_HOME: '', COPILOT_HOME: '', PATH: `${venv}/bin:${bin}:/usr/bin:/bin` },
+        expect: [/added\s+\.\/\.mcp\.json/, /added\s+~\/\.codex\/config\.toml/, /added\s+~\/\.copilot\/mcp-config\.json/, /skills ready/],
+      });
     },
 
     'fsa06-03-claude-mcp-list': async (ctx) => {

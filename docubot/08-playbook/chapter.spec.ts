@@ -88,6 +88,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     'fsa08-06-escalate-critical',
     'fsa08-07-ioc-extract',
     'fsa08-08-sweep',
+    'fsa08-09-noc-checklist',
   ])) return;
   const soar = await gui('soar');
 
@@ -267,7 +268,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   const val = (v: any) => (v && typeof v === 'object' ? v.itemValue ?? v['@id'] : v);
   const alertsLike = (prefix: string): any[] =>
     rows(toolkit('search_records', {
-      module: 'alerts', term: prefix, fields: ['name', 'status', 'severity', 'sourceIp'], summary: false, limit: 50,
+      module: 'alerts', term: prefix, fields: ['name', 'status', 'severity', 'sourceIp', 'uuid'], summary: false, limit: 50,
     })).filter((r: any) => String(r?.name ?? '').startsWith(prefix));
   const fresh = (prefix: string, playbook: string) => {
     labSeed('delete-prefix', 'alerts', 'name', prefix);
@@ -309,7 +310,17 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     expect(rows.some((r) => r.sourceIp === '198.51.100.23'), `no 'Agent Lab ioc' alert carries the IP (${JSON.stringify(rows)}); an empty list means the alert is gone, not unparsed`).toBe(true);
   }));
 
-  if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 3, 'Agent Lab sweep', 'Agent Lab Sweep', [alertNamed('Agent Lab'), { tool: 'run_playbook_yaml', anyTarget: true, required: true, check: yamlNames('Agent Lab Sweep') }], () => {
+  // The device-down checklist lands as a comment on the sample alert.
+  const hasChecklist = (prefix: string) => {
+    const r = alertsLike(prefix);
+    expect(r.length, `no '${prefix}' sample alert`).toBeGreaterThan(0);
+    const notes = r.map((x: any) => JSON.stringify(toolkit('record_timeline', { ref: x.uuid, module: 'alerts', source: 'comments' })));
+    expect(notes.some((n) => /ping/i.test(n)), `no checklist comment on ${JSON.stringify(r)}: ${notes.join(' | ').slice(0, 1500)}`).toBe(true);
+  };
+
+  if (shouldRunStep('fsa08-09-noc-checklist')) await test.step('fsa08-09-noc-checklist', () => gallery('fsa08-09-noc-checklist', 3, 'Agent Lab noc', 'Agent Lab Device Down', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab Device Down') }, alertNamed('Agent Lab')], () => hasChecklist('Agent Lab noc')));
+
+  if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 4, 'Agent Lab sweep', 'Agent Lab Sweep', [alertNamed('Agent Lab'), { tool: 'run_playbook_yaml', anyTarget: true, required: true, check: yamlNames('Agent Lab Sweep') }], () => {
     const rows = alertsLike('Agent Lab sweep');
     expect(rows.length).toBe(3);
     expect(rows.every((r) => val(r.status) === 'Closed'), JSON.stringify(rows)).toBe(true);

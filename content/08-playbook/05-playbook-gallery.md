@@ -2,33 +2,37 @@
 title: Build Playbooks From a Sentence
 linkTitle: Playbook Gallery
 weight: 50
-description: "Three playbooks the agent designs from a plain-language goal: no YAML handed to it, each proven with a test record."
+description: "Four everyday playbooks for SOC and NOC teams, each described in one plain sentence, built and tested for you."
 ---
 
-Here you give the agent a goal, not YAML. Each prompt describes a different kind of playbook: a conditional trigger, Python inside a playbook, and a sweep over many records. The agent picks the steps, compiles and publishes the playbook, and then proves it with a test record.
+A playbook is a list of steps FortiSOAR runs for you, usually when something happens, such as a new alert arriving. You don't need to know how playbooks are put together to make one. On this page you describe a job the way you'd describe it to a colleague. Your agent builds the playbook, turns it on, and tests it with a sample alert.
 
-Every write the agent makes (publishing the playbook, creating a test alert) is a call your coding agent's approval prompt asks you about. Read each one, then approve it.
+There are four examples: two from a security operations center (SOC) and two from a network operations center (NOC). Try the ones closest to your own work.
 
-Each playbook acts only on alerts whose names start with its own prefix, so the three do not affect each other or the tagging playbook from page 1. If the agent creates extra test alerts, they must also start with "Agent Lab". The lab reset removes alerts with that name.
+Before your agent changes anything on FortiSOAR, such as saving the playbook or creating a sample alert, it asks you first. Read each request, then allow it.
 
-## 1. Escalate critical alerts
+Each example only touches alerts whose names start with its own words (for example "Agent Lab crit"), so the examples never get in each other's way. Every sample alert starts with "Agent Lab", and the lab reset removes them.
+
+## SOC: start work on critical alerts right away
+
+A critical alert shouldn't sit in the queue waiting for someone to notice it. This playbook marks it as being worked the moment it arrives.
 
 Give your agent this prompt:
 
 ```text
-Build and publish a playbook "Agent Lab Escalate Critical" in the "Agent Lab"
-collection. When an alert is created whose name starts with "Agent Lab crit"
-and whose severity is Critical, set its status to Investigating. Alerts of any
-other severity must be left alone. Then prove it: create one Critical and one
-Low alert with that name prefix and show me both statuses afterwards. Name any
-other test alerts you create starting with "Agent Lab".
+Make a playbook called "Agent Lab Escalate Critical" in the "Agent Lab"
+collection. Whenever a new alert arrives whose name starts with
+"Agent Lab crit" and whose severity is Critical, set its status to
+Investigating. Leave alerts of any other severity alone. Test it with one
+Critical and one Low sample alert, and tell me what happened to each.
+Start the name of every sample alert with "Agent Lab".
 ```
 
 <!-- step: fsa08-06-escalate-critical -->
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-FortiAgent asks before it publishes the playbook and before each test alert. Allow each one once.
+FortiAgent asks before it saves the playbook and before each sample alert. Allow each one once.
 
 <!-- step: fsa08-06-escalate-critical-fortiagent -->
 <!-- capture: fsa08-06-escalate-critical-fortiagent -->
@@ -40,29 +44,29 @@ FortiAgent asks before it publishes the playbook and before each test alert. All
 {{% /tab %}}
 {{% /tabs %}}
 
-A trigger filter that compares severity to the text "Critical" may not fire on this build. The reliable filter matches the picklist value's IRI (an ID that starts with `/api/3/picklists/`). If the agent does not know the IRI, it can look it up with resolve_picklist. The compile check refuses a filter on severity.itemValue outright, so that form never reaches the box.
+**You are done when:** the Critical sample alert is Investigating and the Low one is still Open.
 
-**You are done when:** the Critical alert is Investigating and the Low alert is still Open.
+## SOC: copy the IP address out of the description
 
-## 2. Pull an indicator out of free text
+Alerts often mention an address only in their description text. This playbook copies it into the alert's own IP field, where searches and other playbooks can use it.
 
 Give your agent this prompt:
 
 ```text
-Build and publish a playbook "Agent Lab IOC Extract" in the "Agent Lab"
-collection. When an alert is created whose name starts with "Agent Lab ioc",
-use a Python code step to find the first IPv4 address in the alert's
-description and write it to the alert's sourceIp field. If there is no
-address, leave the field empty. Then prove it with a test alert whose
-description is "Beacon to 198.51.100.23 every hour". Name any other test
-alerts you create starting with "Agent Lab".
+Make a playbook called "Agent Lab IOC Extract" in the "Agent Lab"
+collection. Whenever a new alert arrives whose name starts with
+"Agent Lab ioc", find the first IP address in its description and put it in
+the alert's Source IP field. If there is no address, leave the field empty.
+Test it with a sample alert whose description is
+"Beacon to 198.51.100.23 every hour". Start the name of every sample alert
+with "Agent Lab".
 ```
 
 <!-- step: fsa08-07-ioc-extract -->
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-FortiAgent asks before it publishes the playbook and before the test alert. Allow each one once.
+FortiAgent asks before it saves the playbook and before the sample alert. Allow each one once.
 
 <!-- step: fsa08-07-ioc-extract-fortiagent -->
 <!-- capture: fsa08-07-ioc-extract-fortiagent -->
@@ -74,42 +78,81 @@ FortiAgent asks before it publishes the playbook and before the test alert. Allo
 {{% /tab %}}
 {{% /tabs %}}
 
-**You are done when:** the test alert's **Host IP Address** reads **198.51.100.23**.
+**You are done when:** the sample alert's **Host IP Address** reads **198.51.100.23**.
 
-## 3. Sweep a batch of records
+## NOC: add first checks to a device-down alert
+
+When monitoring reports a device down, the first few checks are always the same. This playbook writes them on the alert as a comment, so whoever picks it up starts with a plan.
 
 Give your agent this prompt:
 
 ```text
-Create three Low-severity alerts named "Agent Lab sweep 1" to "Agent Lab sweep 3".
-Then write a playbook "Agent Lab Sweep" that finds every open alert whose name
-starts with "Agent Lab sweep" and closes each one. Give it a test run that
-cleans up after itself: I want no leftover playbook or schedule when it is
-done. Show me the three alerts' statuses before and after.
+Make a playbook called "Agent Lab Device Down" in the "Agent Lab"
+collection. Whenever a new alert arrives whose name starts with
+"Agent Lab noc", add a comment to it listing the first checks: ping the
+device, check its power and uplink port, and look for a planned change.
+Test it with a sample alert named "Agent Lab noc core switch down" and show
+me the comment. Start the name of every sample alert with "Agent Lab".
+```
+
+<!-- step: fsa08-09-noc-checklist -->
+
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks before it saves the playbook and before the sample alert. Allow each one once.
+
+<!-- step: fsa08-09-noc-checklist-fortiagent -->
+<!-- capture: fsa08-09-noc-checklist-fortiagent -->
+![fsa08-09-noc-checklist-fortiagent](fsa08-09-noc-checklist-fortiagent.png?height=600px)
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
+<!-- capture: fsa08-09-noc-checklist -->
+![fsa08-09-noc-checklist](fsa08-09-noc-checklist.png?height=600px)
+{{% /tab %}}
+{{% /tabs %}}
+
+**You are done when:** the sample alert has a comment that lists the checks.
+
+## NOC: close alerts after planned maintenance
+
+Planned work sets off alerts that nobody needs to look at. This playbook closes them in one go, and is run once rather than left switched on.
+
+Give your agent this prompt:
+
+```text
+We just finished planned maintenance on three routers. Create three Low
+alerts named "Agent Lab sweep router 1" to "Agent Lab sweep router 3" to
+stand in for the alerts it raised. Then write a playbook "Agent Lab Sweep"
+that closes every open alert whose name starts with "Agent Lab sweep". Run
+it once, and don't leave the playbook or a schedule behind afterwards. Show
+me the three alerts' statuses before and after.
 ```
 
 <!-- step: fsa08-08-sweep -->
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-FortiAgent asks before each test alert and before the sweep run. Allow each one once.
+FortiAgent asks before each sample alert and before the run. Allow each one once.
 
 <!-- step: fsa08-08-sweep-fortiagent -->
 <!-- capture: fsa08-08-sweep-fortiagent -->
 ![fsa08-08-sweep-fortiagent](fsa08-08-sweep-fortiagent.png?height=600px)
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
-<!-- capture: fsa08-08-sweep -->
-![fsa08-08-sweep](fsa08-08-sweep.png?height=600px)
+<!-- capture: fsa08-08-sweep-part1 -->
+![fsa08-08-sweep-part1](fsa08-08-sweep-part1.png?height=600px)
+<!-- capture: fsa08-08-sweep-part2 -->
+![fsa08-08-sweep-part2](fsa08-08-sweep-part2.png)
 {{% /tab %}}
 {{% /tabs %}}
 
-**You are done when:** all three sweep alerts went from Open to Closed, and no "Agent Lab Sweep" playbook is left on the box.
+**You are done when:** all three router alerts went from Open to Closed, and no "Agent Lab Sweep" playbook is left on the box.
 
-## Troubleshooting
+## If something doesn't work
 
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| The Critical alert stays Open and no run appears | The trigger compares severity to the text "Critical" | Ask the agent to filter severity on the Critical picklist IRI from resolve_picklist |
-| The code step finishes but the field stays empty | The code does not print its result | Ask the agent to `print()` the value |
-| The sweep finishes but nothing closed | The loop reads `hydra:member` from the find step | Ask the agent to loop over the find step's result directly |
+| What you see | What to ask your agent |
+|---|---|
+| The Critical alert stays Open | "The Critical alert didn't change. Check how the playbook matches the Critical severity, fix it and test again." |
+| The IP field stays empty | "The IP field is still empty. Look at the last run of the playbook, find out why and fix it." |
+| No comment appears on the device-down alert | "No comment was added. Check whether the playbook ran for that alert, fix it and test again." |
+| The router alerts are still Open | "The alerts didn't close. Look at the run, fix the playbook and run it again." |

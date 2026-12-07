@@ -2,3 +2,4 @@
 # One id per line, then "# reason". lint-steps.py accepts a pending id in place of a
 # file so a page can land before its screenshot exists. Remove the line once the
 # .png is in the page's directory. `lint-steps.py --strict` fails while any remain.
+fsa08-09-noc-checklist-fortiagent # FortiAgent gallery run waits on the lab box

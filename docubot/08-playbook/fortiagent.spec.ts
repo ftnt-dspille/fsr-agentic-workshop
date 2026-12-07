@@ -24,7 +24,7 @@ const PROBE_PLAYBOOK = 'Agent Lab Probe';
 const TAG_TEXT = 'Triaged automatically by the Agent Lab playbook';
 const IDS = ['fsa08-01-compile-yaml-fortiagent', 'fsa08-02-publish-playbook-fortiagent', 'fsa08-03-trigger-and-verify-fortiagent',
   'fsa08-04-diagnose-run-fortiagent', 'fsa08-05-run-in-one-call-fortiagent', 'fsa08-06-escalate-critical-fortiagent',
-  'fsa08-07-ioc-extract-fortiagent', 'fsa08-08-sweep-fortiagent'];
+  'fsa08-07-ioc-extract-fortiagent', 'fsa08-08-sweep-fortiagent', 'fsa08-09-noc-checklist-fortiagent'];
 const log = stamp('fsa08-fortiagent');
 
 const playbookRows = (name: string) => queryRows('workflows', [{ field: 'name', operator: 'eq', value: name }]);
@@ -37,7 +37,7 @@ const yamlIs = (name: string) => (i: Record<string, any>) => String(i.yaml_text 
 const agentLabAlert = (i: Record<string, any>) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith('Agent Lab');
 const val = (v: any) => (v && typeof v === 'object' ? v.itemValue ?? v['@id'] : v);
 const alertsLike = (prefix: string): any[] =>
-  rows(toolkit('search_records', { module: 'alerts', term: prefix, fields: ['name', 'status', 'severity', 'sourceIp'], summary: false, limit: 50 }))
+  rows(toolkit('search_records', { module: 'alerts', term: prefix, fields: ['name', 'status', 'severity', 'sourceIp', 'uuid'], summary: false, limit: 50 }))
     .filter((r: any) => String(r?.name ?? '').startsWith(prefix));
 
 test.describe.configure({ mode: 'serial' });
@@ -154,8 +154,16 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
           expect(r.some((x) => x.sourceIp === '198.51.100.23'), text(r)).toBe(true);
         }));
 
+      if (shouldRunStep('fsa08-09-noc-checklist-fortiagent')) await test.step('fsa08-09-noc-checklist-fortiagent', () =>
+        gallery('fsa08-09-noc-checklist-fortiagent', 3, 'Agent Lab noc', 'Agent Lab Device Down', () => {
+          const r = alertsLike('Agent Lab noc');
+          expect(r.length, 'no sample alert').toBeGreaterThan(0);
+          const notes = r.map((x: any) => text(toolkit('record_timeline', { ref: x.uuid, module: 'alerts', source: 'comments' })));
+          expect(notes.some((n) => /ping/i.test(n)), notes.join(' | ').slice(0, 1500)).toBe(true);
+        }));
+
       if (shouldRunStep('fsa08-08-sweep-fortiagent')) await test.step('fsa08-08-sweep-fortiagent', () =>
-        gallery('fsa08-08-sweep-fortiagent', 3, 'Agent Lab sweep', 'Agent Lab Sweep', () => {
+        gallery('fsa08-08-sweep-fortiagent', 4, 'Agent Lab sweep', 'Agent Lab Sweep', () => {
           const r = alertsLike('Agent Lab sweep');
           expect(r.length).toBe(3);
           expect(r.every((x) => val(x.status) === 'Closed'), text(r)).toBe(true);
