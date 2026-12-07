@@ -22,8 +22,8 @@ two other meanings under *Overloaded words* below).
 
 **MCP (Model Context Protocol).** The plug standard between agents and tools. A
 *server* advertises its tools with typed schemas; a *client* lists them, picks
-one, sends inputs, and reads the result. The agent product (Claude Code, Codex or
-OpenCode) does not need to know anything about FortiSOAR: it just sees tools like
+one, sends inputs, and reads the result. The agent product (Claude Code, Codex, Copilot
+or OpenCode) does not need to know anything about FortiSOAR: it just sees tools like
 search_records and reads their descriptions.
 
 **MCP server.** A small program that exposes a set of tools over MCP. Which side
@@ -131,7 +131,7 @@ field live), **playbook publish** (activating a playbook), and **Content Hub
 publish** (making installed content available).
 
 **"Agent"** in Part 1 is a code bundle that runs on the appliance (a FortiAI
-agent); in Part 2 it is your coding agent (Claude Code, Codex, OpenCode or FortiAgent)
+agent); in Part 2 it is your coding agent (Claude Code, Codex, GitHub Copilot CLI, OpenCode or FortiAgent)
 on your laptop.
 
 ## Acronyms

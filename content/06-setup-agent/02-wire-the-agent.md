@@ -130,6 +130,31 @@ Codex reads its MCP servers from `~/.codex/config.toml`.
    ![fsa06-12b-codex-mcp-connected](fsa06-12b-codex-mcp-connected.png)
 
 {{% /tab %}}
+{{% tab title="Copilot" %}}
+Copilot reads its MCP servers from `~/.copilot/mcp-config.json`.
+
+1. Add this block to `~/.copilot/mcp-config.json`, with your toolkit path. Create the file if it does not exist.
+
+   ```json
+   {
+     "mcpServers": {
+       "fortisoar": {
+         "type": "local",
+         "command": "/your/venv/bin/fsr-agentic-toolkit",
+         "args": ["mcp"],
+         "tools": ["*"]
+       }
+     }
+   }
+   ```
+
+2. In the lab folder, start `copilot` and type `/mcp`. **fortisoar** should be listed with the GitHub server that Copilot ships with. Press **Esc** to close the list.
+
+   <!-- step: fsa06-20-copilot-mcp-list -->
+   <!-- capture: fsa06-20-copilot-mcp-list -->
+   ![fsa06-20-copilot-mcp-list](fsa06-20-copilot-mcp-list.png)
+
+{{% /tab %}}
 {{% tab title="OpenCode" %}}
 1. Merge this block into the `opencode.json` file in your project folder, with your toolkit path:
 
@@ -178,6 +203,15 @@ fsr-agentic-toolkit skills --install --client codex
 
 This copies the skills into `.agents/skills` and adds a block to `AGENTS.md` that points Codex at each one.
 {{% /tab %}}
+{{% tab title="Copilot" %}}
+Copilot reads the same layout as Codex, so install them in the Codex form:
+
+```bash
+fsr-agentic-toolkit skills --install --client codex
+```
+
+Run `copilot skill list`. The toolkit's skills are listed under **Project skills**.
+{{% /tab %}}
 {{% tab title="OpenCode" %}}
 ```bash
 fsr-agentic-toolkit skills --install --client opencode
@@ -208,6 +242,12 @@ Codex answers the same way. It shows the whoami call as it runs, then the answer
 <!-- step: fsa06-13-codex-whoami -->
 <!-- capture: fsa06-13-codex-whoami -->
 ![fsa06-13-codex-whoami](fsa06-13-codex-whoami.png?height=600px)
+
+In Copilot, every FortiSOAR tool asks first, reads included. whoami asks **Do you want to use this tool?** Choose **1. Yes**. Copilot then answers with your login:
+
+<!-- step: fsa06-21-copilot-whoami -->
+<!-- capture: fsa06-21-copilot-whoami -->
+![fsa06-21-copilot-whoami](fsa06-21-copilot-whoami.png?height=600px)
 
 In FortiAgent, open a **New chat** and ask in plain words:
 
@@ -243,4 +283,5 @@ The agent calls list_modules, reads the newest alerts, and gives a short summary
 | The agent says it has no fortisoar tools | The MCP config is not loaded. In Claude Code, `.mcp.json` must be in the folder where you started `claude`. Run `/mcp` to check. |
 | Tools are listed, but every call fails to connect | Your workstation cannot reach the box. Run `curl -k https://fortisoar.example.com` from the same machine. |
 | whoami answers with a different box or login | The server signs in to the default pyfsr box. Run `pyfsr instances list`: the default is marked `*`. If `FSR_BASE_URL` is set in the shell that starts your agent, it wins over pyfsr, so unset it. |
+| Copilot answers without calling any fortisoar tool | The server is not loaded. Run `/mcp` in Copilot: if **fortisoar** is missing, check the JSON in `~/.copilot/mcp-config.json` and restart `copilot`. |
 | Codex says the fortisoar tools are not available | Codex started the chat before the server connected. Type `/mcp` and wait for **fortisoar: connected**. Then type `/new` and ask again. |

@@ -2,10 +2,10 @@
 title: Install a Coding Agent
 linkTitle: Install an Agent
 weight: 15
-description: "Install Claude Code, Codex, OpenCode or FortiAgent, sign in, and check that it runs before you connect it to FortiSOAR."
+description: "Install Claude Code, Codex, GitHub Copilot CLI, OpenCode or FortiAgent, sign in, and check that it runs before you connect it to FortiSOAR."
 ---
 
-The toolkit works with coding agents that support MCP. This workshop is tested with **Claude Code**, **Codex**, **OpenCode** and **FortiAgent**, Fortinet's desktop agent. Install one of them. You need only one.
+The toolkit works with coding agents that support MCP. This workshop is tested with **Claude Code**, **Codex**, **GitHub Copilot CLI**, **OpenCode** and **FortiAgent**, Fortinet's desktop agent. Install one of them. You need only one.
 
 You need a terminal, and an account that the agent can sign in with, such as a subscription or an API key from the vendor. FortiAgent signs in with your FortiCloud account instead. The agent uses tokens while it works.
 
@@ -74,6 +74,29 @@ Run `codex` once and sign in when asked. Codex keeps its settings in `~/.codex/c
 ![fsa06-01a-codex-version](fsa06-01a-codex-version.png)
 
 Trouble installing or signing in? See OpenAI's [Codex CLI docs](https://developers.openai.com/codex/cli) and the [Codex repository](https://github.com/openai/codex).
+{{% /tab %}}
+{{% tab title="Copilot" %}}
+GitHub Copilot CLI needs a GitHub account with a Copilot plan (Free works). Install it on macOS or Linux:
+
+```bash
+curl -fsSL https://gh.io/copilot-install | bash
+```
+
+npm (`npm install -g @github/copilot`), Homebrew (`brew install copilot-cli`) and WinGet (`winget install GitHub.Copilot`) also work.
+
+Check the install:
+
+```bash
+copilot --version
+```
+
+<!-- step: fsa06-01a-copilot-version -->
+<!-- capture: fsa06-01a-copilot-version -->
+![fsa06-01a-copilot-version](fsa06-01a-copilot-version.png)
+
+Run `copilot` once and type `/login` to sign in with GitHub. The first time you open a folder, Copilot asks whether you trust it. Choose **1. Yes**. Copilot keeps its settings in `~/.copilot`. The next page adds FortiSOAR there.
+
+Trouble installing or signing in? See GitHub's [Copilot CLI docs](https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli).
 {{% /tab %}}
 {{% tab title="OpenCode" %}}
 Install on macOS or Linux:

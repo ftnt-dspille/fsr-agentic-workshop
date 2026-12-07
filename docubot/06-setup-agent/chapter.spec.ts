@@ -36,6 +36,7 @@ import { buildExpect, startOpencodeTui, type Expect } from 'docubot/agents';
 import { openPeopleList, openPersonByLogin, expectRolesAssigned, fortisoar, fortisoarPolicy, alertsNamed, boxHost, boxIdentity, escapeRe, writeClaudeMcpJson, labSeed, pyfsrEnv, queryRows } from 'docubot/products/fortisoar';
 import { AGENT_CWD, CODEX_HOME, SHOWN_LOGIN, laptopAgentReal, shellReal, startClaudeApproval, startCodexApproval, startCodexReal } from '../lib/agentlab';
 import { READ_BUILTINS } from '../lib/approve';
+import { COPILOT_ASK, copilotSlash, copilotTurn, startCopilotReal } from '../lib/copilot';
 import * as fs from 'fs';
 import { spawnSync } from 'child_process';
 import * as os from 'os';
@@ -365,6 +366,9 @@ export default chapter('06-setup-agent', {
     'fsa06-01a-codex-version': async (ctx) => {
       await shellReal(null, cap(ctx), 'fsa06-01a-codex-version', { command: 'codex --version', timeoutMs: 60_000, expect: [/codex-cli \d+\.\d+/i] });
     },
+    'fsa06-01a-copilot-version': async (ctx) => {
+      await shellReal(null, cap(ctx), 'fsa06-01a-copilot-version', { command: 'copilot --version', timeoutMs: 60_000, expect: [/GitHub Copilot CLI \d+\.\d+/i] });
+    },
     'fsa06-01a-opencode-version': async (ctx) => {
       await shellReal(null, cap(ctx), 'fsa06-01a-opencode-version', { command: 'opencode --version', timeoutMs: 60_000, expect: [/opencode v?\d+\.\d+\.\d+/i] });
     },
@@ -490,6 +494,81 @@ export default chapter('06-setup-agent', {
           // A declined write that landed anyway is still on the ledger, so teardown removes it.
           for (const uuid of alertUuidsNamed(APPROVAL_NAME)) ctx.scratch.track({ kind: 'alerts', id: uuid, label: APPROVAL_NAME });
           run.session.kill();
+        }
+      },
+    },
+    // --- GitHub Copilot CLI (page 01a, 02, 03 Copilot tabs) -------------------------
+    // lib/copilot.ts: an isolated COPILOT_HOME with the student's mcp-config.json, the trust gate answered
+    // "1. Yes" (this session only). Copilot asks before every MCP tool, reads included; the driver answers reads
+    // only, and a write stops the loop for the step to photograph and answer. "Don't ask again" is never pressed.
+    'fsa06-20-copilot-mcp-list': async (ctx) => {
+      // Not a model turn: /mcp lists the configured servers.
+      const t = await startCopilotReal(null, { rows: 24 });
+      try {
+        await copilotSlash(t, '/mcp');
+        await t.waitFor('fortisoar listed', (s) => /fortisoar[\s\S]{0,200}mcp:fortisoar/.test(s), 120_000);
+        await cap(ctx).agent('fsa06-20-copilot-mcp-list', t, { startAt: /^\s*MCP\s+/ });
+      } finally {
+        t.kill();
+      }
+    },
+
+    'fsa06-21-copilot-whoami': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        const who = boxIdentity();
+        const t = await startCopilotReal(null);
+        try {
+          const left = await copilotTurn(t, promptFor('06-setup-agent', '02-wire-the-agent'));
+          expect(left, 'a read-only turn never asks for a write').toBeNull();
+          expect(t.term.plainScreen()).toContain(who.loginid);
+          await cap(ctx).agent('fsa06-21-copilot-whoami', t);
+        } finally {
+          t.kill();
+        }
+      },
+    },
+
+    'fsa06-22-copilot-approval': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);
+        const t = await startCopilotReal(null);
+        try {
+          let tool = await copilotTurn(t, prompt());
+          for (let i = 0; i < 2 && !tool; i++) tool = await copilotTurn(t, 'Yes, go ahead.');
+          expect(tool, 'Copilot asks to run the write').toMatch(/^(create_record|upsert_record)$/);
+          expect(t.term.plainScreen(), 'the call creates the page\'s alert').toContain(APPROVAL_NAME);
+          const dialog = await t.snap();
+          t.term.enter();   // 1. Yes; never row 2
+          await t.waitFor('approval answered', (x) => !COPILOT_ASK.test(x), 30_000);
+          expect(await copilotTurn(t, null), 'nothing else asks after the write').toBeNull();
+          expect(alertsNamed(APPROVAL_NAME).length).toBe(1);
+          await cap(ctx).agent('fsa06-22-copilot-approval', dialog);
+        } finally {
+          for (const uuid of alertUuidsNamed(APPROVAL_NAME)) ctx.scratch.track({ kind: 'alerts', id: uuid, label: APPROVAL_NAME });
+          t.kill();
+        }
+      },
+    },
+
+    'fsa06-23-copilot-declined': {
+      spend: 'subscription',
+      run: async (ctx) => {
+        labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);
+        const t = await startCopilotReal(null);
+        try {
+          let tool = await copilotTurn(t, prompt());
+          for (let i = 0; i < 2 && !tool; i++) tool = await copilotTurn(t, 'Yes, go ahead.');
+          expect(tool, 'Copilot asks to run the write').toMatch(/^(create_record|upsert_record)$/);
+          t.term.write('\x1b');   // 3. No (Esc)
+          await t.waitFor('declined', (s) => !COPILOT_ASK.test(s) && /cancel|aborted|declin/i.test(s), 60_000);
+          await copilotTurn(t, null, 2 * 60_000);
+          expect(alertsNamed(APPROVAL_NAME).length).toBe(0);
+          await cap(ctx).agent('fsa06-23-copilot-declined', t);
+        } finally {
+          for (const uuid of alertUuidsNamed(APPROVAL_NAME)) ctx.scratch.track({ kind: 'alerts', id: uuid, label: APPROVAL_NAME });
+          t.kill();
         }
       },
     },

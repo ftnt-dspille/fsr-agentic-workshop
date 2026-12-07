@@ -5,7 +5,7 @@ weight: 30
 description: "Make the agent ask you before it changes anything on the box, in whichever coding agent you use."
 ---
 
-By default, an agent can change FortiSOAR as freely as you can. It can create records, publish playbooks and change connectors. The check is your coding agent's own approval prompt. The toolkit marks each tool as a read or a write, and the agent asks you before it runs a write. Reads never ask. The toolkit shows no approval form of its own.
+By default, an agent can change FortiSOAR as freely as you can. It can create records, publish playbooks and change connectors. The check is your coding agent's own approval prompt. The toolkit marks each tool as a read or a write, and the agent asks you before it runs a write. Most agents never ask for reads; GitHub Copilot CLI asks for every tool. The toolkit shows no approval form of its own.
 
 ## 1. What the prompt shows
 
@@ -62,6 +62,22 @@ Decline, and Codex reports that the alert was not created:
 <!-- step: fsa06-10-codex-declined -->
 <!-- capture: fsa06-10-codex-declined -->
 ![fsa06-10-codex-declined](fsa06-10-codex-declined.png?height=600px)
+
+{{% /tab %}}
+{{% tab title="Copilot" %}}
+Copilot asks before every FortiSOAR tool, not only writes, so expect a prompt for each read on the way. Approve the reads with **1. Yes**. The write shows the tool, here `create_record`, and its arguments, then **Do you want to use this tool?** with three rows. Choose **1. Yes** to approve. Press **Esc** (**3. No**) to decline.
+
+Never choose **2. Yes, and don't ask again**: it approves every later call to that tool in this folder without asking.
+
+<!-- step: fsa06-22-copilot-approval -->
+<!-- capture: fsa06-22-copilot-approval -->
+![fsa06-22-copilot-approval](fsa06-22-copilot-approval.png?height=600px)
+
+Press **Esc**, and Copilot reports that the operation was cancelled. Nothing is created:
+
+<!-- step: fsa06-23-copilot-declined -->
+<!-- capture: fsa06-23-copilot-declined -->
+![fsa06-23-copilot-declined](fsa06-23-copilot-declined.png?height=600px)
 
 {{% /tab %}}
 {{% tab title="OpenCode" %}}
