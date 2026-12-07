@@ -349,12 +349,15 @@ const AUTONOMY_CONNECTOR = 'connector-fsr-agentic-assistant';
 const AUTONOMY_ALERT = 'Autonomy lab - beaconing to an external address';
 
 /** The autonomy policy as the connector reads it (get_autonomy_policy). */
-export function readAutonomyPolicy(): { rules?: Array<{ id?: string }>; [k: string]: unknown } {
+export function readAutonomyPolicy(): { rules?: Array<{ id?: string }>; [k: string]: unknown } | null {
   const out = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'get_autonomy_policy', params: {}, confirm: true });
-  const policy = out?.data?.policy ?? out?.policy;
-  expect(policy, 'the connector reads its autonomy policy').toBeTruthy();
-  return policy;
+  const data = out?.data ?? out;
+  expect(data?.ok, `the connector reads its autonomy policy: ${JSON.stringify(data?.error ?? data).slice(0, 300)}`).toBe(true);
+  return (data?.policy ?? null) as { rules?: Array<{ id?: string }> } | null;   // null: no policy saved on this box yet
 }
+
+/** What teardown writes back when the box had no policy: one that is off and has no rules. */
+const NO_POLICY = { version: 1, enabled: false, mode: 'shadow', rules: [] };
 
 /** The one enforce-mode rule the run needs: a true-positive verdict on an external address blocks it on the FortiGate. */
 function enforcedBlockPolicy(): Record<string, unknown> {
@@ -385,9 +388,13 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
   if (!p) {
     p = (async () => {
       const prior = readAutonomyPolicy();
-      ctx.scratch.track({ kind: FSR_AUTONOMY_POLICY_KIND, id: JSON.stringify(prior), label: AUTONOMY_RULE_ID });
-      toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'set_autonomy_policy', params: { policy: enforcedBlockPolicy() }, confirm: true });
-      expect((readAutonomyPolicy().rules ?? []).some((r) => r.id === AUTONOMY_RULE_ID), 'the enforce-mode rule is saved').toBeTruthy();
+      ctx.scratch.track({ kind: FSR_AUTONOMY_POLICY_KIND, id: JSON.stringify(prior ?? NO_POLICY), label: AUTONOMY_RULE_ID });
+      // The connector refuses a policy edit until its reviewer_roles are set, and then takes it only from a reviewer;
+      // the refusal rides inside the result, so read it and fail with the connector's own words.
+      const set = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'set_autonomy_policy', params: { policy: enforcedBlockPolicy() }, confirm: true });
+      const setData = set?.data ?? set;
+      expect(setData?.ok, `set_autonomy_policy refused: ${JSON.stringify(setData?.error ?? setData).slice(0, 400)}`).toBe(true);
+      expect((readAutonomyPolicy()?.rules ?? []).some((r) => r.id === AUTONOMY_RULE_ID), 'the enforce-mode rule is saved').toBeTruthy();
       const alertId = await seedAlert(ctx, 'autonomy-alert', AUTONOMY_ALERT, {
         type: 'Malware', severity: 'High', source: 'Firewall', sourceIp: AUTONOMY_IP,
         description: `Hourly HTTPS beacons from web-server-01 to ${AUTONOMY_IP} since 02:00 UTC. Regular interval, low data volume, destination in a feed-flagged command-and-control range.`,
