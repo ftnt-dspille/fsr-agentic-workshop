@@ -188,7 +188,19 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
       });
 
       if (shouldRunStep('fsa09-04-deploy-connector-fortiagent')) await test.step('fsa09-04-deploy-connector-fortiagent', async () => {
-        expect(buildDir, 'fsa09-04 continues the fsa09-03 chat: run the build steps together').toBeTruthy();
+        if (!buildDir) {
+          // fsa09-03 is not in this selection: the deploy chat gets the committed build (fixtures/agentlab-dadjoke, a copy of a
+          // known-good scaffold) in its own scratch folder. The build is not rerun; the deploy is still the agent's own install.
+          labSeed('reset-connector', DADJOKE);
+          await app.newChat();
+          let chat = await newestChat();
+          for (let i = 0; i < 30 && !chat?.sessionId; i++) { await new Promise((r) => setTimeout(r, 1000)); chat = await newestChat(); }
+          expect(chat?.sessionId, 'the new FortiAgent chat has no scratch folder to lay the build in').toBeTruthy();
+          buildDir = path.join(sessionDir(chat!.sessionId), DADJOKE);
+          fs.rmSync(buildDir, { recursive: true, force: true });
+          fs.cpSync(path.resolve(__dirname, 'fixtures', DADJOKE), buildDir, { recursive: true });
+        }
+        expect(buildDir, 'fsa09-04 has a build folder').toBeTruthy();
         await app.send(promptFor(CHAPTER, '02-build-a-connector', 2));
         const deploy = allowOnly([
           [/^bash$/, shellOk],

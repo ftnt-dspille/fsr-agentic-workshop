@@ -1,0 +1,41 @@
+{
+  "name": "agentlab-dadjoke",
+  "version": "1.0.0",
+  "label": "AgentLab Dad Joke",
+  "description": "Fetch a random dad joke from icanhazdadjoke.com",
+  "publisher": "Community",
+  "cs_approved": false,
+  "cs_compatible": true,
+  "category": "Utilities",
+  "icon_small_name": "",
+  "icon_large_name": "",
+  "configuration": {
+    "fields": [
+      {
+        "name": "server",
+        "title": "Server URL",
+        "type": "text",
+        "editable": true,
+        "visible": true,
+        "required": false,
+        "value": "https://icanhazdadjoke.com",
+        "placeholder": "https://icanhazdadjoke.com",
+        "description": "Base URL of the dad joke API."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "operation": "get_joke",
+      "title": "Get Joke",
+      "description": "Fetch a random dad joke from icanhazdadjoke.com.",
+      "category": "investigation",
+      "annotation": "get_joke",
+      "enabled": true,
+      "parameters": [],
+      "output_schema": {
+        "joke": ""
+      }
+    }
+  ]
+}

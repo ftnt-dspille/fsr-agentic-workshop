@@ -288,7 +288,9 @@ export default chapter('11-agent-led-investigation', {
           }, ...enrichEntries,
           // rows 160: the investigation write-back's report ran 100 rows on 2026-12-01 --
           // the default 90-row terminal cannot hold it below the prompt for the snapshot.
-          ], { tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000, rows: 160 }));
+          ], { tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000, rows: 160,
+            // A turn that ends in prose (the verdict written out, no call) is nudged to post it: the write-up is the add_comment call.
+            nudge: 'Post your write-up to the investigation alert now, with one add_comment call on that alert (its text is your summary).' }));
         }
         // The proof: the findings were written BACK to an investigation alert. This
         // proves the write-back is present, not that the verdict is right.
