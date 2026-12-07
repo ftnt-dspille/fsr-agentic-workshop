@@ -47,7 +47,19 @@ test.describe.configure({ mode: 'serial' });
 // purpose -- a plain template literal turns `\s` into `s` and `\|` into `|`, silently corrupting
 // the shape (an empty joiner alternative that admits glued segments).
 const DEC = String.raw`(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
-const PACKAGE_SHELL = { segments: [String.raw`pyfsr connector package ${DADJOKE}${DEC}`, String.raw`ls(?: -[a-zA-Z]+)?(?: [\w./*-]+)*${DEC}`] };
+// The read-only family on the connector folder (relative paths only, never / or ~ or ..): ls, cat, head, tail, wc, grep and find,
+// with pipes between them and the usual 2>&1 / 2>/dev/null. A read never changes the folder; installing stays the package command.
+const REL = String.raw`(?!/|~|\.\.)[\w./*-]+`;
+const PIPE = String.raw`(?: \| (?:head|tail|wc|grep|sort|uniq|cat)(?: -[a-zA-Z]+| -\d+| -n \d+| '[^']*'| "[^"$\x60\\\\]*"| [\w.*-]+)*)*`;
+const READ_LOOK = [
+  String.raw`ls(?: -[a-zA-Z]+)?(?: ${REL})*${DEC}${PIPE}`,
+  String.raw`cat ${REL}(?: ${REL})*${DEC}${PIPE}`,
+  String.raw`(?:head|tail)(?: -n? ?\d+| -[a-zA-Z]+)*(?: ${REL})*${DEC}${PIPE}`,
+  String.raw`wc(?: -[lwc])*(?: ${REL})*${DEC}${PIPE}`,
+  String.raw`grep(?: -[a-zA-Z]+)*(?: '[^']*'| "[^"$\x60\\\\]*"| [\w.*-]+)+(?: ${REL})*${DEC}${PIPE}`,
+  String.raw`find \.(?: -maxdepth \d+| -name [\w.*-]+| -type [fd])*${DEC}${PIPE}`,
+];
+const PACKAGE_SHELL = { segments: [String.raw`pyfsr connector package ${DADJOKE}${DEC}`, ...READ_LOOK] };
 
 // The call that saves a connector's configuration: setup_connector (the toolkit's one configuration tool; its
 // `confirm` argument is the approval). The hook denies any other tool that writes a configuration.
@@ -161,8 +173,14 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
   });
 
   if (shouldRunStep('fsa09-04-deploy-connector')) await test.step('fsa09-04-deploy-connector', async () => {
-    // Works on the folder fsa09-03 built, in a fresh Claude session (the page's prompt names the folder).
-    if (!fs.existsSync(path.join(conndir, 'info.json'))) throw new Error(`fsa09-04 deploys the folder fsa09-03 built (${DADJOKE}); run fsa09-03 first`);
+    // Works on the folder fsa09-03 built, in a fresh Claude session (the page's prompt names the folder). When fsa09-03 is not
+    // in this selection, the folder is laid down from the committed build (fixtures/agentlab-dadjoke, a copy of a known-good
+    // scaffold): the build is not rerun, and the deploy is still the agent's own install.
+    if (!fs.existsSync(path.join(conndir, 'info.json'))) {
+      labSeed('reset-connector', DADJOKE);
+      fs.rmSync(conndir, { recursive: true, force: true });
+      fs.cpSync(path.resolve(__dirname, 'fixtures', DADJOKE), conndir, { recursive: true });
+    }
     const prompt = promptFor('09-connectors', '02-build-a-connector', 2);
     // Installing puts code on the box, so Claude's own prompt asks before install_connector and before each configuration write.
     // The packaging is the page's own shell command (`pyfsr connector package`) in the lab folder: Bash is allowed for exactly that command, nothing else.
