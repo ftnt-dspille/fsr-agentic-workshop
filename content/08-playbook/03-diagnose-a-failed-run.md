@@ -58,10 +58,12 @@ FortiAgent asks before each write: the publish of the practice playbook, the tes
 <!-- step: fsa08-04-diagnose-run-fortiagent -->
 <!-- capture: fsa08-04-diagnose-run-fortiagent -->
 ![fsa08-04-diagnose-run-fortiagent](fsa08-04-diagnose-run-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-04-diagnose-run -->
 ![fsa08-04-diagnose-run](fsa08-04-diagnose-run.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 

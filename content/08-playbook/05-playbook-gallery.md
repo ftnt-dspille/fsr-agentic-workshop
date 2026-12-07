@@ -37,10 +37,12 @@ FortiAgent asks before it saves the playbook and before each sample alert. Allow
 <!-- step: fsa08-06-escalate-critical-fortiagent -->
 <!-- capture: fsa08-06-escalate-critical-fortiagent -->
 ![fsa08-06-escalate-critical-fortiagent](fsa08-06-escalate-critical-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-06-escalate-critical -->
 ![fsa08-06-escalate-critical](fsa08-06-escalate-critical.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -71,10 +73,12 @@ FortiAgent asks before it saves the playbook and before the sample alert. Allow 
 <!-- step: fsa08-07-ioc-extract-fortiagent -->
 <!-- capture: fsa08-07-ioc-extract-fortiagent -->
 ![fsa08-07-ioc-extract-fortiagent](fsa08-07-ioc-extract-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-07-ioc-extract -->
 ![fsa08-07-ioc-extract](fsa08-07-ioc-extract.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -104,10 +108,12 @@ FortiAgent asks before it saves the playbook and before the sample alert. Allow 
 <!-- step: fsa08-09-noc-checklist-fortiagent -->
 <!-- capture: fsa08-09-noc-checklist-fortiagent -->
 ![fsa08-09-noc-checklist-fortiagent](fsa08-09-noc-checklist-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-09-noc-checklist -->
 ![fsa08-09-noc-checklist](fsa08-09-noc-checklist.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -137,12 +143,15 @@ FortiAgent asks before each sample alert and before the run. Allow each one once
 <!-- step: fsa08-08-sweep-fortiagent -->
 <!-- capture: fsa08-08-sweep-fortiagent -->
 ![fsa08-08-sweep-fortiagent](fsa08-08-sweep-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-08-sweep-part1 -->
 ![fsa08-08-sweep-part1](fsa08-08-sweep-part1.png?height=600px)
+
 <!-- capture: fsa08-08-sweep-part2 -->
 ![fsa08-08-sweep-part2](fsa08-08-sweep-part2.png)
+
 {{% /tab %}}
 {{% /tabs %}}
 

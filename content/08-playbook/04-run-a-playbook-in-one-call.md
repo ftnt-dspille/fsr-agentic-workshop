@@ -47,10 +47,12 @@ FortiAgent asks once, for the run_playbook_yaml call. Click **Allow once**.
 <!-- step: fsa08-05-run-in-one-call-fortiagent -->
 <!-- capture: fsa08-05-run-in-one-call-fortiagent -->
 ![fsa08-05-run-in-one-call-fortiagent](fsa08-05-run-in-one-call-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-05-run-in-one-call -->
 ![fsa08-05-run-in-one-call](fsa08-05-run-in-one-call.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Copilot" %}}
 Copilot asks once, for the run_playbook_yaml call. Check that it carries the probe YAML, then choose **1. Yes**.
@@ -58,6 +60,7 @@ Copilot asks once, for the run_playbook_yaml call. Check that it carries the pro
 <!-- step: fsa08-05-run-in-one-call-copilot -->
 <!-- capture: fsa08-05-run-in-one-call-copilot -->
 ![fsa08-05-run-in-one-call-copilot](fsa08-05-run-in-one-call-copilot.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 

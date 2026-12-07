@@ -28,10 +28,12 @@ FortiAgent asks with an approval card before it creates the test alert. Click **
 <!-- step: fsa08-03-trigger-and-verify-fortiagent -->
 <!-- capture: fsa08-03-trigger-and-verify-fortiagent -->
 ![fsa08-03-trigger-and-verify-fortiagent](fsa08-03-trigger-and-verify-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-03-trigger-and-verify -->
 ![fsa08-03-trigger-and-verify](fsa08-03-trigger-and-verify.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 

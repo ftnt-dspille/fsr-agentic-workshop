@@ -37,10 +37,12 @@ Send the same prompt in FortiAgent. Compiling runs on your laptop and changes no
 <!-- step: fsa08-01-compile-yaml-fortiagent -->
 <!-- capture: fsa08-01-compile-yaml-fortiagent -->
 ![fsa08-01-compile-yaml-fortiagent](fsa08-01-compile-yaml-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-01-compile-yaml -->
 ![fsa08-01-compile-yaml](fsa08-01-compile-yaml.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -93,10 +95,15 @@ Send the second prompt in the same FortiAgent chat. FortiAgent asks with an appr
 <!-- step: fsa08-02-publish-playbook-fortiagent -->
 <!-- capture: fsa08-02-publish-playbook-fortiagent -->
 ![fsa08-02-publish-playbook-fortiagent](fsa08-02-publish-playbook-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa08-02-publish-playbook-part1 -->
+![fsa08-02-publish-playbook-part1](fsa08-02-publish-playbook-part1.png?height=600px)
+
 <!-- capture: fsa08-02-publish-playbook-part2 -->
+![fsa08-02-publish-playbook-part2](fsa08-02-publish-playbook-part2.png)
+
 {{< carousel name="fsa08_02_publish_playbook" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
