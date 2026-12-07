@@ -67,6 +67,7 @@ lint:
 page-venv:
 	uv venv -q --allow-existing .page-venv
 	uv pip install -q -p .page-venv --reinstall --refresh $$($(PYTHON) tools/lint-pins.py --print)
+	@.page-venv/bin/python -m playwright install chromium chromium-headless-shell >/dev/null
 	@.page-venv/bin/python -c "import importlib.metadata as m; print('page-venv:', ', '.join(p + ' ' + m.version(p) for p in ('fsr-agentic-toolkit', 'pyfsr', 'fsr-playbooks', 'mcp')))"
 	@echo "run chapters with DOCUBOT_PYTHON=$(CURDIR)/.page-venv/bin/python"
 
