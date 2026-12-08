@@ -23,15 +23,15 @@ If you say no, nothing changes. The agent is told you declined. It does not retr
 Give your agent this prompt:
 
 ```text
-Create an alert named "Approval test" with severity Low, then tell me whether
-you were asked first.
+A user just forwarded us a phishing email. Log it as a Low alert named
+"Phishing reported by a user", then tell me whether you were asked first.
 ```
 
 The approval prompt appears before the alert is created. Approve it, and the alert is created. Decline it, and the agent reports that nothing was created.
 
 Then:
 
-- Delete the test alert. Ask the agent to delete the alert named `Approval test`. It asks you to approve the delete too.
+- Delete the test alert. Ask the agent to delete the alert named `Phishing reported by a user`. It asks you to approve the delete too.
 - Ask the agent to list the alerts. No prompt appears, because reads never ask.
 
 Each agent shows the approval in its own style. Read the prompt before you choose.
@@ -109,6 +109,11 @@ Choose **No**, and FortiAgent reports that the alert was not created:
 For more on the card and the rules, see the **Approvals and Rules** chapter of the FortiAgent workshop.
 {{% /tab %}}
 {{% /tabs %}}
+
+**Check it in FortiSOAR:** if you approved, open **Incidents** > **Alerts** and search for `Phishing reported`. The alert is there with severity **Low**. If you declined, there is no such alert.
+
+<!-- capture: fsa06-06b-approval-alert -->
+![fsa06-06b-approval-alert](fsa06-06b-approval-alert.png?height=600px)
 
 ## 3. Where the check lives
 

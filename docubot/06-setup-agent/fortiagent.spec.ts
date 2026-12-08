@@ -6,7 +6,7 @@
 // Ask and FortiAI Auto mode off, reads both back and restores them. Both wait for a held lock and never break it.
 //
 // The MCP server is the toolkit the other tabs use: the command and env come from the same `init --claude-code` snippet
-// (writeClaudeMcpJson), so FortiAgent signs in as the workshop login. The approval turn is DECLINED (the "Approval test" alert
+// (writeClaudeMcpJson), so FortiAgent signs in as the workshop login. The approval turn is DECLINED (the "Phishing reported by a user" alert
 // is the scratch target, deleted before and after); "Always" and "Allow for this thread" are never pressed.
 //
 // Spends FortiAI turns: rides SPEND_AI=1 like the other agent turns.
@@ -26,7 +26,7 @@ const SERVER_ID = 'fortisoar';
 // Marks a server THIS spec added, so a rerun removes only its own and never the operator's.
 const OURS = path.join(os.homedir(), '.docubot', 'fsa06-fortiagent-server.json');
 const WHOAMI = 'Who am I logged in as on FortiSOAR, and what version is the box?';
-const APPROVAL_NAME = 'Approval test';
+const APPROVAL_NAME = 'Phishing reported by a user';
 const IDS = ['fsa06-14-fortiagent-ready', 'fsa06-15-fortiagent-add-mcp-form', 'fsa06-16-fortiagent-mcp-list', 'fsa06-17-fortiagent-whoami', 'fsa06-18-fortiagent-approval', 'fsa06-19-fortiagent-declined'];
 const log = (m: string) => console.log(`[fsa06-fortiagent ${new Date().toISOString().slice(11, 19)}] ${m}`);
 
@@ -191,6 +191,22 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
         await shot(app, 'fsa06-16-fortiagent-mcp-list', { highlight: [row], mask: others });
         await app.closeSettings();
       });
+
+      // The toolkit's skills, as install filed them in FortiAgent: the Skills page, searched to FortiSOAR so only the toolkit's
+      // own skills show (the operator's other skills stay off the picture).
+      if (shouldRunStep('fsa06-16b-fortiagent-skills')) await test.step('fsa06-16b-fortiagent-skills', async () => {
+        const out = spawnSync(path.join(path.dirname(process.env.DOCUBOT_PYTHON ?? ''), 'fsr-agentic-toolkit'), ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8' });
+        expect(out.status, `skills install for FortiAgent failed: ${out.stderr}`).toBe(0);
+        await app.page.getByRole('link', { name: 'Skills', exact: true }).first().click();
+        const dlg = app.page.getByRole('dialog', { name: 'Skills' });
+        await dlg.getByRole('heading', { name: 'Installed', exact: true }).waitFor({ timeout: 30_000 });
+        await dlg.getByPlaceholder('Search skills…').or(dlg.getByPlaceholder('Search skills...')).first().fill('FortiSOAR');
+        const playbooks = dlg.getByText('playbook-authoring', { exact: true });
+        await playbooks.waitFor({ timeout: 30_000 });
+        await expect(dlg.getByText('docubot', { exact: true }), 'only the toolkit skills are listed').toHaveCount(0);
+        await shot(app, 'fsa06-16b-fortiagent-skills', { highlight: [playbooks] });
+        await app.page.keyboard.press('Escape');
+      });
     } finally {
       await app.cleanup();
       await app.close();
@@ -230,7 +246,7 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
       } finally {
         await app.cleanup();
       }
-    }, { launch: true, dismissUpdateNotice: true, log, rule: { log } }), { log });
+    }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
   } finally {
     labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);
     await finishFortiagent();

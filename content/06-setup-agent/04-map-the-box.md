@@ -17,12 +17,11 @@ A good first question changes nothing and shows that the agent can see the box. 
 Give your agent this prompt:
 
 ```text
-I'm new to this FortiSOAR box. Map it for me without changing anything:
-the version, whether FortiAI is on, which MCP servers are registered, which
-connectors have a configuration and whether they are healthy, and the custom
-modules. Finish with a short list of anything that looks misconfigured or
-broken, citing the tool result for each. End with one line: the version,
-whether FortiAI is on, and how many MCP servers are registered.
+I just joined this team. Without changing anything, tell me what our
+FortiSOAR has and what I can use today: the version, whether the AI features
+are on, which integrations are set up and working, and anything that looks
+broken. End with one line: the version, whether FortiAI is on, and how many
+MCP servers are registered.
 ```
 
 <!-- step: fsa06-11-map-the-box -->
@@ -31,7 +30,7 @@ whether FortiAI is on, and how many MCP servers are registered.
 ![fsa06-11-map-the-box-part1](fsa06-11-map-the-box-part1.png?height=600px)
 
 <!-- capture: fsa06-11-map-the-box-part2 -->
-![fsa06-11-map-the-box-part2](fsa06-11-map-the-box-part2.png?height=600px)
+![fsa06-11-map-the-box-part2](fsa06-11-map-the-box-part2.png)
 
 {{< carousel name="fsa06_11_map_the_box" autoplay="false" height="600px" >}}
 

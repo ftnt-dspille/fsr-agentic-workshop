@@ -59,6 +59,12 @@ Have FortiAgent running when you run `install`: it adds the **fortisoar** server
 <!-- capture: fsa06-16-fortiagent-mcp-list -->
 ![fsa06-16-fortiagent-mcp-list](fsa06-16-fortiagent-mcp-list.png?height=600px)
 
+Then click **Skills** in the sidebar and search for `FortiSOAR`. The toolkit's skills are listed, such as **playbook-authoring** and **debug-and-repair**. FortiAgent uses them by itself when a task fits.
+
+<!-- step: fsa06-16b-fortiagent-skills -->
+<!-- capture: fsa06-16b-fortiagent-skills -->
+![fsa06-16b-fortiagent-skills](fsa06-16b-fortiagent-skills.png?height=600px)
+
 For the status dots and reloading, see the **MCP Servers** chapter of the FortiAgent workshop.
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
@@ -161,8 +167,8 @@ OpenCode works the same way:
 Now give it real work. Give your agent this prompt:
 
 ```text
-List the modules on this box, then show me the few newest alerts, with one
-line on what stands out about each.
+What came in overnight? Show me the newest few alerts, with one line on
+what stands out about each.
 ```
 
 The agent calls list_modules, reads the newest alerts, and gives a short summary. The agent now reads the box, and nothing has changed.

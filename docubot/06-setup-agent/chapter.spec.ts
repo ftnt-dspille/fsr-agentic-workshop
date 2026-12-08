@@ -33,7 +33,7 @@
 // shows it. Teardown deletes it and reads back that it is gone; a crashed run's leftover is swept by the next run.
 import { chapter, env, expect, promptFor, skipStep, type Capture, type StepCtx } from 'docubot';
 import { buildExpect, startOpencodeTui, type Expect } from 'docubot/agents';
-import { openPeopleList, openPersonByLogin, expectRolesAssigned, fortisoar, fortisoarPolicy, alertsNamed, boxHost, boxIdentity, escapeRe, writeClaudeMcpJson, labSeed, pyfsrEnv, queryRows } from 'docubot/products/fortisoar';
+import { openRecord, openPeopleList, openPersonByLogin, expectRolesAssigned, fortisoar, fortisoarPolicy, alertsNamed, boxHost, boxIdentity, escapeRe, writeClaudeMcpJson, labSeed, pyfsrEnv, queryRows } from 'docubot/products/fortisoar';
 import { AGENT_CWD, CODEX_HOME, SHOWN_LOGIN, laptopAgentReal, shellReal, startClaudeApproval, startCodexApproval, startCodexReal } from '../lib/agentlab';
 import { READ_BUILTINS } from '../lib/approve';
 import { COPILOT_ASK, copilotSlash, copilotTurn, startCopilotReal } from '../lib/copilot';
@@ -51,7 +51,7 @@ const agentShotsOn = env.flag('DOCUBOT_AGENT_SHOTS');
 const prompt = (): string => promptFor('06-setup-agent', '03-approve-every-write');
 
 /** The alert the Codex write-approval step creates (the page's one change). */
-const APPROVAL_NAME = 'Approval test';
+const APPROVAL_NAME = 'Phishing reported by a user';
 /** Codex's own MCP prompt. Used only to prove a read-only turn never asked. */
 const CODEX_PROMPT = /Allow the \S+ MCP server to run tool/;
 /** The one change the page's prompt makes: an alert in the alerts module. The record's name is checked on the
@@ -208,7 +208,7 @@ export default chapter('06-setup-agent', {
         // input"), so the wait accepts both wordings.
         const page = (await ctx.open(fortisoar, 'soar')).page;
         const shot = await startOpencodeTui(page, {
-          id: 'fsa06-07-opencode-approval', stub: STUB, model: 'frank/coding-b200/eco', timeoutMs: 180_000, rows: 60,
+          id: 'fsa06-07-opencode-approval', stub: STUB, model: 'frank/coding-b200/eco', timeoutMs: 180_000, rows: 90,
           prompt: prompt(),
           waitFor: /permission required|is requesting input/i,
           permissions: [
@@ -220,7 +220,10 @@ export default chapter('06-setup-agent', {
           // The turn keeps running behind the dialog (the call row spins, thought counters
           // tick): judge stability with digits and spinner glyphs ignored, like every other
           // mid-turn dialog picture.
-          await cap(ctx).agent('fsa06-07-opencode-approval', shot.real, { ticking: true });
+          // opencode frames the student's message (no `❯`/`›` marker): the picture starts at the prompt's own first words.
+          await cap(ctx).agent('fsa06-07-opencode-approval', shot.real, {
+            ticking: true, startAt: new RegExp(`^\\W*${escapeRe(prompt().split('\n')[0].trim().slice(0, 24))}`),
+          });
         } finally {
           shot.kill();
         }
@@ -240,7 +243,7 @@ export default chapter('06-setup-agent', {
         });
         try {
           // The tok/s counter is the turn's own live figure; it is left out of the stability key.
-          await cap(ctx).agent('fsa06-08-opencode-setup', shot.real, { volatile: /tok\/s/i });
+          await cap(ctx).agent('fsa06-08-opencode-setup', shot.real, { volatile: /tok\/s/i, startAt: /^\W*In one short paragraph, who are you/ });   // opencode frames the message: no `❯`
         } finally {
           shot.kill();
         }
@@ -425,7 +428,7 @@ export default chapter('06-setup-agent', {
         await session.waitIdle({ quietMs: 1_500, timeoutMs: 30_000 });
         // Checked before the capture: the server reads connected, with its tools.
         expect(session.plainScreen()).toMatch(/fortisoar: connected \(\d+ tools?\)/);
-        await cap(ctx).agent('fsa06-12b-codex-mcp-connected', session.real);
+        await cap(ctx).agent('fsa06-12b-codex-mcp-connected', session.real, { startAt: /\/mcp|MCP Tools|fortisoar: connected/ });   // a slash screen, not a typed prompt
       } finally {
         session.kill();
       }
@@ -489,6 +492,9 @@ export default chapter('06-setup-agent', {
           // Effect: the approved write landed.
           expect(alertsNamed(APPROVAL_NAME).length).toBe(1);
           await cap(ctx).agent('fsa06-06-codex-approval', dialog);
+          // After: the alert the approved write made, as the student opens it in FortiSOAR.
+          await openRecord(page, 'alerts', alertUuidsNamed(APPROVAL_NAME)[0], { tab: 'Alert Details' });
+          await cap(ctx).shot(page, 'fsa06-06b-approval-alert', { scrubSkip: ['date-or-time'] });
         } finally {
           // On the ledger as soon as the box shows it, even when the turn or its capture failed.
           for (const uuid of alertUuidsNamed(APPROVAL_NAME)) ctx.scratch.track({ kind: 'alerts', id: uuid, label: APPROVAL_NAME });
