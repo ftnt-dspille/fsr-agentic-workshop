@@ -5,18 +5,11 @@ weight: 20
 description: "Hand the agent a goal and it builds a working FortiSOAR connector: build, implement, install, run."
 fsa09_03_scaffold_connector:
   - image: fsa09-03-scaffold-connector-part1.png
-    caption: "Part 1 of 4"
+    caption: "Part 1 of 3"
   - image: fsa09-03-scaffold-connector-part2.png
-    caption: "Part 2 of 4"
+    caption: "Part 2 of 3"
   - image: fsa09-03-scaffold-connector-part3.png
-    caption: "Part 3 of 4"
-  - image: fsa09-03-scaffold-connector-part4.png
-    caption: "Part 4 of 4"
-fsa09_05_run_own_connector_fortiagent:
-  - image: fsa09-05-run-own-connector-fortiagent-part1.png
-    caption: "Part 1 of 2"
-  - image: fsa09-05-run-own-connector-fortiagent-part2.png
-    caption: "Part 2 of 2"
+    caption: "Part 3 of 3"
 fsa09_05_run_own_connector_joke:
   - image: fsa09-05-run-own-connector-joke-part1.png
     caption: "Part 1 of 4"
@@ -51,7 +44,7 @@ the health check and get_joke use. Show me what you changed.
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-Send the prompt in a new FortiAgent chat, and send the next two prompts in the same chat. FortiAgent builds the connector in the chat's own scratch folder, and a new chat starts with an empty folder. Each shell command is its own approval card: approve the `pyfsr` commands and the writes inside `dad-joke`, and decline anything outside it.
+Send the prompt in a new FortiAgent chat, and send the next two prompts in the same chat. FortiAgent builds the connector in the chat's own scratch folder, and a new chat starts with an empty folder. FortiAgent asks once before it creates the `dad-joke` folder: approve it. If it also asks to run a shell command, approve it only when it works inside `dad-joke`.
 
 <!-- step: fsa09-03-scaffold-connector-fortiagent -->
 <!-- capture: fsa09-03-scaffold-connector-fortiagent -->
@@ -61,7 +54,6 @@ Send the prompt in a new FortiAgent chat, and send the next two prompts in the s
 <!-- capture: fsa09-03-scaffold-connector-part1 -->
 <!-- capture: fsa09-03-scaffold-connector-part2 -->
 <!-- capture: fsa09-03-scaffold-connector-part3 -->
-<!-- capture: fsa09-03-scaffold-connector-part4 -->
 {{< carousel name="fsa09_03_scaffold_connector" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
@@ -125,9 +117,8 @@ returned.
 Send the prompt in the same FortiAgent chat. Running an operation is a change card: approve it.
 
 <!-- step: fsa09-05-run-own-connector-fortiagent -->
-<!-- capture: fsa09-05-run-own-connector-fortiagent-part1 -->
-<!-- capture: fsa09-05-run-own-connector-fortiagent-part2 -->
-{{< carousel name="fsa09_05_run_own_connector_fortiagent" autoplay="false" height="600px" >}}
+<!-- capture: fsa09-05-run-own-connector-fortiagent -->
+![fsa09-05-run-own-connector-fortiagent](fsa09-05-run-own-connector-fortiagent.png?height=600px)
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-05-run-own-connector-joke-part1 -->

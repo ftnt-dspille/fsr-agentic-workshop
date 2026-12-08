@@ -213,6 +213,9 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // (2026-12-01: correct code on disk, health still probing '/'). The supported
     // SSH-free recycle is a republish; the configuration re-links to the republished
     // connector entity a moment later, so poll the healthcheck briefly.
+    // The install answers before the box lists the new connector: wait for it, so the republish below never races the import.
+    await pollUntil(`${DADJOKE} is listed as installed`, () => (connectorDisplayLabel(DADJOKE) ? true : null),
+      { timeoutMs: 120_000, intervalMs: 5_000, message: `the agent's install finished but ${DADJOKE} never showed as installed on the box` });
     toolkit('republish_connector', { connector: DADJOKE });
     await pollUntil('the republished connector healthchecks Available', () => (
       JSON.stringify(toolkit('healthcheck_connector', { connector: DADJOKE })).includes('Available') ? true : null
