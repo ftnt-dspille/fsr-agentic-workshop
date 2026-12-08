@@ -20,7 +20,7 @@ The assistant spends FortiAI tokens per turn, like every chat surface in this wo
 
 ## 1. Open the assistant on a fresh playbook
 
-Create a new playbook in the **Agent Lab** collection and open it on the Playbook Designer. An empty canvas is fine: the assistant builds onto the playbook you have open.
+Create a new playbook called **Assistant Build** in the **SOC Automation** collection and open it on the Playbook Designer. An empty canvas is fine: the assistant builds onto the playbook you have open.
 
 <!-- step: fsa08-60-designer-assistant -->
 <!-- capture: fsa08-60-designer-assistant -->

@@ -17,12 +17,12 @@ Use a workflow when the toolkit has one. Chaining the separate tools by hand is 
 Sometimes you only want to know whether a playbook works, without keeping it. This one only sets a variable and touches no records. Give your agent this prompt:
 
 ```text
-Try this playbook once on the box, then remove it so nothing is left behind.
+Try this playbook once on the box, then remove the playbook and collection that this run made, so nothing is left behind.
 
-collection: Agent Lab Probe
+collection: Probe Playbook
 visible: true
 playbooks:
-  - name: Agent Lab Probe
+  - name: Probe Playbook
     steps:
       - name: Start
         type: start
@@ -30,7 +30,7 @@ playbooks:
       - name: Capture
         type: set_variable
         vars:
-          probe_marker: "agent-lab-ok"
+          probe_marker: "probe-ok"
         next: Done
       - name: Done
         type: end
@@ -70,7 +70,7 @@ Copilot asks once, for the run_playbook_yaml call. Check that it carries the pro
 - Each stage shows a finding: the check passed, the playbook was published, the run completed, and cleanup removed what the call created.
 - All three steps are listed with a status and a duration, and **probe_marker** appears in the Capture step's result.
 
-**Check it in FortiSOAR:** open **Playbooks**. The "Agent Lab Probe" collection is gone, because `cleanup=true` deleted the playbook and collection that the call created.
+**Check it in FortiSOAR:** open **Playbooks**. The "Probe Playbook" collection is gone, because `cleanup=true` deleted the playbook and collection that the call created.
 
 ## 2. Read the result
 

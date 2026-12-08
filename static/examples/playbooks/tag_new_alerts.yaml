@@ -1,7 +1,7 @@
-collection: Agent Lab
+collection: SOC Automation
 visible: true
 playbooks:
-  - name: Tag Agent Lab Alerts
+  - name: Tag New Alerts
     steps:
       - name: On Alert Created
         type: start_on_create
@@ -11,14 +11,14 @@ playbooks:
           filters:
             - field: name
               op: like
-              value: "Agent Lab%"
+              value: "Suspicious login%"
         next: Tag Alert
       - name: Tag Alert
         type: update_record
         module: alerts
         record: "{{ vars.input.records[0]['@id'] }}"
         fields:
-          description: "{{ vars.input.records[0].description | default('', true) }} Triaged automatically by the Agent Lab playbook"
+          description: "{{ vars.input.records[0].description | default('', true) }} Triaged automatically by the Tag New Alerts playbook"
         next: Done
       - name: Done
         type: end

@@ -1,6 +1,6 @@
 {
-  "module": "agentlab_assets",
-  "label": "Agent Lab Assets",
+  "module": "device_inventory",
+  "label": "Device Inventory",
   "fields": [
     { "name": "hostname", "type": "text", "required": true },
     { "name": "ip_address", "type": "text" },

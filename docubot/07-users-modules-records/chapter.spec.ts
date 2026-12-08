@@ -26,16 +26,18 @@
 // DOCUBOT_CLAUDE_ALLOW="mcp__fortisoar-lab__*" for the plain agent turns (fsa07-02's
 // governed approval flow answers its own prompts).
 //
-// Env: SPEND_AI=1 for the agent captures; DOCUBOT_SEED=1 seeds the Agent Lab
+// Env: SPEND_AI=1 for the agent captures; DOCUBOT_SEED=1 seeds the demo
 // alerts (labSeed('seed')); DOCUBOT_MCP_CONFIG for the agent launches. The module and
 // records are CREATED by the agent in steps 02/03, so they are not pre-seeded.
 //
 // Prerequisites: the read-only guard is OFF in DOCUBOT_MCP_CONFIG (no
-// FSR_MCP_READONLY); the chapter 2 "Agent Lab" alerts exist and are Open for
-// fsa07-01 (the spec resets the Agent Lab alerts to the seeded demo set first).
+// FSR_MCP_READONLY); the demo alerts exist and are Open for
+// fsa07-01 (the spec resets the demo alerts to the seeded set first).
 import { env, expect, test, SCRUB } from 'docubot';
 import { clearGridFilter, filterGridRow, goToModuleList, openRecord } from 'docubot/products/fortisoar';
 import { laptopAgentReal } from '../lib/agentlab';
+import { claimBox, ownedRecords } from '../lib/owned';
+import { demoAlertRows } from '../lib/demo-alerts';
 import { approvedTurn, snapFrom, startClaude } from '../lib/approve';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
 import { shouldRunStep } from 'docubot';
@@ -50,7 +52,7 @@ const SKIP_RECORD = SCRUB.record;
 test.describe.configure({ mode: 'serial' });
 
 const CHAPTER = '07-users-modules-records';
-const MODULE = 'agentlab_assets';
+const MODULE = 'device_inventory';
 const RUN_AGENT = env.flag('SPEND_AI');
 // Read-only shell for the build step: the agent lists and reads the lab folder it works in (its README, its files). Each
 // &&/; segment must be one of these shapes; paths stay inside the folder (no absolute path, no "..").
@@ -75,14 +77,14 @@ const SEEDS = [
 // The two the page's prompt adds new (the network devices); the arrange removes them so the agent adds them.
 const NEW_SEEDS = ['core-switch-01', 'branch2-firewall'];
 // The two demo alerts page 1 asks the agent to take: the C2 beacons. Every other demo alert stays Open.
-const BEACONS = [/beaconing from web-server-01/, /Outbound beacon to known C2 range/];
+const BEACONS = [/Beaconing from web-server-01/, /Outbound beacon to known C2 range/];
 const FALSE_POSITIVE = /Impossible-travel sign-in for j\.okafor/;
 
 test('chapter 7 - users, modules and records', async ({ gui, capture, page }) => {
   test.setTimeout(30 * 60 * 1000);
 
   // CONFIGURE: gated so a plain capture run never mutates the box. Seeds the
-  // five "Agent Lab" demo alerts that fsa07-01 triages (idempotent). The custom
+  // The demo alerts that fsa07-01 triages (idempotent). The custom
   // module and its records are built by the agent itself in 02/03.
   if (env.flag('DOCUBOT_SEED')) await test.step('configure: seed prerequisites', async () => {
     labSeed('seed');
@@ -90,18 +92,17 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
   if (!RUN_AGENT) console.log('[ch07] agent-TUI captures skipped: set SPEND_AI=1 (spends credits); effect checks still run');
 
   if (shouldRunStep('fsa07-01-bulk-triage')) await test.step('fsa07-01-bulk-triage', async () => {
-    const lab = () => query('alerts', [{ field: 'name', operator: 'like', value: '%Agent Lab%' }], { fields: ['name', 'status'] })
-      .filter((r) => String(r.name || '').startsWith('Agent Lab'));
+    const lab = () => demoAlertRows(['name', 'status']);
     const isOpen = (r: any) => /\bOpen\b/.test(text(r.status));
     const isInvestigating = (r: any) => /Investigating/.test(text(r.status));
 
     // Precondition: exactly the seeded demo alerts, all Open. Earlier chapters and
-    // reruns leave extra "Agent Lab" alerts behind, which would change what the
+    // reruns leave extra alerts behind, which would change what the
     // agent moves; the reset returns the box to the page's starting state.
     labSeed('reset-alerts');
     const openBefore = lab().filter(isOpen);
     expect(openBefore.length, 'the reset should leave every demo alert Open').toBe(lab().length);
-    expect(openBefore.length, 'no Open "Agent Lab" alert to triage').toBeGreaterThan(0);
+    expect(openBefore.length, 'no Open demo alert to triage').toBeGreaterThan(0);
 
     if (RUN_AGENT) {
       const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
@@ -174,7 +175,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       // Skipped when the module already exists (the agent would only re-verify).
       // The page has the agent create build-server-01 as its test record; remove
       // earlier runs' copies so a rerun does not add a duplicate.
-      if (moduleExists(MODULE)) labSeed('delete-records', MODULE, 'hostname', 'build-server-01');
+      if (moduleExists(MODULE)) ownedRecords(MODULE, 'hostname', 'build-server-01');
       const prompt = promptFor(CHAPTER, '02-create-a-module', 1);
       const run = await startClaude(page, { bash: READ_SHELL });
       try {
@@ -199,7 +200,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     } else if (!moduleExists(MODULE)) {
       toolkit('provision_module', {
         module: MODULE,
-        label: 'Agent Lab Assets',
+        label: 'Device Inventory',
         fields: [
           { name: 'hostname', type: 'text', required: true },
           { name: 'ip_address', type: 'text' },
@@ -211,6 +212,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       });
     }
 
+    if (moduleExists(MODULE)) claimBox('module', MODULE);   // made by this run (or claimed by an earlier one); teardown deletes only claimed modules
     // Effect: the module has the five fields and the key can write to it.
     const schema = text(toolkit('describe_module', { module: MODULE }));
     for (const f of ['hostname', 'ip_address', 'owner', 'criticality', 'notes']) expect(schema).toContain(f);
@@ -229,8 +231,8 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
   });
 
   if (shouldRunStep('fsa07-03-seed-records')) await test.step('fsa07-03-seed-records', async () => {
-    expect(moduleExists(MODULE), 'agentlab_assets missing: run fsa07-02 first').toBe(true);
-    for (const h of NEW_SEEDS) labSeed('delete-records', MODULE, 'hostname', h);
+    expect(moduleExists(MODULE), 'device_inventory missing: run fsa07-02 first').toBe(true);
+    for (const h of NEW_SEEDS) ownedRecords(MODULE, 'hostname', h);
     const hostnames = () => query(MODULE, [{ field: 'hostname', operator: 'like', value: '%-%' }], { fields: ['hostname'] }).map((r) => r.hostname);
     if (RUN_AGENT) {
       const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });

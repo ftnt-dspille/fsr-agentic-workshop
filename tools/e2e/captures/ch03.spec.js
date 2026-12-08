@@ -24,7 +24,7 @@ test("03-investigation-insights", async ({ playwright }) => {
     before = await requireAiSpend(s);
     const found = await apiPost(api, "/api/query/alerts", {
       logic: "AND",
-      filters: [{ field: "name", operator: "like", value: "Agent Lab - beaconing%" }],
+      filters: [{ field: "name", operator: "like", value: "Beaconing from web-server-01%" }],
     });
     const alert = (found["hydra:member"] || [])[0];
     expect(alert, "stage a chapter 3 lab alert first").toBeTruthy();

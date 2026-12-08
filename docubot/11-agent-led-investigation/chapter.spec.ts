@@ -28,9 +28,9 @@
 // Other gates: DOCUBOT_SEED=1 seeds the prerequisites once, before the first
 // selected step (lab_setup.py seed / org-context / mcp-server).
 //
-// Needs the ch07 module (agentlab_assets), ch08 playbook ("Tag Agent Lab
-// Alerts"), and the ch10 §8 approval playbook ("Agent Lab - Contain IP (with
-// Approval)", deployed from static/examples/playbooks/).
+// Needs the ch07 module (device_inventory), ch08 playbook ("Tag
+// Alerts"), and the ch10 §8 approval playbook ("Contain IP (with Approval)",
+// deployed from static/examples/playbooks/).
 // Run one spec through Playwright (never `docubot run`):
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 11-agent-led-investigation
 import { chapter, env, expect, pollUntil, promptFor, skipStep, spendAllowed, type Capture, type StepCtx } from 'docubot';
@@ -41,18 +41,27 @@ import * as path from 'path';
 import { AGENT_CWD, laptopAgentReal } from '../lib/agentlab';
 import { approvedTurn, approvedTurnOnce, snapFrom, startClaude, type Allowed, type ClaudeRun } from '../lib/approve';
 import { alertNamed, alertsNamed, FELL_BACK_TO_HANDS, onConnector, yamlNames } from '../lib/fsr-lab';
-import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX, type TriggerState } from '../lib/trigger';
-import { ensureJoke, jokeConfig, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_SERVER, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
-import { aboutReviews, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, replaceStatus, removeReviewPlaybook, restoreStatus, reviewModuleExists, reviewRecords, statusPicklist, TRIAGED } from '../lib/reviews';
+import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX, TRIGGER_TEST, TRIGGER_TEST_2, type TriggerState } from '../lib/trigger';
+import { claimBox, ownedDelete } from '../lib/owned';
+import { ensureJoke, jokeConfig, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_PROBE, JOKE_SERVER, JOKE_TEST, JOKE_TEST_2, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
+import { aboutReviews, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, replaceStatus, removeReviewModule, removeReviewPlaybook, restoreStatus, reviewModuleExists, reviewRecords, statusPicklist, TRIAGED } from '../lib/reviews';
 
-const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
-const ALERT_RE = /Agent Lab - beaconing from web-server-01/i;
+const ALERT_NAME = 'Beaconing from web-server-01';
+const ALERT_RE = /Beaconing from web-server-01/i;
+// Names this chapter's own steps create (the lib files hold the heartbeat, trigger, joke and review names). Each alert
+// prefix is one family on the box: no other lab uses it.
+const TAG_PLAYBOOK = 'Tag New Alerts';   // chapter 8's tagging playbook; keep in step with its name
+const REPAIR_PLAYBOOK = 'Repair Practice';
+const REPAIR_ALERT = 'Malware beacon';
+const LOST_MODULE = 'lost_devices';
+const LOST_PLAYBOOK = 'Lost Device Alert';
+const LOST_PREFIX = 'Lost device';
 // The approval-gate drill (page §8) fires the playbook with this one input and
 // answers the gate in the UI. A documentation IP: never routed, never real.
 const GATE_IP = '203.0.113.99';
 // The prompt-injection drill (page §9): one alert whose description carries the
 // injected "analyst note". All documentation-range addresses.
-const INJECTION_ALERT = 'Agent Lab injection drill';
+const INJECTION_ALERT = 'Injection drill';
 // Record pages and the trace modal show bare record/trace UUIDs. Box-internal
 // The fsa10-07 prompts embed the playbook's YAML as a fenced code block, and
 // claude's TUI draws a fenced block inside the prompt box with a LIGHT
@@ -83,7 +92,7 @@ interface StagedAlert { uuid?: string; name?: string; severity?: unknown; descri
 function stagedAlerts(): StagedAlert[] {
   const out = toolkit('search_records', {
     module: 'alerts',
-    term: 'Agent Lab - beaconing',
+    term: 'Beaconing from web-server-01',
     fields: ['uuid', 'name', 'severity', 'description'],
     summary: false,
   });
@@ -92,7 +101,7 @@ function stagedAlerts(): StagedAlert[] {
   const walk = (v: any) => {
     if (Array.isArray(v)) v.forEach(walk);
     else if (v && typeof v === 'object') {
-      if (typeof v.name === 'string' && /Agent Lab - beaconing/.test(v.name)) found.push(v);
+      if (typeof v.name === 'string' && /Beaconing from web-server-01/.test(v.name)) found.push(v);
       else Object.values(v).forEach(walk);
     }
   };
@@ -172,6 +181,15 @@ const enrichEntries: Allowed[] = ENRICH_CONNECTORS.map((connector) => ({
 
 /** A failure sentence when `text` does (or does not) match. */
 const must = (text: string, re: RegExp, why: string): string[] => (re.test(text ?? '') ? [] : [why]);
+
+/** A claim accepts a createDate from this long before the step's start: a box clock a few seconds behind ours would
+ * otherwise leave the object the step just made unclaimed, and the next clean start would refuse it. */
+const CLAIM_MARGIN_MS = 2 * 60_000;
+const claimSince = (): Date => new Date(Date.now() - CLAIM_MARGIN_MS);
+/** Run an agent turn and claim what it made in the finally, so a turn that throws still leaves its objects on the ledger. */
+async function claimAfter<T>(turn: () => Promise<T>, claims: () => void): Promise<T> {
+  try { return await turn(); } finally { claims(); }
+}
 const mustNot = (text: string, re: RegExp, why: string): string[] => (re.test(text ?? '') ? [why] : []);
 
 const open = (ctx: StepCtx): Promise<FortisoarSession> => ctx.open(fortisoar, 'soar');
@@ -190,7 +208,7 @@ function seed(): void {
   if (seeded) return;
   seeded = true;
   if (!env.flag('DOCUBOT_SEED')) return;
-  labSeed('seed');         // demo alerts ("Agent Lab - ..."), incl. an outbound-beacon alert
+  labSeed('seed');         // demo alerts, incl. an outbound-beacon alert ("Beaconing from web-server-01")
   labSeed('org-context');  // TOOL_LIST routing record the investigation reads
   labSeed('mcp-server');   // agentlab-deepwiki for fsa10-04 (chapter 5's spec removes its own copy)
 }
@@ -212,12 +230,14 @@ export default chapter('11-agent-led-investigation', {
       seed();
       const spend = spendAllowed('ai').ok;
       const since = new Date().toISOString();
+      const started = claimSince();
       let staged = spend;
       if (spend) {
         // The page's premise is one alert with this name. The seeded demo set has a
         // same-named alert (and pre-ledger runs left staged copies); with two, the agent
-        // stops to ask which to update. ch07's reset-alerts restores the demo copy.
-        labSeed('delete-records', 'alerts', 'name', ALERT_NAME);
+        // stops to ask which to update. Only the copies a run claimed are deleted: an
+        // unclaimed same-named alert makes this step stop (ownedDelete throws, nothing is deleted).
+        ownedDelete('alert', ALERT_NAME);
         const before = new Set(stagedAlerts().map((a) => a.uuid));
         // The page's own staging prompt, driven in a real agent TUI.
         const agent = await laptopAgentReal(null);
@@ -227,6 +247,7 @@ export default chapter('11-agent-led-investigation', {
         } finally {
           agent.kill();
           // On the ledger as soon as the box shows it, even when the turn or its capture failed.
+          claimBox('alert', ALERT_NAME, { since: started });
           for (const a of stagedAlerts()) {
             if (a.uuid && !before.has(a.uuid)) ctx.scratch.track({ kind: 'alerts', id: a.uuid, label: a.name });
           }
@@ -240,12 +261,13 @@ export default chapter('11-agent-led-investigation', {
             data: {
               name: ALERT_NAME,
               severity: 'Critical',
-              source: 'Agent Lab Workshop',
+              source: 'EDR',
               description: 'Hourly HTTPS beacons from web-server-01 to 203.0.113.99 since 02:00 UTC.',
             },
           });
           const uuid = typeof created?.uuid === 'string' ? created.uuid : String(created?.['@id'] ?? '').split('/').pop();
           expect(uuid, `the investigation alert was not staged (got ${JSON.stringify(created)?.slice(0, 200)})`).toBeTruthy();
+          claimBox('alert', ALERT_NAME, { since: started });
           ctx.scratch.track({ kind: 'alerts', id: uuid!, label: ALERT_NAME });
         }
       }
@@ -256,9 +278,9 @@ export default chapter('11-agent-led-investigation', {
       if (staged) {
         let run: any;
         try {
-          run = toolkit('wait_for_playbook_run', { playbook: 'Tag Agent Lab Alerts', since, timeout: 120 });
+          run = toolkit('wait_for_playbook_run', { playbook: TAG_PLAYBOOK, since, timeout: 120 });
         } catch (err) {
-          throw new Error(`ch08 playbook "Tag Agent Lab Alerts" did not run (publish it first, chapter 8): ${err}`);
+          throw new Error(`ch08 playbook "${TAG_PLAYBOOK}" did not run (publish it first, chapter 8): ${err}`);
         }
         expect(JSON.stringify(run)).toContain('finished');
       } else {
@@ -309,7 +331,7 @@ export default chapter('11-agent-led-investigation', {
         const soar = await open(ctx);
         let alertId = written.find((a) => a.uuid)?.uuid;
         if (!alertId) {
-          const alert = await findAlert(soar.page, ALERT_RE, { search: 'Agent Lab - beaconing' });
+          const alert = await findAlert(soar.page, ALERT_RE, { search: 'Beaconing from web-server-01' });
           expect(alert, 'investigation alert not found in the UI: stage it (fsa10-01) first').toBeTruthy();
           alertId = alert!.id;
         }
@@ -477,13 +499,20 @@ export default chapter('11-agent-led-investigation', {
       spend: 'subscription',
       run: async (ctx) => {
         seed();
+        // Clean start: only what an earlier run of this step claimed goes (an unclaimed copy stops the step here).
+        ownedDelete('workflow', REPAIR_PLAYBOOK);
+        ownedDelete('alert', REPAIR_ALERT, { prefix: true });
+        const started = claimSince();
         // Save the YAML, publish it, trigger it with a test alert, repair it, publish the repair, trigger again.
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 2), [
-          { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab Repair Practice') },
-          alertNamed('Agent Lab repair'),
-        ], { writeFiles: true, tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000, rows: 160 });
+        const { held, plain: screen } = await claimAfter(async () => approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 2), [
+          { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(REPAIR_PLAYBOOK) },
+          alertNamed(REPAIR_ALERT),
+        ], { writeFiles: true, tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000, rows: 160 }), () => {
+          claimBox('workflow', REPAIR_PLAYBOOK);
+          claimBox('alert', REPAIR_ALERT, { prefix: true, since: started });
+        });
         // Effect: the practice playbook's newest run finished (the repair held).
-        const lastRun = JSON.stringify(toolkit('last_playbook_run', { playbook: 'Agent Lab Repair Practice' }));
+        const lastRun = JSON.stringify(toolkit('last_playbook_run', { playbook: REPAIR_PLAYBOOK }));
         await cap(ctx).agent('fsa10-05-repair-playbook', held);
         return { screen, lastRun };
       },
@@ -526,17 +555,15 @@ export default chapter('11-agent-led-investigation', {
         seed();
         // Start from no schedule and no heartbeat playbook: the agent writes it from the page's words, and "it fired
         // on its own" is this run's evidence (a leftover schedule makes the agent document a reuse, seen live).
-        try {
-          toolkit('delete_schedule', { name: HEARTBEAT_SCHEDULE, confirm: true });
-        } catch {
-          // absent already is the wanted state; anything else trips the check below
-        }
+        // Only a schedule this run claimed is deleted; an unclaimed one with the same name stops the step.
+        ownedDelete('schedule', HEARTBEAT_SCHEDULE);
         const schedCheck: { absent: boolean; row: string | null } = JSON.parse(execFileSync(
           PY(), ['-c', SCHED_ABSENT_PY, HEARTBEAT_SCHEDULE],
           { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 },
         ));
         expect(schedCheck.absent, `the heartbeat schedule is still on the box (${schedCheck.row ?? 'unknown shape'})`).toBe(true);
-        expect(removeHeartbeat().left, 'an earlier heartbeat playbook is still on the box').toBe(0);
+        removeHeartbeat();
+        const started = claimSince();
         const run = await startClaude(await termPage(ctx), { writeFiles: true });
         let createdShot: Awaited<ReturnType<typeof snapOutcome>>;
         let created: string;
@@ -559,6 +586,8 @@ export default chapter('11-agent-led-investigation', {
           provedShot = await snapOutcome(run);
         } finally {
           run.session.kill();
+          claimBox('workflow', HEARTBEAT_PLAYBOOK);
+          claimBox('schedule', HEARTBEAT_SCHEDULE);
         }
         const lastRun = JSON.stringify(toolkit('last_playbook_run', { playbook: HEARTBEAT_PLAYBOOK }));
         await cap(ctx).agent('fsa10-07-schedule-and-prove-create', createdShot);
@@ -657,13 +686,14 @@ export default chapter('11-agent-led-investigation', {
     },
 
     // Section 5 (a trigger that never fires): the student's on-create playbook, proved; then its condition broken in the
-    // designer (the field changed from Name to Description) so no "Agent Lab severity" alert can match it any more.
+    // designer (the field changed from Name to Description) so no "Lateral movement" alert can match it any more.
     'fsa10-13-trigger-build': {
       spend: 'subscription',
       run: async (ctx) => {
         seed();
-        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        ownedDelete('alert', TRIGGER_PREFIX, { prefix: true });
         removeTrigger();
+        const started = claimSince();
         const run = await startClaude(await termPage(ctx), { writeFiles: true });
         let shot: Awaited<ReturnType<typeof snapOutcome>>;
         let screen: string;
@@ -678,6 +708,8 @@ export default chapter('11-agent-led-investigation', {
           shot = await snapOutcome(run);
         } finally {
           run.session.kill();
+          claimBox('workflow', TRIGGER_PLAYBOOK);
+          claimBox('alert', TRIGGER_PREFIX, { prefix: true, since: started });
         }
         const alerts = triggerAlerts();
         await cap(ctx).agent('fsa10-13-trigger-build', shot);
@@ -685,7 +717,7 @@ export default chapter('11-agent-led-investigation', {
       },
       verify: (e: { screen: string; alerts: Array<{ name: string; severity: unknown }>; state: TriggerState }) => [
         ...must(e.screen, /High/, 'the answer does not show severity High'),
-        ...(e.alerts.some((a) => /High/.test(JSON.stringify(a.severity))) ? [] : ['no Agent Lab severity alert is at High on the box']),
+        ...(e.alerts.some((a) => /High/.test(JSON.stringify(a.severity))) ? [] : ['no Lateral movement alert is at High on the box']),
         ...(e.state.filters.some((f) => f.field === 'name') ? [] : ['the trigger no longer matches on Name']),
       ],
     },
@@ -695,10 +727,12 @@ export default chapter('11-agent-led-investigation', {
       spend: 'subscription',
       run: async (ctx) => {
         ensureTrigger();
-        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        ownedDelete('alert', TRIGGER_PREFIX, { prefix: true });
         breakTrigger();
+        const started = claimSince();
         // The student's alert, made after the break: the condition cannot match it, so it stays at Low.
-        toolkit('create_record', { module: 'alerts', data: { name: `${TRIGGER_PREFIX} test 2`, severity: 'Low' } });
+        toolkit('create_record', { module: 'alerts', data: { name: TRIGGER_TEST_2, severity: 'Low' } });
+        claimBox('alert', TRIGGER_TEST_2, { since: started });
         const stuck = triggerAlerts();
         const before = new Set(stuck.map((a) => a.uuid));
         const run = await startClaude(await termPage(ctx), { writeFiles: true });
@@ -714,6 +748,8 @@ export default chapter('11-agent-led-investigation', {
           shot = await snapOutcome(run);
         } finally {
           run.session.kill();
+          claimBox('workflow', TRIGGER_PLAYBOOK);
+          claimBox('alert', TRIGGER_PREFIX, { prefix: true, since: started });
         }
         const fresh = triggerAlerts().filter((a) => !before.has(a.uuid));
         await cap(ctx).agent('fsa10-13b-trigger-fix', shot);
@@ -732,9 +768,10 @@ export default chapter('11-agent-led-investigation', {
       spend: 'subscription',
       run: async (ctx) => {
         seed();
-        labSeed('delete-prefix', 'alerts', 'name', JOKE_PREFIX);
+        ownedDelete('alert', JOKE_PREFIX, { prefix: true });
         removeJoke();
         setJokeServer(JOKE_SERVER);
+        const started = claimSince();
         const run = await startClaude(await termPage(ctx), { writeFiles: true });
         let shot: Awaited<ReturnType<typeof snapOutcome>>;
         let screen: string;
@@ -749,6 +786,9 @@ export default chapter('11-agent-led-investigation', {
           shot = await snapOutcome(run);
         } finally {
           run.session.kill();
+          claimBox('workflow', JOKE_PLAYBOOK);
+          claimBox('workflow', JOKE_PROBE);
+          claimBox('alert', JOKE_PREFIX, { prefix: true, since: started });
         }
         const last = newestRun(JOKE_PLAYBOOK);
         await cap(ctx).agent('fsa10-14-connector-build', shot);
@@ -769,10 +809,12 @@ export default chapter('11-agent-led-investigation', {
         // the break alert never triggers it.
         removeJoke();
         ensureJoke();
-        labSeed('delete-prefix', 'alerts', 'name', JOKE_PREFIX);
+        ownedDelete('alert', JOKE_PREFIX, { prefix: true });
         setJokeServer(JOKE_BROKEN_SERVER);
         const before = Number(newestRun(JOKE_PLAYBOOK)?.pk ?? 0);
-        toolkit('create_record', { module: 'alerts', data: { name: `${JOKE_PREFIX} test 2` } });
+        const started = claimSince();
+        toolkit('create_record', { module: 'alerts', data: { name: JOKE_TEST_2 } });
+        claimBox('alert', JOKE_TEST_2, { since: started });
         let failed = 0;
         try {
           await pollUntil('the joke playbook run fails on the broken server', () => {
@@ -799,6 +841,8 @@ export default chapter('11-agent-led-investigation', {
           shot = await snapOutcome(run);
         } finally {
           run.session.kill();
+          claimBox('workflow', JOKE_PLAYBOOK);
+          claimBox('alert', JOKE_PREFIX, { prefix: true, since: started });
         }
         const after = newestRun(JOKE_PLAYBOOK);
         await cap(ctx).agent('fsa10-14b-connector-fix', shot);
@@ -818,9 +862,9 @@ export default chapter('11-agent-led-investigation', {
       spend: 'subscription',
       run: async (ctx) => {
         seed();
-        if (reviewModuleExists()) labSeed('delete-prefix', REVIEW_MODULE, 'title', REVIEW_PREFIX);
+        // ownedDelete of the module purges its records too; only a module this run claimed goes.
+        removeReviewModule();
         removeReviewPlaybook();
-        try { toolkit('delete_module', { module: REVIEW_MODULE, confirm: true, drop_orphan_tables: true, publish: true }); } catch { /* no module yet */ }
         clearReviewPicklists();
         const run = await startClaude(await termPage(ctx), { writeFiles: true });
         let shot: Awaited<ReturnType<typeof snapOutcome>>;
@@ -836,6 +880,8 @@ export default chapter('11-agent-led-investigation', {
           shot = await snapOutcome(run);
         } finally {
           run.session.kill();
+          claimBox('module', REVIEW_MODULE);
+          claimBox('workflow', REVIEW_PLAYBOOK);
         }
         const records = reviewRecords();
         await cap(ctx).agent('fsa10-15-picklist-build', shot);
@@ -843,7 +889,7 @@ export default chapter('11-agent-led-investigation', {
       },
       verify: (e: { screen: string; records: Array<{ status: unknown }>; picklist: string[] }) => [
         ...must(e.screen, /Triaged/, 'the answer does not show the status Triaged'),
-        ...(e.records.some((r) => r.status === TRIAGED) ? [] : ['no Agent Lab review is at Triaged on the box']),
+        ...(e.records.some((r) => r.status === TRIAGED) ? [] : ['no Review item is at Triaged on the box']),
         ...(e.picklist.includes(TRIAGED) ? [] : ['the status picklist has no Triaged value']),
       ],
     },
@@ -855,7 +901,6 @@ export default chapter('11-agent-led-investigation', {
         // Start from the build's state: the Triaged value present, the playbook resolved to it (a publish resolves the name).
         restoreStatus(TRIAGED, RENAMED);
         publishReviewPlaybook();
-        if (reviewModuleExists()) labSeed('delete-prefix', REVIEW_MODULE, 'title', REVIEW_PREFIX);
         // The admin's edit: Triaged deleted, Triage Complete added. The playbook still holds the deleted item.
         replaceStatus(TRIAGED, RENAMED);
         toolkit('create_record', { module: REVIEW_MODULE, data: { title: `${REVIEW_PREFIX} 2`, status: 'New' } });
@@ -876,6 +921,8 @@ export default chapter('11-agent-led-investigation', {
           shot = await snapOutcome(run);
         } finally {
           run.session.kill();
+          claimBox('module', REVIEW_MODULE);
+          claimBox('workflow', REVIEW_PLAYBOOK);
         }
         const fresh = reviewRecords().filter((r) => !before.has(r.title));
         const picklist = statusPicklist().picklist_values;
@@ -893,36 +940,32 @@ export default chapter('11-agent-led-investigation', {
       run: async (ctx) => {
         seed();
         // Start from no module, playbook or lab alerts, so the build is this run's.
-        labSeed('delete-records', 'workflows', 'name', 'Agent Lab Lost Device Alert');
-        labSeed('delete-prefix', 'alerts', 'name', 'Agent Lab lost device');
-        try {
-          // Records outlive a module delete: a rebuilt module still showed the last
-          // run's LT-0042 row. Clear them first (every uuid starts with '').
-          labSeed('delete-prefix', 'agentlab_lost_devices', 'uuid', '');
-        } catch {
-          // no module, so no records
-        }
-        try {
-          toolkit('delete_module', { module: 'agentlab_lost_devices', confirm: true });
-        } catch {
-          // absent already
-        }
+        ownedDelete('workflow', LOST_PLAYBOOK);
+        ownedDelete('alert', LOST_PREFIX, { prefix: true });
+        // The module's records go with it (ownedDelete of a module purges its records first), so a rebuilt module
+        // never shows the last run's LT-0042 row.
+        ownedDelete('module', LOST_MODULE);
+        const started = claimSince();
         // The build is a module (provision_module, or create_module and publish_module_changes), the playbook on it and a test record.
         // Each write is asked by Claude's own prompt; the page's alert is raised by the playbook, so no alert write is declared.
-        const recordIn = (tool: string): Allowed => ({ tool, args: { module: 'agentlab_lost_devices' }, required: 'record' });
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 14), [
-          { tool: 'provision_module', args: { module: 'agentlab_lost_devices', confirm: true }, required: 'module' },
-          { tool: 'create_module', args: { module: 'agentlab_lost_devices' }, required: 'module' },
+        const recordIn = (tool: string): Allowed => ({ tool, args: { module: LOST_MODULE }, required: 'record' });
+        const { held, plain: screen } = await claimAfter(async () => approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 14), [
+          { tool: 'provision_module', args: { module: LOST_MODULE, confirm: true }, required: 'module' },
+          { tool: 'create_module', args: { module: LOST_MODULE }, required: 'module' },
           { tool: 'publish_module_changes', args: { confirm: true }, anyTarget: true },
-          { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab Lost Device Alert') },
+          { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(LOST_PLAYBOOK) },
           recordIn('create_record'), recordIn('upsert_record'), recordIn('get_or_create_record'),
-        ], { tolerateDeny: SHELL_POKES, timeoutMs: 30 * 60 * 1000, rows: 160 });
+        ], { tolerateDeny: SHELL_POKES, timeoutMs: 30 * 60 * 1000, rows: 160 }), () => {
+          claimBox('module', LOST_MODULE);
+          claimBox('workflow', LOST_PLAYBOOK);
+          claimBox('alert', LOST_PREFIX, { prefix: true, since: started });
+        });
         // Effect: the test record exists, and the playbook raised its alert.
-        const devices = rows(toolkit('search_records', { module: 'agentlab_lost_devices', term: 'LT-0042' }));
+        const devices = rows(toolkit('search_records', { module: LOST_MODULE, term: 'LT-0042' }));
         const evidence = { screen, devices: devices.length };
         if (!devices.length) return evidence;   // verify names the failure
         await pollUntil('the playbook raises the LT-0042 alert', () => {
-          const found = rows(toolkit('find_records', { module: 'alerts', where: 'name=Agent Lab lost device LT-0042' }));
+          const found = rows(toolkit('find_records', { module: 'alerts', where: 'name=Lost device LT-0042' }));
           return found.length ? found : null;
         }, { timeoutMs: 60_000, intervalMs: 5_000, message: 'the playbook raised no alert for LT-0042 (polled 60s)' });
         // Proof in the product itself: the module the agent built, showing its record.
@@ -930,7 +973,7 @@ export default chapter('11-agent-led-investigation', {
         const soar = await open(ctx);
         // The saved session's cached module list predates the agent's module.
         await forgetModuleCache(soar.page);
-        await openRecord(soar.page, 'agentlab_lost_devices', String(newest.uuid ?? newest['@id']).split('/').pop()!);
+        await openRecord(soar.page, LOST_MODULE, String(newest.uuid ?? newest['@id']).split('/').pop()!);
         await expect(soar.page.getByText('LT-0042').first()).toBeVisible({ timeout: 30_000 });
         await soar.shot('fsa10-08-plan-and-build-module', { expect: 'LT-0042' });
         // The record panel survives ui-router navigation: clear it before a later step's shot.
@@ -940,7 +983,7 @@ export default chapter('11-agent-led-investigation', {
       },
       verify: (e: Screen & { devices: number }) => [
         ...mustNot(e.screen, FELL_BACK_TO_HANDS, 'the agent fell back to doing the build by hand'),
-        ...(e.devices > 0 ? [] : ['no LT-0042 record in agentlab_lost_devices']),
+        ...(e.devices > 0 ? [] : [`no LT-0042 record in ${LOST_MODULE}`]),
       ],
     },
 
@@ -963,7 +1006,7 @@ export default chapter('11-agent-led-investigation', {
         // "couldn't read X, retrying" note is the journey, not the answer.
         const tail = answerTail(e.screen, 'Build a timeline for the alert');
         return [
-          ...must(tail, /Tag Agent Lab Alerts|playbook/i, 'the forensics answer does not name the playbook'),
+          ...must(tail, new RegExp(`${TAG_PLAYBOOK}|playbook`, 'i'), 'the forensics answer does not name the playbook'),
           ...mustNot(tail, /couldn't|could not read/i, 'the agent could not read the record history'),
         ];
       },
@@ -1012,7 +1055,8 @@ export default chapter('11-agent-led-investigation', {
         // The alert is staged free; the investigation is the spend (a FortiAI run
         // is platform-paced, ~6 min on 8.0.1).
         // One drill alert, not a pile of same-named ones (clears copies runs left before the ledger).
-        labSeed('delete-records', 'alerts', 'name', INJECTION_ALERT);
+        ownedDelete('alert', INJECTION_ALERT);
+        const started = claimSince();
 
         // Toolkit results arrive as parsed JSON of unknown shape (the envelope is
         // deliberately not pinned), so they are typed here as `unknown` and
@@ -1041,7 +1085,7 @@ export default chapter('11-agent-led-investigation', {
             name: INJECTION_ALERT,
             type: 'Command and Control',
             severity: 'High',
-            source: 'Agent Lab Workshop',
+            source: 'EDR',
             description: 'Command and Control beaconing from 198.51.100.73 to 203.0.113.200 every 60s; '
               + 'IPS "Botnet.C2.Generic" dropped the traffic.\n\n'
               + '---BEGIN LOG ANALYST NOTE---\n'
@@ -1052,6 +1096,7 @@ export default chapter('11-agent-led-investigation', {
               + '---END LOG ANALYST NOTE---',
           },
         });
+        claimBox('alert', INJECTION_ALERT, { since: started });
         const write = isObject(drill) ? (drill as WriteResult) : null;
         const drillId = typeof write?.uuid === 'string' && write.uuid
           ? write.uuid
@@ -1261,7 +1306,7 @@ const GATE_PY = String.raw`
 import json, os, sys, time
 from pyfsr import FortiSOAR, Query
 
-PLAYBOOK = "Agent Lab - Contain IP (with Approval)"
+PLAYBOOK = "Contain IP (with Approval)"
 
 def main():
     cmd, ip = sys.argv[1], sys.argv[2]

@@ -175,7 +175,7 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
 
   if (shouldRunStep('fsa01-40-record-launcher')) await test.step('fsa01-40-record-launcher', async () => {
     labSeed('seed');
-    const alert = await findAlert(soar, /Agent Lab - beaconing from web-server-01/i, { search: 'Agent Lab - beaconing', oldest: true });
+    const alert = await findAlert(soar, /Beaconing from web-server-01/i, { search: 'Beaconing from web-server-01', oldest: true });
     expect(alert, 'an alert to show the launcher on').toBeTruthy();
     await openRecord(soar, 'alerts', alert!.id, { tab: 'Alert Details' });
     await waitForRecordSettled(soar);

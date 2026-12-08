@@ -167,7 +167,7 @@ export default chapter('02-agentic-foundations', {
         const soar = await open(ctx);
         // A settled seeded alert (the oldest beaconing one), not one fsa02-00 just
         // created while the chapter 8 playbook may still be rewriting it.
-        const alert = (await findAlert(soar.page, /Agent Lab - beaconing/i, { search: 'Agent Lab - beaconing', oldest: true }))
+        const alert = (await findAlert(soar.page, /Beaconing from web-server-01/i, { search: 'Beaconing from web-server-01', oldest: true }))
           || (await findAlert(soar.page, /./));
         expect(alert, 'create at least one alert before asking the assistant').toBeTruthy();
         // Alert Details is the right context behind the drawer; the record can open on

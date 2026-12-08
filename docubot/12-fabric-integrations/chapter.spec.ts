@@ -21,11 +21,12 @@
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 12-fabric-integrations
 import { request, test, chromium } from '@playwright/test';
 import { chapter, env, expect, pollUntil, promptFor, skipStep, type StepCtx } from 'docubot';
-import { findAlert, fortisoar, fortisoarPolicy, labSeed, openRecord, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
+import { findAlert, fortisoar, fortisoarPolicy, openRecord, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { agentScreen, agentTurn } from '../lib/agentlab';
 import { approvedTurnOnce, type Allowed } from '../lib/approve';
 import { FELL_BACK_TO_HANDS, alertNamed, laptopAgent, yamlNames } from '../lib/fsr-lab';
-import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, approvedTurnBoxed, namedLeft, removeNamed } from '../lib/fabric-labs';
+import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, LAB_B_ALERT, SWEEP_ALERT_PREFIX, SWEEP_PLAYBOOK, SWEEP_SCHEDULE, alertsWithPrefix, approvedTurnBoxed, claimSince, clearSweep, namedLeft, removeNamed } from '../lib/fabric-labs';
+import { claimBox, ownedDelete } from '../lib/owned';
 
 const CHAPTER = '12-fabric-integrations';
 const P01 = '01-fire-an-attack';
@@ -36,16 +37,6 @@ const P05 = '05-enrich-with-fortianalyzer';
 const P06 = '06-approval-gated-containment';
 const P07 = '07-scheduled-faz-sweep';
 const P08 = '08-fortimanager-faz-crosscheck';
-const SWEEP_PLAYBOOK = 'Agent Lab FAZ Sweep';
-const SWEEP_SCHEDULE = 'Agent Lab FAZ Sweep';
-const SWEEP_ALERT_PREFIX = 'Agent Lab Sweep';
-
-/** Remove the sweep's schedule, playbook and alerts before a step, so each run starts from the same state (belt and braces). */
-function clearSweep(): void {
-  try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE, confirm: true }); } catch { /* absent is the wanted state */ }
-  removeNamed('workflows', SWEEP_PLAYBOOK);
-  labSeed('delete-prefix', 'alerts', 'name', SWEEP_ALERT_PREFIX);
-}
 const BRANCH2 = 'branch2';       // the device key (labconfig)
 const GATE_CONFIG = 'Branch2';   // the FortiGate connector configuration the calls name
 const GROUP = 'SOAR-Blocklist';
@@ -476,7 +467,8 @@ export default chapter('12-fabric-integrations', {
       run: async (ctx) => {
         // The page starts clean: no playbook or test alert left from an earlier run (the shared scan alert is never named).
         removeNamed('workflows', FAZ_PLAYBOOK);
-        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
+        const since = claimSince();
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P05, 1), [
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(FAZ_PLAYBOOK) },
           { ...alertNamed(FAZ_ALERT_PREFIX), required: true },
@@ -484,8 +476,11 @@ export default chapter('12-fabric-integrations', {
           // A read: the agent's log search is approved (confirm true); the matcher still refuses write verbs.
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: true } },
           // The agent's own cleanup of the test alert it created in this turn: an alert whose name starts with the Lab A prefix only.
-          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, check: (a) => (String(a.module) === 'alerts' && String(toolkit('get_record', { module: 'alerts', ref: String(a.ref ?? '') })?.name ?? '').startsWith(FAZ_ALERT_PREFIX) ? undefined : 'the delete is not an Agent Lab FAZ alert') },
-        ], { timeoutMs: 12 * 60 * 1000, rows: 160 });
+          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, check: (a) => (String(a.module) === 'alerts' && String(toolkit('get_record', { module: 'alerts', ref: String(a.ref ?? '') })?.name ?? '').startsWith(FAZ_ALERT_PREFIX) ? undefined : 'the delete is not one of this lab\'s test alerts') },
+        ], { timeoutMs: 12 * 60 * 1000, rows: 160 }).finally(() => {
+          claimBox('workflow', FAZ_PLAYBOOK);
+          claimBox('alert', FAZ_ALERT_PREFIX, { prefix: true, since });
+        });
         await (ctx.capture as any).agent('ch11-05-enrich-faz', held, { expect: [/log lines/i], redact: true });
         const alerts = alertsWithPrefix(FAZ_ALERT_PREFIX);
         const comments = alerts.flatMap((a) => (toolkit('list_comments', { module: 'alerts', ref: a.uuid })?.comments ?? []).map((c: any) => String(c?.text ?? '')));
@@ -513,7 +508,7 @@ export default chapter('12-fabric-integrations', {
         await (ctx.capture as any).agent('ch11-05-teardown', held, { expect: [/left|removed|gone/i], redact: true });
         // Belt and braces: the hard delete the spec owns, then the read-back that proves it.
         removeNamed('workflows', FAZ_PLAYBOOK);
-        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
         return { plain, playbooksLeft: namedLeft('workflows', FAZ_PLAYBOOK), alertsLeft: alertsWithPrefix(FAZ_ALERT_PREFIX).length };
       },
       verify: (e: { playbooksLeft: number; alertsLeft: number }) => [
@@ -529,13 +524,14 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         arrangeGroupClean(LAB_B_IP);   // the page starts with the address out of the group (a rerun removes its own leftover)
-        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        ownedDelete('alert', LAB_B_ALERT, { prefix: true });
+        const since = claimSince();
         containment.add(LAB_B_IP);     // tracked before the call: the afterAll undo removes it even if this turn fails
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 1), [
           { ...alertNamed(LAB_B_ALERT), required: true },
           { ...blockCall(LAB_B_IP), args: { connector: 'fortigatev2', confirm: true }, required: true },
           { ...gateReads, args: { connector: 'fortigatev2', confirm: false } },
-        ], { nudge: 'Yes, go ahead and run it.', timeoutMs: 8 * 60 * 1000, rows: 130 });
+        ], { nudge: 'Yes, go ahead and run it.', timeoutMs: 8 * 60 * 1000, rows: 130 }).finally(() => claimBox('alert', LAB_B_ALERT, { prefix: true, since }));
         await (ctx.capture as any).agent('ch11-06-block', held, { expect: [new RegExp(GROUP)], redact: true });
         return { plain, inGroup: membersFor(groupMembers(), LAB_B_IP).length > 0 };
       },
@@ -574,7 +570,7 @@ export default chapter('12-fabric-integrations', {
         await (ctx.capture as any).agent('ch11-06-teardown', held, { expect: [new RegExp(SEED)], redact: true });
         // Belt and braces: the read-back is the proof. Any leftover address or test alert is removed here, then read back.
         arrangeGroupClean(LAB_B_IP);
-        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        ownedDelete('alert', LAB_B_ALERT, { prefix: true });
         containment.delete(LAB_B_IP);
         return { plain, members: groupMembers(), alertsLeft: alertsWithPrefix(LAB_B_ALERT).length };
       },
@@ -589,12 +585,16 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         clearSweep();
+        const since = claimSince();
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 1), [
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(SWEEP_PLAYBOOK) },
           { tool: 'schedule_playbook', args: { name: SWEEP_SCHEDULE }, required: true, check: (a) => (String(a.playbook ?? '') === SWEEP_PLAYBOOK ? undefined : `the schedule must run "${SWEEP_PLAYBOOK}"`) },
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 12 * 60 * 1000, rows: 150, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|delete_schedule|trigger_schedule_now|run_connector_operation|RemoteTrigger)\b/ });
-        await (ctx.capture as any).agent('ch11-07-sweep', held, { expect: [/Agent Lab FAZ Sweep/], redact: true });
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 12 * 60 * 1000, rows: 150, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|delete_schedule|trigger_schedule_now|run_connector_operation|RemoteTrigger)\b/ }).finally(() => {
+          claimBox('workflow', SWEEP_PLAYBOOK);
+          claimBox('schedule', SWEEP_SCHEDULE);
+        });
+        await (ctx.capture as any).agent('ch11-07-sweep', held, { expect: [/FortiAnalyzer Sweep/], redact: true });
         return { plain, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
       },
       verify: (e: { plain: string; alerts: number }) => [
@@ -608,12 +608,13 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         const before = alertsWithPrefix(SWEEP_ALERT_PREFIX).length;
+        const since = claimSince();
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 2), [
           { tool: 'trigger_schedule_now', args: { name: SWEEP_SCHEDULE }, required: true },
           { ...alertNamed(SWEEP_ALERT_PREFIX) },
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
-        ], { nudge: 'Yes, run it again.', timeoutMs: 15 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|RemoteTrigger)\b/ });
-        await (ctx.capture as any).agent('ch11-07-runs', held, { expect: [/Agent Lab Sweep/], redact: true });
+        ], { nudge: 'Yes, run it again.', timeoutMs: 15 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|RemoteTrigger)\b/ }).finally(() => claimBox('alert', SWEEP_ALERT_PREFIX, { prefix: true, since }));
+        await (ctx.capture as any).agent('ch11-07-runs', held, { expect: [/Sweep hit/], redact: true });
         return { plain, before, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
       },
       verify: (e: { plain: string; before: number; alerts: number }) => [
@@ -630,7 +631,7 @@ export default chapter('12-fabric-integrations', {
           { tool: 'delete_record', args: { module: 'workflows', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
           { tool: 'delete_record', args: { module: 'alerts', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 8 * 60 * 1000, rows: 130 });
-        await (ctx.capture as any).agent('ch11-07-teardown', held, { expect: [/Agent Lab/], redact: true });
+        await (ctx.capture as any).agent('ch11-07-teardown', held, { expect: [/FortiAnalyzer Sweep/], redact: true });
         clearSweep();
         return { plain, alertsLeft: alertsWithPrefix(SWEEP_ALERT_PREFIX).length, playbooksLeft: namedLeft('workflows', SWEEP_PLAYBOOK) };
       },
@@ -661,7 +662,6 @@ export default chapter('12-fabric-integrations', {
 
 /** The lab B test address: a documentation-range address, so no real host loses its path (pictures allow the range). */
 const LAB_B_IP = '198.51.100.77';
-const LAB_B_ALERT = 'Agent Lab Contain';
 
 /** Make the group hold no member for `ip` (an unblock when it does; the afterAll undo is the net for anything it misses). */
 function arrangeGroupClean(ip: string): void {

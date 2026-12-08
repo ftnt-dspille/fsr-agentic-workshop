@@ -5,16 +5,17 @@ import { execFileSync } from 'node:child_process';
 import { env } from 'docubot';
 import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
 import type { Allowed } from './approve';
+import { claimBox, ownedDelete } from './owned';
 
-export const REVIEW_MODULE = 'agentlab_reviews';
-export const REVIEW_PLAYBOOK = 'Agent Lab Review Triage';
-export const REVIEW_PREFIX = 'Agent Lab review';
+export const REVIEW_MODULE = 'review_queue';
+export const REVIEW_PLAYBOOK = 'Review Triage';
+export const REVIEW_PREFIX = 'Review item';
 /** The status value the playbook writes, and the name the break gives it. */
 export const TRIAGED = 'Triaged';
 export const RENAMED = 'Triage Complete';
 
 /** A seed copy for a step run alone: the same shape the agent writes in step 15. */
-const REVIEW_YAML = `collection: Agent Lab
+const REVIEW_YAML = `collection: SOC Automation
 visible: true
 playbooks:
   - name: ${REVIEW_PLAYBOOK}
@@ -48,18 +49,14 @@ rows = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20}
 if cmd == "clear-lists":
     # The lab's own status picklists (the name the lab gave the module field, and the name the module build may generate).
     # Deleting the module leaves its picklist lists behind; a build would otherwise reuse one with values from the last run.
+    # TODO(ledger): picklist lists have no ledger kind, so this is still by name. Matched only on the two names this lab's
+    # module can generate; move it to the ledger (kind 'picklist') before relying on it on a shared box.
     removed = []
     for p in c.get("/api/3/picklist_names", params={"$limit": 500}).get("hydra:member") or []:
-        if p.get("name") in ("agentlab_reviews status", "AgentLabReviewStatus"):
+        if p.get("name") in ("review_queue status", "ReviewQueueStatus"):
             c.delete(p["@id"])
             removed.append(p.get("name"))
     print(json.dumps({"removed": removed}))
-    raise SystemExit(0)
-if cmd == "remove":
-    for w in rows:
-        c.records("workflows").delete(w["uuid"], hard=True)
-    left = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20})["hydra:member"] if w.get("name") == name]
-    print(json.dumps({"removed": len(rows), "left": len(left)}))
     raise SystemExit(0)
 if cmd == "playbook":
     print(json.dumps({"present": len(rows)}))
@@ -99,8 +96,12 @@ function py(...args: string[]): any {
   return JSON.parse(out.trim().split('\n').pop() || '{}');
 }
 
-/** Start of the lab: no review playbook on the box (the agent writes it from the prompt). */
-export const removeReviewPlaybook = (): { removed: number; left: number } => py('remove', REVIEW_PLAYBOOK);
+/** Start of the lab: the review playbook this run claimed is deleted (an unclaimed copy throws, nothing is deleted). */
+export const removeReviewPlaybook = (): void => ownedDelete('workflow', REVIEW_PLAYBOOK);
+/** Start of the lab: the review module this run claimed is deleted with its records (an unclaimed module throws).
+ * TODO(ledger): the old call also passed drop_orphan_tables and publish; ownedDelete does not, so the tables of a
+ * deleted module may survive. Check that a rebuild of the same module works on a box before relying on it. */
+export const removeReviewModule = (): void => ownedDelete('module', REVIEW_MODULE);
 export const reviewPlaybookPresent = (): boolean => py('playbook', REVIEW_PLAYBOOK).present > 0;
 
 /** Delete the lab's status picklist lists before a build, so the build starts from no values from an earlier run. */
@@ -140,6 +141,7 @@ export function restoreStatus(from: string, to: string): void {
 /** Publish the playbook as the build left it (it names the Triaged value, which the box resolves to the current item). */
 export function publishReviewPlaybook(): void {
   toolkit('publish_playbook', { yaml_text: REVIEW_YAML });
+  claimBox('workflow', REVIEW_PLAYBOOK);
 }
 
 /** The module's records named with the lab prefix: title and status, as the box reads them. */
@@ -160,4 +162,4 @@ export function reviewRecords(): Array<{ title: string; status: unknown }> {
 // Section 7: a run of the review playbook, or a probe of the same module's trigger before it publishes (any YAML that names the module).
 export const onReviewYaml: NonNullable<Allowed['check']> = (a) => (String(a.yaml_text ?? '').includes(REVIEW_MODULE) ? undefined : 'the YAML does not use the review module');
 // Section 7's writes must be about the review module (provision, record, playbook): nothing else on the box is touched.
-export const aboutReviews: NonNullable<Allowed['check']> = (a) => (/review/i.test(JSON.stringify(a)) ? undefined : 'the call is not about the Agent Lab review module');
+export const aboutReviews: NonNullable<Allowed['check']> = (a) => (/review/i.test(JSON.stringify(a)) ? undefined : 'the call is not about the review module');

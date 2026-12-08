@@ -13,17 +13,18 @@ import path from 'node:path';
 import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
+import { claimBox, ownedDelete } from '../lib/owned';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
-import { ensureJoke, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_SERVER, jokeConfig, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
-import { aboutReviews, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, removeReviewPlaybook, replaceStatus, restoreStatus, reviewModuleExists, reviewRecords, TRIAGED } from '../lib/reviews';
+import { ensureJoke, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_PROBE, JOKE_SERVER, JOKE_TEST_2, jokeConfig, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
+import { aboutReviews, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, removeReviewModule, removeReviewPlaybook, replaceStatus, restoreStatus, reviewModuleExists, reviewRecords, TRIAGED } from '../lib/reviews';
 import { yamlNames } from '../lib/fsr-lab';
-import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX } from '../lib/trigger';
+import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX, TRIGGER_TEST_2 } from '../lib/trigger';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, finishFortiagent } from '../lib/fortiagent-page';
 
 const CHAPTER = '11-agent-led-investigation';
 const PAGE = '01-investigation';
 const LABS = '03-advanced-labs';
-const ALERT_NAME = 'Agent Lab - beaconing from web-server-01';
+const ALERT_NAME = 'Beaconing from web-server-01';
 const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent', 'fsa10-04-registered-mcp-tool-fortiagent',
   'fsa10-07-schedule-and-prove-fortiagent', 'fsa10-07b-fix-inactive-fortiagent', 'fsa10-07c-fix-failing-run-fortiagent',
   'fsa10-13-trigger-build-fortiagent', 'fsa10-13b-trigger-fix-fortiagent',
@@ -31,8 +32,12 @@ const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent
   'fsa10-15-picklist-build-fortiagent', 'fsa10-15b-picklist-fix-fortiagent',
   'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent', 'fsa10-11b-approval-chat-fortiagent'];
 
-const HEARTBEAT = 'Agent Lab heartbeat';
-const LOST = 'agentlab_lost_devices';
+const HEARTBEAT = 'Queue heartbeat';
+const LOST = 'lost_devices';
+const LOST_PLAYBOOK = 'Lost Device Alert';
+const TAG_PLAYBOOK = 'Tag New Alerts';   // chapter 8's tagging playbook; keep in step with its name
+/** Claims take a createDate from this long before the step's start (a box clock behind ours must not leave a new object unclaimed). */
+const claimSince = () => new Date(Date.now() - 2 * 60_000);
 const yamlHas = (name: string) => (i: Record<string, any>) => JSON.stringify(i).includes(name);
 // A lib check (undefined when it passes) as an allowOnly predicate.
 const passes = (check: (a: any) => string | undefined) => (i: Record<string, any>) => check(i) === undefined;
@@ -48,7 +53,7 @@ const heartbeatRunAfter = (afterId: number, status: RegExp) => {
 
 type Staged = { uuid?: string; name?: string; severity?: unknown; description?: string };
 function stagedAlerts(): Staged[] {
-  const out = toolkit('search_records', { module: 'alerts', term: 'Agent Lab - beaconing', fields: ['uuid', 'name', 'severity', 'description'], summary: false });
+  const out = toolkit('search_records', { module: 'alerts', term: 'Beaconing from web-server-01', fields: ['uuid', 'name', 'severity', 'description'], summary: false });
   const found: Staged[] = [];
   const walk = (v: any) => {
     if (Array.isArray(v)) v.forEach(walk);
@@ -103,10 +108,12 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
 
       if (shouldRunStep('fsa10-01-stage-alert-fortiagent')) await test.step('fsa10-01-stage-alert-fortiagent', async () => {
         // The page's premise is one alert with this name; with two the agent stops to ask which.
-        labSeed('delete-records', 'alerts', 'name', ALERT_NAME);
+        ownedDelete('alert', ALERT_NAME);
+        const started = claimSince();
         await app.newChat();
         await app.send(promptFor(CHAPTER, PAGE, 1));
         await turn(allowOnly([[/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(ALERT_NAME)]]));
+        claimBox('alert', ALERT_NAME, { since: started });
         expect(stagedAlerts().length, 'the investigation alert was not staged').toBeGreaterThan(0);
         await shot(app, 'fsa10-01-stage-alert-fortiagent');
       });
@@ -145,16 +152,19 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
 
       if (shouldRunStep('fsa10-07-schedule-and-prove-fortiagent')) await test.step('fsa10-07-schedule-and-prove-fortiagent', async () => {
         // From no schedule, so "it fired on its own" is this run's evidence (a leftover makes the agent report a reuse).
-        try { toolkit('delete_schedule', { name: HEARTBEAT, confirm: true }); } catch { /* absent already */ }
+        ownedDelete('schedule', HEARTBEAT);
         // And from no heartbeat playbook: the agent writes it from the page's words, as on a student's box.
-        expect(removeHeartbeat().left, 'an earlier heartbeat playbook is still on the box').toBe(0);
+        removeHeartbeat();
+        const started = claimSince();
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 4));
         // Publish the heartbeat playbook and schedule it; a manual fire (trigger_schedule_now) is declined.
         await turn(allowOnly([
-          [/publish_playbook/, yamlHas('Agent Lab Heartbeat')],
+          [/publish_playbook/, yamlHas('Queue Heartbeat')],
           [/schedule_playbook/, (i) => i.name === HEARTBEAT],
         ]));
+        claimBox('workflow', HEARTBEAT_PLAYBOOK);
+        claimBox('schedule', HEARTBEAT);
         const created = await app.lastReply();
         expect(created, 'the create turn does not report the schedule').toMatch(/schedule/i);
         await shot(app, 'fsa10-07-schedule-and-prove-create-fortiagent');
@@ -209,25 +219,30 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
 
       // Section 5 (a trigger that never fires), in FortiAgent: the build and its proof, then the designer break and the fix.
       if (shouldRunStep('fsa10-13-trigger-build-fortiagent')) await test.step('fsa10-13-trigger-build-fortiagent', async () => {
-        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        ownedDelete('alert', TRIGGER_PREFIX, { prefix: true });
         removeTrigger();
+        const started = claimSince();
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 8));
         await turn(allowOnly([
           [/publish_playbook|run_playbook_yaml/, yamlHas(TRIGGER_PLAYBOOK)],
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(TRIGGER_PREFIX)],
         ]));
-        expect(triggerAlerts().some((a) => /High/.test(JSON.stringify(a.severity))), 'no Agent Lab severity alert is at High').toBe(true);
+        claimBox('workflow', TRIGGER_PLAYBOOK);
+        claimBox('alert', TRIGGER_PREFIX, { prefix: true, since: started });
+        expect(triggerAlerts().some((a) => /High/.test(JSON.stringify(a.severity))), 'no Lateral movement alert is at High').toBe(true);
         expect(await app.lastReply(), 'the answer does not show severity High').toMatch(/High/);
         await shot(app, 'fsa10-13-trigger-build-fortiagent');
       });
 
-      // Break: the On Alert Created condition's field changed from Name to Description, so no Agent Lab severity alert matches.
+      // Break: the On Alert Created condition's field changed from Name to Description, so no Lateral movement alert matches.
       if (shouldRunStep('fsa10-13b-trigger-fix-fortiagent')) await test.step('fsa10-13b-trigger-fix-fortiagent', async () => {
         ensureTrigger();
-        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        ownedDelete('alert', TRIGGER_PREFIX, { prefix: true });
         breakTrigger();
-        toolkit('create_record', { module: 'alerts', data: { name: `${TRIGGER_PREFIX} test 2`, severity: 'Low' } });
+        const started = claimSince();
+        toolkit('create_record', { module: 'alerts', data: { name: TRIGGER_TEST_2, severity: 'Low' } });
+        claimBox('alert', TRIGGER_TEST_2, { since: started });
         const before = new Set(triggerAlerts().map((a) => a.uuid));
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 9));
@@ -235,6 +250,8 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
           [/publish_playbook|run_playbook_yaml/, yamlHas(TRIGGER_PLAYBOOK)],
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(TRIGGER_PREFIX)],
         ]));
+        claimBox('workflow', TRIGGER_PLAYBOOK);
+        claimBox('alert', TRIGGER_PREFIX, { prefix: true, since: started });
         expect(triggerState().filters.some((f) => f.field === 'name'), 'the trigger still matches on Description').toBe(true);
         expect(triggerAlerts().filter((a) => !before.has(a.uuid)).some((a) => /High/.test(JSON.stringify(a.severity))), 'no new alert came out at High').toBe(true);
         expect(await app.lastReply(), 'the answer does not name the trigger condition').toMatch(/description|condition|field|filter/i);
@@ -243,9 +260,10 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
 
       // Section 6 (a connector step that starts failing), in FortiAgent: the build and its proof, then the configuration break and fix.
       if (shouldRunStep('fsa10-14-connector-build-fortiagent')) await test.step('fsa10-14-connector-build-fortiagent', async () => {
-        labSeed('delete-prefix', 'alerts', 'name', JOKE_PREFIX);
+        ownedDelete('alert', JOKE_PREFIX, { prefix: true });
         removeJoke();
         setJokeServer(JOKE_SERVER);
+        const started = claimSince();
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 10));
         await turn(allowOnly([
@@ -256,6 +274,9 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         ]));
         const last = newestRun(JOKE_PLAYBOOK);
         expect(last && /finished/.test(last.status), 'the newest joke run did not finish').toBe(true);
+        claimBox('workflow', JOKE_PLAYBOOK);
+        claimBox('workflow', JOKE_PROBE);
+        claimBox('alert', JOKE_PREFIX, { prefix: true, since: started });
         expect(jokeConfig().server, 'the connector server is not the connector\'s own server').toBe(JOKE_SERVER);
         expect(await app.lastReply(), 'the answer does not mention a joke').toMatch(/joke/i);
         await shot(app, 'fsa10-14-connector-build-fortiagent');
@@ -267,10 +288,12 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         // the break alert never triggers it.
         removeJoke();
         ensureJoke();
-        labSeed('delete-prefix', 'alerts', 'name', JOKE_PREFIX);
+        ownedDelete('alert', JOKE_PREFIX, { prefix: true });
         setJokeServer(JOKE_BROKEN_SERVER);
         const before = Number(newestRun(JOKE_PLAYBOOK)?.pk ?? 0);
-        toolkit('create_record', { module: 'alerts', data: { name: `${JOKE_PREFIX} test 2` } });
+        const started = claimSince();
+        toolkit('create_record', { module: 'alerts', data: { name: JOKE_TEST_2 } });
+        claimBox('alert', JOKE_TEST_2, { since: started });
         await pollUntil('the joke playbook run fails on the broken server', () => {
           const r = newestRun(JOKE_PLAYBOOK);
           return r && Number(r.pk) > before && /failed/.test(r.status) ? r : null;
@@ -286,6 +309,8 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(JOKE_PREFIX)],
         ]));
         const after = newestRun(JOKE_PLAYBOOK);
+        claimBox('workflow', JOKE_PLAYBOOK);
+        claimBox('alert', JOKE_PREFIX, { prefix: true, since: started });
         expect(jokeConfig().server, 'the configuration still points at the broken server').toBe(JOKE_SERVER);
         expect(after && Number(after.pk) > failed && /finished/.test(after.status), 'no finished joke run after the fix').toBe(true);
         expect(await app.lastReply(), 'the answer does not name the connector configuration as the cause').toMatch(/server|configur|connector/i);
@@ -294,9 +319,9 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
 
       // Section 7 (a picklist value that was replaced), in FortiAgent: the module, the playbook and its review, then the break.
       if (shouldRunStep('fsa10-15-picklist-build-fortiagent')) await test.step('fsa10-15-picklist-build-fortiagent', async () => {
-        if (reviewModuleExists()) labSeed('delete-prefix', REVIEW_MODULE, 'title', REVIEW_PREFIX);
+        // ownedDelete of the module purges its records too; only a module this run claimed goes.
+        removeReviewModule();
         removeReviewPlaybook();
-        try { toolkit('delete_module', { module: REVIEW_MODULE, confirm: true, drop_orphan_tables: true, publish: true }); } catch { /* no module yet */ }
         clearReviewPicklists();
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 12));
@@ -306,7 +331,9 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
           [/run_playbook_yaml/, yamlHas(REVIEW_MODULE)],
           [/create_record/, passes(aboutReviews)],
         ]));
-        expect(reviewRecords().some((r) => r.status === TRIAGED), 'no Agent Lab review is at Triaged on the box').toBe(true);
+        claimBox('module', REVIEW_MODULE);
+        claimBox('workflow', REVIEW_PLAYBOOK);
+        expect(reviewRecords().some((r) => r.status === TRIAGED), 'no Review item is at Triaged on the box').toBe(true);
         expect(await app.lastReply(), 'the answer does not show the status Triaged').toMatch(/Triaged/);
         await shot(app, 'fsa10-15-picklist-build-fortiagent');
       });
@@ -315,7 +342,6 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa10-15b-picklist-fix-fortiagent')) await test.step('fsa10-15b-picklist-fix-fortiagent', async () => {
         restoreStatus(TRIAGED, RENAMED);
         publishReviewPlaybook();
-        if (reviewModuleExists()) labSeed('delete-prefix', REVIEW_MODULE, 'title', REVIEW_PREFIX);
         replaceStatus(TRIAGED, RENAMED);
         toolkit('create_record', { module: REVIEW_MODULE, data: { title: `${REVIEW_PREFIX} 2`, status: 'New' } });
         const before = new Set(reviewRecords().map((r) => r.title));
@@ -338,17 +364,17 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
 
       if (shouldRunStep('fsa10-08-plan-and-build-fortiagent')) await test.step('fsa10-08-plan-and-build-fortiagent', async () => {
         // From no module, playbook or lab alerts, so the build is this run's (records outlive a module delete).
-        labSeed('delete-records', 'workflows', 'name', 'Agent Lab Lost Device Alert');
-        labSeed('delete-prefix', 'alerts', 'name', 'Agent Lab lost device');
-        try { labSeed('delete-prefix', LOST, 'uuid', ''); } catch { /* no module */ }
-        try { toolkit('delete_module', { module: LOST, confirm: true }); } catch { /* absent */ }
+        ownedDelete('workflow', LOST_PLAYBOOK);
+        ownedDelete('alert', 'Lost device', { prefix: true });
+        ownedDelete('module', LOST);   // purges the module's records too
+        const started = claimSince();
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 14));
         const inLost = (i: Record<string, any>) => i.module === LOST;
         await turn(allowOnly([
           [/provision_module|create_module/, inLost],
           [/publish_module_changes/, () => true],
-          [/publish_playbook/, yamlHas('Agent Lab Lost Device Alert')],
+          [/publish_playbook/, yamlHas('Lost Device Alert')],
           [/create_record|upsert_record|get_or_create_record/, inLost],
         ]), async (q) => {
           // The agent may confirm its plan first: say yes only to a plan for the page's own module.
@@ -357,16 +383,19 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
           if (new RegExp(LOST).test(q.prompt) && yes) return { answer: new RegExp(`^${yes.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), allowYes: true } as { answer: RegExp };
           return labOrRecommended(q);
         });
+        claimBox('module', LOST);
+        claimBox('workflow', LOST_PLAYBOOK);
+        claimBox('alert', 'Lost device', { prefix: true, since: started });
         const reply = await app.lastReply();
         expect(reply, 'the agent fell back to doing the build by hand').not.toMatch(FELL_BACK);
         // Read the module's records (the search index can trail a module created seconds ago); the field name is the agent's.
-        await pollUntil('the LT-0042 record is in agentlab_lost_devices', () => {
+        await pollUntil('the LT-0042 record is in lost_devices', () => {
           // List results on a new module carry only system fields, so read each record in full.
           const ids = rows(toolkit('query_records', { module: LOST, limit: 50 })).map((r: any) => r.uuid).filter(Boolean);
           return ids.some((id: string) => JSON.stringify(toolkit('get_record', { module: LOST, ref: id })).includes('LT-0042')) ? true : null;
         }, { timeoutMs: 60_000, intervalMs: 5_000 });
         await pollUntil('the playbook raises the LT-0042 alert', () => {
-          const found = rows(toolkit('find_records', { module: 'alerts', where: 'name=Agent Lab lost device LT-0042' }));
+          const found = rows(toolkit('find_records', { module: 'alerts', where: 'name=Lost device LT-0042' }));
           return found.length ? found : null;
         }, { timeoutMs: 60_000, intervalMs: 5_000 });
         await shot(app, 'fsa10-08-plan-and-build-fortiagent');
@@ -378,7 +407,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, LABS, 15));
         await turn(allowOnly([]));   // reads only
         const reply = await app.lastReply();
-        expect(reply, 'the forensics answer does not name the playbook').toMatch(/Tag Agent Lab Alerts|playbook/i);
+        expect(reply, 'the forensics answer does not name the playbook').toMatch(new RegExp(`${TAG_PLAYBOOK}|playbook`, 'i'));
         expect(reply, 'the agent could not read the record history').not.toMatch(/couldn't|could not read/i);
         await shot(app, 'fsa10-09-record-forensics-fortiagent');
       });
@@ -391,13 +420,15 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         const IP = '203.0.113.99';
         const blocked = () => rows(toolkit('find_records', { module: 'threat_intel_feeds', where: `value=${IP}` })).length > 0;
         // Lab 11's approve run leaves the IP on the block list; this lab starts from a clean list.
+        // TODO(ledger): the Block IP step's feed records have no ledger kind, so this reset deletes by value (uuid per record),
+        // claimed or not. The documentation-range IP is the only thing it matches; move it to the ledger before a shared box.
         for (const f of rows(toolkit('find_records', { module: 'threat_intel_feeds', where: `value=${IP}` }))) {
           toolkit('delete_record', { module: 'threat_intel_feeds', ref: f.uuid ?? f['@id'], confirm: true });
         }
         expect(blocked(), `${IP} is still on the block list after the reset`).toBe(false);
         await app.newChat();
         let n = 1;
-        while (!promptFor(CHAPTER, LABS, n).startsWith('Run Agent Lab - Contain IP (with Approval) for')) n++;
+        while (!promptFor(CHAPTER, LABS, n).startsWith('Run Contain IP (with Approval) for')) n++;
         await app.send(promptFor(CHAPTER, LABS, n));
         // The run, then the student's own answer (Reject) and its send; nothing else.
         await turn(allowOnly([

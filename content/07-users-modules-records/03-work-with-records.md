@@ -13,7 +13,7 @@ The asset list is live. Now you fill it, keep it up to date when the network tea
 Give your agent this prompt:
 
 ```text
-Add these to the Agent Lab Assets list. Some may already be there: do not
+Add these to the Device Inventory list. Some may already be there: do not
 add anything twice.
 - db-server-01, 203.0.113.10, owned by dba-team, Critical
 - web-server-01, 203.0.113.20, owned by web-team, Medium
@@ -43,7 +43,7 @@ FortiAgent checks which assets are already there, asks before each one it adds, 
 
 The agent looks each asset up by its hostname before it adds it, so a second run adds nothing. The addresses are documentation examples, not real hosts.
 
-**Check it in FortiSOAR:** open **Agent Lab Assets**. The grid lists every asset with its owner and criticality.
+**Check it in FortiSOAR:** open **Device Inventory**. The grid lists every asset with its owner and criticality.
 
 <!-- capture: fsa07-03-seed-records-grid -->
 ![fsa07-03-seed-records-grid](fsa07-03-seed-records-grid.png?height=600px)
@@ -54,7 +54,7 @@ Last night the network operations team took over the core switch. Keep the list 
 
 ```text
 The network operations team (net-ops) took over core-switch-01 last night.
-Change its owner in Agent Lab Assets to net-ops, and add a note that the
+Change its owner in Device Inventory to net-ops, and add a note that the
 handover happened in last night's change window.
 ```
 
@@ -88,7 +88,7 @@ The agent changes the owner, writes the note with the real date instead of "last
 An auditor, or the next shift, wants to know who touched a record and when. Give your agent this prompt:
 
 ```text
-Who has changed core-switch-01 in Agent Lab Assets, and when?
+Who has changed core-switch-01 in Device Inventory, and when?
 ```
 
 <!-- step: fsa07-04-record-lifecycle -->
@@ -119,7 +119,7 @@ Every call here only reads, but Copilot still asks before each one. Approve them
 
 The agent lists each change: when it happened, who made it, and what changed. Your agent's own changes from step 2 are in the list, made by the login the agent uses.
 
-**Check it in FortiSOAR:** a custom module's record page shows only its last change (**Last Modified** under the title, as in the picture in step 2). The full list is in **Settings** > **Log Management** > **Audit Log**: set **Record Type** to **Agent Lab Assets**, and the same changes are listed there.
+**Check it in FortiSOAR:** a custom module's record page shows only its last change (**Last Modified** under the title, as in the picture in step 2). The full list is in **Settings** > **Log Management** > **Audit Log**: set **Record Type** to **Device Inventory**, and the same changes are listed there.
 
 ## 4. You are done when
 
@@ -131,7 +131,7 @@ The agent lists each change: when it happened, who made it, and what changed. Yo
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| The agent looks in the **Assets** module and finds nothing | It took "asset list" to mean FortiSOAR's own Assets module | Say "Agent Lab Assets", as the prompts do |
+| The agent looks in the **Assets** module and finds nothing | It took "asset list" to mean FortiSOAR's own Assets module | Say "Device Inventory", as the prompts do |
 | Picklist error that lists valid values | The value has the wrong case, such as `critical` | The agent should retry with a value from the error |
 | An asset appears twice | The agent added it without looking it up first | Ask it to remove the extra copy. Then give the first prompt again: it adds nothing |
 | The agent says a value saved differently than it sent | FortiSOAR kept the old value without an error | Change it in the record form, and tell your instructor |

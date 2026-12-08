@@ -5,7 +5,7 @@ weight: 20
 description: "Have the agent design and publish a custom module with fields, a picklist and permissions."
 ---
 
-When an alert names a host, the first questions are: whose is it, and how much does it matter? FortiSOAR can hold that list for you as a **custom module**, a new kind of record with the fields you choose. Here the agent builds an asset list called **Agent Lab Assets**. Later chapters check alerts against it.
+When an alert names a host, the first questions are: whose is it, and how much does it matter? FortiSOAR can hold that list for you as a **custom module**, a new kind of record with the fields you choose. Here the agent builds a list of servers and network devices called **Device Inventory**. Later chapters check alerts against it.
 
 A new module changes the box for everyone, so your agent asks you before it publishes it. It also gives your login permission to use the module and checks that it can add a record.
 
@@ -23,8 +23,8 @@ Give your agent this prompt:
 
 ```text
 I want to keep a list of our servers and network devices in FortiSOAR, so
-we can check alerts against it. Make a new module called "Agent Lab Assets"
-(agentlab_assets) with these fields: hostname (required), ip_address, owner,
+we can check alerts against it. Make a new module called "Device Inventory"
+(device_inventory) with these fields: hostname (required), ip_address, owner,
 criticality (Critical, High, Medium or Low, from the Severity picklist) and
 notes. Then add build-server-01 with criticality High, so I can see it works.
 ```
@@ -52,7 +52,7 @@ The agent makes one workflow call, provision_module. The first call has no confi
 1. **Create** the module with its fields. The module lands in staging.
 2. **Check staging.** The workflow publishes only when your change is the only one staged. If other changes are staged, it stops and tells you.
 3. **Publish** and wait for the migration to finish. For a few seconds after a publish, the box can reject record writes. The workflow retries, so you do not need to wait.
-4. **Grant** the **Full App Permissions** role read, create, update and delete on **agentlab_assets**.
+4. **Grant** the **Full App Permissions** role read, create, update and delete on **device_inventory**.
 5. **Verify** that the login can read the module and create a record. The test record comes back in the result.
 
 The agent can then call describe_module to show the five fields.
@@ -65,7 +65,7 @@ The publish ships all staged schema changes on the box, not only yours. On a sha
 
 - The workflow reports that the publish finished, and lists each step it checked.
 - describe_module lists the five fields with the right types. The test record has hostname **build-server-01** and criticality **High**.
-- The login can read agentlab_assets after the role grant.
+- The login can read device_inventory after the role grant.
 
 **Check it in FortiSOAR:** the new module appears in the left navigation. Open it. The test record is there.
 

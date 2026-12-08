@@ -1,7 +1,7 @@
-collection: Agent Lab
+collection: SOC Automation
 visible: true
 playbooks:
-  - name: Agent Lab - Invoke Hello Agent
+  - name: Invoke Hello Agent
     steps:
       - name: On Alert Created
         type: start_on_create
@@ -11,7 +11,7 @@ playbooks:
           filters:
             - field: name
               op: like
-              value: "Agent Lab hello%"
+              value: "Hello agent%"
         next: Invoke AI Agent
       - name: Invoke AI Agent
         type: connector

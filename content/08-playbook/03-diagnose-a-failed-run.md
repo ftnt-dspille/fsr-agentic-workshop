@@ -7,7 +7,7 @@ description: "Break the playbook on purpose, then have the agent find the failin
 
 Playbooks break: a field gets renamed, a connector changes, someone edits a step. When one fails, you need to know which step failed and why, then fix it and prove the fix. Here you hand your agent a colleague's playbook that fails on every alert, and let it find out why. You do not tell it what is wrong.
 
-The broken playbook has its own name. The "Tag Agent Lab Alerts" playbook from page 1 is not changed.
+The broken playbook has its own name. The "Tag New Alerts" playbook from page 1 is not changed.
 
 ## 1. Put the broken playbook on the box
 
@@ -17,10 +17,10 @@ Your colleague's playbook is below. Give your agent this prompt to put a copy on
 Put this playbook on the box exactly as it is. It is a copy of a colleague's
 playbook that has started failing, and I want to find out why.
 
-collection: Agent Lab
+collection: SOC Automation
 visible: true
 playbooks:
-  - name: Agent Lab Diagnose Practice
+  - name: Diagnose Practice
     steps:
       - name: On Alert Created
         type: start_on_create
@@ -30,14 +30,14 @@ playbooks:
           filters:
             - field: name
               op: like
-              value: "Agent Lab diag%"
+              value: "Failed login burst%"
         next: Tag Alert
       - name: Tag Alert
         type: update_record
         module: alerts
         record: "/api/3/alerts/00000000-0000-0000-0000-000000000000"
         fields:
-          description: "{{ vars.input.records[0].description | default('', true) }} Triaged automatically by the Agent Lab playbook"
+          description: "{{ vars.input.records[0].description | default('', true) }} Triaged automatically by the Diagnose Practice playbook"
         next: Done
       - name: Done
         type: end
@@ -50,9 +50,9 @@ The agent publishes it without changing it. Approve the publish once.
 Now the real job. Give your agent this prompt:
 
 ```text
-The "Agent Lab Diagnose Practice" playbook fails on every new "Agent Lab
-diag" alert. Find out why, fix it, and prove the fix with a new alert named
-"Agent Lab diag test".
+The "Diagnose Practice" playbook fails on every new "Failed login burst"
+alert. Find out why, fix it, and prove the fix with a new alert named
+"Failed login burst on mail-gw-01".
 ```
 
 <!-- step: fsa08-04-diagnose-run -->
@@ -87,9 +87,9 @@ The error message names the record the step tried to write. That is the detail y
 
 ## 4. Ask the assistant on the box
 
-Your terminal agent is not the only way to diagnose a run. The lab box also has the Agentic Assistant on the record page, and it reaches the same diagnosis tools. Open the **Agent Lab diag test** alert from section 1 and click the **Agentic Assistant** launcher on the right edge of the record. Click **New** to start a fresh conversation and ask:
+Your terminal agent is not the only way to diagnose a run. The lab box also has the Agentic Assistant on the record page, and it reaches the same diagnosis tools. Open the **Failed login burst on mail-gw-01** alert from section 2 and click the **Agentic Assistant** launcher on the right edge of the record. Click **New** to start a fresh conversation and ask:
 
-`Diagnose the latest failed run of Agent Lab Diagnose Practice. Which step failed, and what is the error verbatim?`
+`Diagnose the latest failed run of Diagnose Practice. Which step failed, and what is the error verbatim?`
 
 <!-- step: fsa08-04b-diagnose-assistant -->
 
@@ -102,6 +102,6 @@ The assistant names the failing step and quotes the same 404 error your agent fo
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| wait_for_playbook_run never returns **failed** | The broken playbook is not active | Ask the agent to confirm the practice playbook is active, then create a new "Agent Lab diag" alert |
+| wait_for_playbook_run never returns **failed** | The broken playbook is not active | Ask the agent to confirm the practice playbook is active, then create a new "Failed login burst" alert |
 | diagnose_playbook_run says the run was not found | The run is still going, or the agent diagnosed an older run | Wait for the run to finish, then diagnose the newest run of the practice playbook |
 | The fix did not take | The restored YAML still has the broken record reference | The Tag Alert record must be `{{ vars.input.records[0]['@id'] }}`, not the all-zeros placeholder |

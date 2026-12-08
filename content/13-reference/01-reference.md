@@ -33,21 +33,20 @@ These calls ask for confirmation no matter what the settings are: delete_record,
 
 ## Cleaning up a lab box
 
-Everything this workshop creates is prefixed `agentlab` or named "Agent Lab". To remove it, either ask your agent (each delete asks for confirmation), or run the repo's reset tool yourself:
+Each run of the workshop keeps a record of what it created on your box: the alerts, playbooks, collection, schedules and modules. To remove those, either ask your agent (each delete asks for confirmation), or run the repo's reset tool yourself:
 
 ```bash
 python3 tools/reset_lab.py --instance lab --check-only
 ```
 
-`--check-only` lists what exists and changes nothing. Without it, the tool prints the same list and asks you to type `RESET` before it deletes anything. The tool removes:
+`--check-only` lists what exists and changes nothing. Without it, the tool prints the same list and asks you to type `RESET` before it deletes anything. The tool removes only the objects that such a record names. An object you made by hand, or one an earlier run made before the record existed, stays where it is, and the tool lists it as left alone.
 
-- modules named `agentlab` or `agentlab_*`, with their records
-- alerts whose name starts with "Agent Lab"
-- playbook collections whose name starts with "Agent Lab"
-- schedules whose name starts with `agentlab_` or "Agent Lab"
+- modules a run created, with their records
+- alerts a run created, the demo alerts included
+- playbook collections and schedules a run created
 - the lab connectors, if installed
 
-It deactivates users whose email starts with `agentlab_`. Run the tool yourself, not through the agent.
+It also deactivates the workshop users (their email starts with `agentlab_`). Run the tool yourself, not through the agent.
 
 ## Where to go next
 

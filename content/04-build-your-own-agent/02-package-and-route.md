@@ -115,7 +115,7 @@ An investigation plans one question for each row of the `TOOL_LIST` record. It s
 
 <!-- step: fsa04-03-route-check -->
 
-This test runs a FortiAI investigation, which spends tokens. Use the lab alert **Agent Lab - Outbound beacon to known C2 range from 10-net host**.
+This test runs a FortiAI investigation, which spends tokens. Use the lab alert **Outbound beacon to known C2 range from 10-net host**.
 
 1. Open the alert and select **AI Investigation**. Click **Begin AI-Powered Alert Investigation**, or open the finished run if one exists.
 2. Wait for the run to finish.

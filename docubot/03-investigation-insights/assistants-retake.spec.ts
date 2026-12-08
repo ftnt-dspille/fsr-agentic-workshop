@@ -44,7 +44,7 @@ export default chapter('03-assistants-retake', {
 
     'fsa03-65-designer-quick-actions': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
-      await soar.ui.designer.openPlaybook({ collectionName: 'Agent Lab', playbookName: 'Agent Lab Diagnose Practice' });
+      await soar.ui.designer.openPlaybook({ collectionName: 'SOC Automation', playbookName: 'Diagnose Practice' });
       await soar.ui.agenticAssistant.openAgentic();
       await soar.ui.agenticAssistant.hideAgenticYaml();
       await soar.ui.agenticAssistant.waitForPlaybookQuickActions();

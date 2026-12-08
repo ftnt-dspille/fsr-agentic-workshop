@@ -18,12 +18,14 @@ import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
+import { claimBox, ownedRecords } from '../lib/owned';
+import { demoAlertRows } from '../lib/demo-alerts';
 
 const CHAPTER = '07-users-modules-records';
-const MODULE = 'agentlab_assets';
+const MODULE = 'device_inventory';
 const IDS = ['fsa07-01-bulk-triage-fortiagent', 'fsa07-01b-close-false-positive-fortiagent', 'fsa07-02-create-module-fortiagent', 'fsa07-03-seed-records-fortiagent', 'fsa07-03b-handover-fortiagent', 'fsa07-04-record-lifecycle-fortiagent'];
 const SEEDS = ['db-server-01', 'web-server-01', 'jump-host-01', 'core-switch-01', 'branch2-firewall'];
-const beacon = (n: unknown) => /beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
+const beacon = (n: unknown) => /Beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
 const log = stamp('fsa07-fortiagent');
 
 test.describe.configure({ mode: 'serial' });
@@ -40,10 +42,10 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
       await proof.assertManual();
 
       if (shouldRunStep('fsa07-01-bulk-triage-fortiagent')) await test.step('fsa07-01-bulk-triage-fortiagent', async () => {
-        const lab = () => queryRows('alerts', [{ field: 'name', operator: 'like', value: 'Agent Lab%' }], { fields: ['name', 'status'] });
+        const lab = () => demoAlertRows(['name', 'status']);
         labSeed('reset-alerts');
         const before = lab().filter((r) => /\bOpen\b/.test(text(r.status)));
-        expect(before.length, 'no Open "Agent Lab" alert to triage').toBeGreaterThan(0);
+        expect(before.length, 'no Open demo alert to triage').toBeGreaterThan(0);
         await app.newChat();
         await app.send(promptFor(CHAPTER, '01-bulk-triage', 1));
         const r = await app.runTurn({
@@ -82,7 +84,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
       });
 
       if (shouldRunStep('fsa07-02-create-module-fortiagent')) await test.step('fsa07-02-create-module-fortiagent', async () => {
-        if (moduleExists(MODULE)) labSeed('delete-records', MODULE, 'hostname', 'build-server-01');
+        if (moduleExists(MODULE)) ownedRecords(MODULE, 'hostname', 'build-server-01');
         await app.newChat();
         await app.send(promptFor(CHAPTER, '02-create-a-module', 1));
         await app.runTurn({
@@ -93,6 +95,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
           onSheet: async () => 'approve',
           onQuestion: recommended,
         });
+        if (moduleExists(MODULE)) claimBox('module', MODULE);
         const schema = text(toolkit('describe_module', { module: MODULE }));
         for (const f of ['hostname', 'ip_address', 'owner', 'criticality', 'notes']) expect(schema).toContain(f);
         const rec = queryRows(MODULE, [{ field: 'hostname', operator: 'eq', value: 'build-server-01' }], { fields: ['criticality'] });
@@ -104,7 +107,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa07-03-seed-records-fortiagent')) await test.step('fsa07-03-seed-records-fortiagent', async () => {
         expect(moduleExists(MODULE), `${MODULE} missing: run fsa07-02 first`).toBe(true);
         // The page creates these three; left over from a rerun, the agent only reports "already existed".
-        for (const h of [...SEEDS, 'build-server-01']) labSeed('delete-records', MODULE, 'hostname', h);
+        for (const h of [...SEEDS, 'build-server-01']) ownedRecords(MODULE, 'hostname', h);
         await app.newChat();
         await app.send(promptFor(CHAPTER, '03-work-with-records', 1));
         await app.runTurn({

@@ -1,4 +1,4 @@
-# Agent Lab - Contain IP (with Approval)
+# Contain IP (with Approval)
 #
 # The approval-gate exercise: a destructive action (fleet-wide containment of an
 # IP) is held behind a manual-input approval. Approve and the IP is added to the
@@ -9,10 +9,10 @@
 # Import under AI Configurations / Playbooks (or Automation > Playbooks), then run
 # it from an alert's Execute menu (or let the chapter-10 agent reference it) with the
 # investigated IP.
-collection: Agent Lab
+collection: SOC Automation
 visible: true
 playbooks:
-  - name: Agent Lab - Contain IP (with Approval)
+  - name: Contain IP (with Approval)
     description: >
       Approval-gated fleet containment. An analyst must approve before the IP is
       added to the SOAR block list; declining takes no action (fails closed).
@@ -53,7 +53,7 @@ playbooks:
           typeOfFeed: "/api/3/picklists/b788efc2-dadb-4448-9018-043b37266de4"
           reputation: "/api/3/picklists/7074e547-7785-4979-be32-c6d0c863e4bd"
           confidence: 90
-          source: "Agent Lab approval-gated containment"
+          source: "EDR"
           # STIX fields so the TAXII feed builds an address on the gates
           pattern: "[ipv4-addr:value = '{{ vars.input.params.ip }}']"
           patternType: stix

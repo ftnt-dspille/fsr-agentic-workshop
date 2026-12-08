@@ -4,26 +4,35 @@
 // work: it is proved by the agent-drive tier (make agent-drive), not here.
 // NOTE: unrun until the live pass; needs FSR_BASE_URL + FSR_API_KEY.
 const { test, expect } = require("@playwright/test");
-const { apiContext, apiPost, pyfsrTool, wanted } = require("./lib/harness");
+const { apiContext, apiPost, pyfsrTool, wanted, REPO_ROOT } = require("./lib/harness");
+const { execFileSync } = require("child_process");
+const path = require("path");
+
+const ALERT = "Beaconing from web-server-01";
+// chapter 8's tagging playbook; TODO: keep in step with the name chapter 8 publishes
+const TAG_PLAYBOOK = "Tag New Alerts";
 
 test.setTimeout(5 * 60 * 1000);
 
 test("11-agent-led-investigation", async ({ playwright }) => {
   if (wanted("fsa10-01-stage-alert")) await test.step("fsa10-01-stage-alert", async () => {
-    const since = new Date().toISOString();
+    // A claim takes a createDate from two minutes before the start: a box clock behind ours must not leave the alert unclaimed.
+    const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
     const created = pyfsrTool("create_record", {
       module: "alerts",
       data: {
-        name: `Agent Lab - beaconing from web-server-01 (${Date.now()})`,
+        name: `${ALERT} (${Date.now()})`,
         severity: "Critical",
-        source: "Agent Lab Workshop",
+        source: "EDR",
         description: "Hourly HTTPS beacons from web-server-01 to 203.0.113.99 since 02:00 UTC.",
       },
     });
     expect(created.uuid).toBeTruthy();
+    // The ledger: this run's alert, so the next run's clean start can delete it (an unclaimed copy stops that run).
+    execFileSync(process.env.FSR_PYTHON || "python3", [path.join(REPO_ROOT, "tools", "lab_setup.py"), "claim", "alert", ALERT, "--prefix", "--since", since], { stdio: "inherit" });
     // The chapter 8 playbook should tag it - the "first piece of history".
     const run = pyfsrTool("wait_for_playbook_run", {
-      playbook: "Tag Agent Lab Alerts",
+      playbook: TAG_PLAYBOOK,
       since,
       timeout: 120,
     });
@@ -37,7 +46,7 @@ test("11-agent-led-investigation", async ({ playwright }) => {
     try {
       const found = await apiPost(api, "/api/query/alerts", {
         logic: "AND",
-        filters: [{ field: "name", operator: "like", value: "Agent Lab - beaconing%" }],
+        filters: [{ field: "name", operator: "like", value: "Beaconing from web-server-01%" }],
       });
       // The investigation alert title is not unique (repeated runs stage duplicates), so the
       // proof is: some staged beaconing alert carries the write-back. Matching the

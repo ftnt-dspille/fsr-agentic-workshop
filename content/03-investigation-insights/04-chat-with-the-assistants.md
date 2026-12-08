@@ -19,7 +19,7 @@ Both spend FortiAI tokens: the Agentic Assistant runs its model through the same
 
 ## 1. Find the two launchers
 
-Open the alert **Agent Lab - beaconing from web-server-01**. Two round icons sit on the right edge of the record page. They look alike, so hover over each one and read its title: **AI Assistant** and **Agentic Assistant**.
+Open the alert **Beaconing from web-server-01**. Two round icons sit on the right edge of the record page. They look alike, so hover over each one and read its title: **AI Assistant** and **Agentic Assistant**.
 
 <!-- step: fsa03-20-assistant-launchers -->
 

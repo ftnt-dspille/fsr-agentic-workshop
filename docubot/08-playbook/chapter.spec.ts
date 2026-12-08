@@ -16,6 +16,9 @@
 //   * DOCUBOT_SEED=1: CONFIGURE step seeds the page-1 playbook from the shipped
 //     artifact (static/examples/playbooks) when the agent is NOT building it.
 //
+// Cleanup is ledger-backed (lib/owned.ts): a step deletes only the objects a run
+// claimed, and an unclaimed object with the same name makes the step throw.
+//
 // Live-only (needs the box; agent steps also need DOCUBOT_MCP_CONFIG). Verify
 // one spec at a time through Playwright (never `docubot run`, which starts
 // every spec):
@@ -34,7 +37,8 @@ import { openPlaybook, openPlaybookLogs, openRecord, waitCanvasStep, playbookLog
 import { laptopAgentReal } from '../lib/agentlab';
 import { approvedTurnOnce, type Allowed } from '../lib/approve';
 import { alertNamed, FELL_BACK_TO_HANDS, yamlNames } from '../lib/fsr-lab';
-import { labSeed, queryRows, rows, toolkit } from 'docubot/products/fortisoar';
+import { claimBox, ownedDelete } from '../lib/owned';
+import { queryRows, rows, toolkit } from 'docubot/products/fortisoar';
 import { anyStepSelected, pollUntil, shouldRunStep } from 'docubot';
 import { pageYaml as pageYamlOf, promptFor, promptYaml as promptYamlOf } from 'docubot';
 
@@ -49,12 +53,16 @@ test.describe.configure({ mode: 'serial' });
 const CHAPTER = '08-playbook';
 const AGENT = env.flag('SPEND_AI');
 
-const TAG_PLAYBOOK = 'Tag Agent Lab Alerts';
-const COLLECTION = 'Agent Lab';
-const PRACTICE_PLAYBOOK = 'Agent Lab Diagnose Practice';
-const PROBE_PLAYBOOK = 'Agent Lab Probe';
-const TAG_TEXT = 'Triaged automatically by the Agent Lab playbook';
+// One constant per object. The alert families are unique on the box (no other chapter uses them).
+const COLLECTION = 'SOC Automation';
+const TAG_PLAYBOOK = 'Tag New Alerts';
+const TAG_TEXT = 'Triaged automatically by the Tag New Alerts playbook';
+const LOGIN_FAMILY = 'Suspicious login';
 const KEEP_TEXT = 'Repeated failed logins followed by a success.';
+const PRACTICE_PLAYBOOK = 'Diagnose Practice';
+const BURST_FAMILY = 'Failed login burst';
+const PROBE_PLAYBOOK = 'Probe Playbook';
+const PROBE_COLLECTION = 'Probe Playbook';
 
 const pageYaml = (page: string) => pageYamlOf(CHAPTER, page);
 const promptYaml = (page: string, start: string, end: string) => promptYamlOf(CHAPTER, page, start, end);
@@ -69,10 +77,11 @@ function wfActive(uuid: string): boolean {
   return rec?.isActive === true || rec?.active === true;
 }
 
-/** Publish the page-1 playbook only if the box does not already have it. */
+/** Publish the page-1 playbook only if the box does not already have it; a copy we publish is claimed. */
 function ensureTagPlaybook(): void {
   if (playbookRows(TAG_PLAYBOOK).length === 0) {
     expect(toolkit('publish_playbook', { yaml_text: pageYaml('01-author-and-publish') }).published).toBe(true);
+    claimBox('workflow', TAG_PLAYBOOK);
   }
 }
 
@@ -110,7 +119,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   if (shouldRunStep('fsa08-01-compile-yaml')) await test.step('fsa08-01-compile-yaml', async () => {
     if (AGENT) {
       // Arrange: no earlier copy on the box, or the agent offers to keep it and page 1 never publishes its own.
-      labSeed('delete-records', 'workflows', 'name', TAG_PLAYBOOK);
+      ownedDelete('workflow', TAG_PLAYBOOK);
       // Page 1's two prompts share this session and its picture (the playbook YAML is long): start it tall enough.
       agent = await laptopAgentReal(null, { cols: 100, rows: 200 });
       const screen = await agent.turn(promptFor(CHAPTER, '01-author-and-publish', 1));
@@ -124,6 +133,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
 
   if (shouldRunStep('fsa08-02-publish-playbook')) await test.step('fsa08-02-publish-playbook', async () => {
     if (AGENT) {
+      ownedDelete('workflow', TAG_PLAYBOOK);
       agent = agent ?? (await freshAgent());
       // Publish + read-back to a live box legitimately runs longer than the
       // default 5 min turn budget; give it the same headroom as the diagnose turn.
@@ -132,6 +142,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
         await capture.agent('fsa08-02-publish-playbook', agent.real);
       } finally {
         agent.kill();   // this session's last consumer step
+        claimBox('workflow', TAG_PLAYBOOK);
       }
     } else {
       ensureTagPlaybook();
@@ -155,6 +166,9 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
 
   if (shouldRunStep('fsa08-03-trigger-and-verify')) await test.step('fsa08-03-trigger-and-verify', async () => {
     ensureTagPlaybook();
+    ownedDelete('alert', LOGIN_FAMILY, { prefix: true });
+    const started = new Date();
+    const since = started.toISOString();
     let alertUuid: string;
     if (AGENT) {
       const a = await freshAgent();
@@ -163,23 +177,24 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
         await capture.agent('fsa08-03-trigger-and-verify', a.real);
       } finally {
         a.kill();
+        claimBox('alert', LOGIN_FAMILY, { prefix: true, since: started });
       }
       // The agent created the alert; find the newest one it made.
-      const found = query('alerts', [{ field: 'name', operator: 'like', value: 'Agent Lab - suspicious login%' }])
+      const found = query('alerts', [{ field: 'name', operator: 'like', value: `${LOGIN_FAMILY}%` }])
         .sort((x, y) => String(y.createDate).localeCompare(String(x.createDate)));
-      expect(found.length, 'the agent did not create the Agent Lab alert').toBeGreaterThan(0);
+      expect(found.length, `the agent did not create the "${LOGIN_FAMILY}" alert`).toBeGreaterThan(0);
       alertUuid = found[0].uuid;
     } else {
-      const since = new Date().toISOString();
       const created = toolkit('create_record', {
         module: 'alerts',
         data: {
-          name: `Agent Lab - suspicious login on jump-host-01 (${Date.now()})`,
+          name: `${LOGIN_FAMILY} on jump-host-01 (${Date.now()})`,
           severity: 'High',
-          source: 'Agent Lab Workshop',
+          source: 'EDR',
           description: KEEP_TEXT,
         },
       });
+      claimBox('alert', LOGIN_FAMILY, { prefix: true, since: started });
       alertUuid = created.uuid;
       const run = toolkit('wait_for_playbook_run', { playbook: TAG_PLAYBOOK, since, timeout: 120 });
       expect(JSON.stringify(run)).toContain('finished');
@@ -198,7 +213,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     await capture.shot(soar, 'fsa08-03-trigger-and-verify-alert', SKIP_RECORD);
     // A run that just finished is listed under Recent Playbook Logs, not the
     // Historical table (which only holds aged/persisted runs), so read Recent.
-    await openPlaybookLogs(soar, { select: 'Tag Agent Lab' });
+    await openPlaybookLogs(soar, { select: TAG_PLAYBOOK });
     await capture.shot(soar, 'fsa08-03-trigger-and-verify-run-history', {
       target: playbookLogsSideNav(soar),
       ...SKIP_RECORD,
@@ -206,17 +221,22 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   });
 
   if (shouldRunStep('fsa08-04-diagnose-run')) await test.step('fsa08-04-diagnose-run', async () => {
-    const lead = 'collection: Agent Lab\nvisible: true\nplaybooks:\n  - name: Agent Lab Diagnose Practice';
-    const practice = promptYaml('03-diagnose-a-failed-run', 'collection: Agent Lab\nvisible: true', '\n```');
+    const lead = `collection: ${COLLECTION}\nvisible: true\nplaybooks:\n  - name: ${PRACTICE_PLAYBOOK}`;
+    const practice = promptYaml('03-diagnose-a-failed-run', `collection: ${COLLECTION}\nvisible: true`, '\n```');
     expect(practice.startsWith(lead)).toBe(true);
     const fixedRef = "{{ vars.input.records[0]['@id'] }}";
     const brokenRef = '/api/3/alerts/00000000-0000-0000-0000-000000000000';
     expect(practice).toContain(brokenRef);
 
+    ownedDelete('workflow', PRACTICE_PLAYBOOK);
+    ownedDelete('alert', BURST_FAMILY, { prefix: true });
+    const started = new Date();
+
     if (AGENT) {
       // Arrange (the page's first prompt, done here directly): the colleague's broken playbook on the box. A fresh agent then
       // gets only the job prompt, so it has to find the fault from the failed run, not from YAML it was shown.
       expect(toolkit('publish_playbook', { yaml_text: practice }).published).toBe(true);
+      claimBox('workflow', PRACTICE_PLAYBOOK);
       const a = await freshAgent();
       let screen = '';
       try {
@@ -224,6 +244,8 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
         await capture.agent('fsa08-04-diagnose-run', a.real);
       } finally {
         a.kill();
+        claimBox('alert', BURST_FAMILY, { prefix: true, since: started });
+        claimBox('workflow', PRACTICE_PLAYBOOK);
       }
       // Effect: the agent named the failing step, and the practice playbook is
       // published and active again (the fix landed). The failed run it diagnosed
@@ -240,8 +262,10 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
 
     // Seeded loop: publish broken, trigger, wait for failed, diagnose, publish fixed.
     expect(toolkit('publish_playbook', { yaml_text: practice }).published).toBe(true);
+    claimBox('workflow', PRACTICE_PLAYBOOK);
     const since = new Date().toISOString();
-    toolkit('create_record', { module: 'alerts', data: { name: `Agent Lab diag test (${Date.now()})`, status: 'Open' } });
+    toolkit('create_record', { module: 'alerts', data: { name: `${BURST_FAMILY} on mail-gw-01 (${Date.now()})`, status: 'Open' } });
+    claimBox('alert', BURST_FAMILY, { prefix: true, since: started });
     const run = toolkit('wait_for_playbook_run', { playbook: PRACTICE_PLAYBOOK, since, timeout: 120 });
     expect(run.status).toBe('failed');
     const diag = toolkit('diagnose_run', { playbook: PRACTICE_PLAYBOOK, run: String(run.pk) });
@@ -249,29 +273,41 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     expect(diag.failing_step).toBe('Tag Alert');
     expect(diag.error_message).toMatch(/404|Not Found/i);
     expect(toolkit('publish_playbook', { yaml_text: practice.replace(brokenRef, fixedRef) }).published).toBe(true);
+    claimBox('workflow', PRACTICE_PLAYBOOK);
   });
 
   if (shouldRunStep('fsa08-05-run-in-one-call')) await test.step('fsa08-05-run-in-one-call', async () => {
-    if (AGENT) {
-      // This turn's transcript needs about 48 rows: start the session tall enough that the picture never stretches the window.
-      const a = await laptopAgentReal(null, { cols: 100, rows: 90 });
-      try {
-        const screen = await a.turn(promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1));
-        await capture.agent('fsa08-05-run-in-one-call', a.real);
-      } finally {
-        a.kill();
+    // Start without a probe playbook or collection (the agent's turn below may leave its own), so the check proves
+    // this call's cleanup, not an earlier run's. Only what a run claimed is removed; an unclaimed one throws here.
+    ownedDelete('workflow', PROBE_PLAYBOOK);
+    ownedDelete('collection', PROBE_COLLECTION);
+    try {
+      if (AGENT) {
+        // This turn's transcript needs about 48 rows: start the session tall enough that the picture never stretches the window.
+        const a = await laptopAgentReal(null, { cols: 100, rows: 90 });
+        try {
+          const screen = await a.turn(promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1));
+          await capture.agent('fsa08-05-run-in-one-call', a.real);
+        } finally {
+          a.kill();
+          claimBox('workflow', PROBE_PLAYBOOK);
+          claimBox('collection', PROBE_COLLECTION);
+        }
       }
+      // Effect: the one-call workflow answers, shows the step result, and cleans up.
+      const probe = promptYaml('04-run-a-playbook-in-one-call', `collection: ${PROBE_COLLECTION}`, '\n\nTell me how it went');
+      const out = toolkit('run_playbook_yaml', { yaml_text: probe, cleanup: true });
+      // The call's own cleanup removed what it made; a leftover it could not remove is claimed here and deleted below.
+      claimBox('workflow', PROBE_PLAYBOOK);
+      claimBox('collection', PROBE_COLLECTION);
+      const text = JSON.stringify(out);
+      expect(text).toContain('answered');
+      expect(text).toContain('probe-ok');
+      expect(playbookRows(PROBE_PLAYBOOK), `cleanup=true left the probe playbook on the box. Toolkit said: ${text.slice(0, 1500)}`).toHaveLength(0);
+    } finally {
+      ownedDelete('workflow', PROBE_PLAYBOOK);
+      ownedDelete('collection', PROBE_COLLECTION);
     }
-    // Effect: the one-call workflow answers, shows the step result, and cleans up.
-    // Start without a probe playbook (the agent's turn above may leave its own),
-    // so the check proves this call's cleanup, not an earlier run's.
-    labSeed('delete-records', 'workflows', 'name', PROBE_PLAYBOOK);
-    const probe = promptYaml('04-run-a-playbook-in-one-call', 'collection: Agent Lab Probe', '\n\nTell me how it went');
-    const out = toolkit('run_playbook_yaml', { yaml_text: probe, cleanup: true });
-    const text = JSON.stringify(out);
-    expect(text).toContain('answered');
-    expect(text).toContain('agent-lab-ok');
-    expect(playbookRows(PROBE_PLAYBOOK), `cleanup=true left the probe playbook on the box. Toolkit said: ${text.slice(0, 1500)}`).toHaveLength(0);
   });
 
   // Page 05: playbooks the agent designs from a sentence. Agent-only (no YAML on
@@ -283,11 +319,11 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
       module: 'alerts', term: prefix, fields: ['name', 'status', 'severity', 'sourceIp', 'uuid'], summary: false, limit: 50,
     })).filter((r: any) => String(r?.name ?? '').startsWith(prefix));
   const fresh = (prefix: string, playbook: string) => {
-    labSeed('delete-prefix', 'alerts', 'name', prefix);
-    labSeed('delete-records', 'workflows', 'name', playbook);
+    ownedDelete('alert', prefix, { prefix: true });
+    ownedDelete('workflow', playbook);
   };
-  // What each gallery page lets the agent write: the playbook it builds and the test alerts it names "Agent Lab ...". Claude's own
-  // prompt asks before each one; the hook denies any other write. The YAML and alert-name checks are the shared ones
+  // What each gallery page lets the agent write: the playbook it builds and the test alerts it names with its family prefix.
+  // Claude's own prompt asks before each one; the hook denies any other write. The YAML and alert-name checks are the shared ones
   // (lib/fsr-lab.ts): publish_playbook and run_playbook_yaml have no target argument (they act on the box the server is
   // configured for), so their check reads the playbook's name from the YAML.
   // Each call site wraps this in a literal test.step(id) so lint can see the step.
@@ -297,18 +333,25 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
         return;
       }
       fresh(prefix, playbook);
-      const prompt = promptFor(CHAPTER, GALLERY, n);
-      const { held, plain } = await approvedTurnOnce(page, prompt, allowed, { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60 * 1000, tolerateDeny: /^(Bash|Monitor)$/ });
-      expect(plain).not.toMatch(FELL_BACK_TO_HANDS);
-      // Triggers run server-side after the agent's last call: give them a moment.
-      // pollUntil retries until check() stops throwing; the deadline fails loudly.
-      await pollUntil('the gallery effect check', () => { check(); return true; }, { timeoutMs: 60_000, intervalMs: 5_000 });
-      // Checked before the picture is saved: a failed run never lands a PNG in content/.
-      await capture.agent(id, held);
+      const started = new Date();
+      try {
+        const prompt = promptFor(CHAPTER, GALLERY, n);
+        const { held, plain } = await approvedTurnOnce(page, prompt, allowed, { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60 * 1000, tolerateDeny: /^(Bash|Monitor)$/ });
+        expect(plain).not.toMatch(FELL_BACK_TO_HANDS);
+        // Triggers run server-side after the agent's last call: give them a moment.
+        // pollUntil retries until check() stops throwing; the deadline fails loudly.
+        await pollUntil('the gallery effect check', () => { check(); return true; }, { timeoutMs: 60_000, intervalMs: 5_000 });
+        // Checked before the picture is saved: a failed run never lands a PNG in content/.
+        await capture.agent(id, held);
+      } finally {
+        // Claim what the agent made, whether or not the checks passed, so the next run's clean start can remove it.
+        claimBox('alert', prefix, { prefix: true, since: started });
+        claimBox('workflow', playbook);
+      }
   };
 
-  if (shouldRunStep('fsa08-06-escalate-critical')) await test.step('fsa08-06-escalate-critical', () => gallery('fsa08-06-escalate-critical', 1, 'Agent Lab crit', 'Agent Lab Escalate Critical', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab Escalate Critical') }, alertNamed('Agent Lab')], () => {
-    const rows = alertsLike('Agent Lab crit');
+  if (shouldRunStep('fsa08-06-escalate-critical')) await test.step('fsa08-06-escalate-critical', () => gallery('fsa08-06-escalate-critical', 1, 'Critical ransomware', 'Escalate Critical Alerts', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Escalate Critical Alerts') }, alertNamed('Critical ransomware')], () => {
+    const rows = alertsLike('Critical ransomware');
     const crit = rows.filter((r) => /critical/i.test(String(val(r.severity))));
     const low = rows.filter((r) => /low/i.test(String(val(r.severity))));
     expect(crit.length && low.length, `want a Critical and a Low test alert, got ${JSON.stringify(rows)}`).toBeTruthy();
@@ -317,9 +360,9 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     expect(low.every((r) => val(r.status) === 'Open')).toBe(true);
   }));
 
-  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Agent Lab ioc', 'Agent Lab IOC Extract', [{ tool: 'publish_playbook', anyTarget: true, required: 'publish', check: yamlNames('Agent Lab IOC Extract') }, { tool: 'run_playbook_yaml', anyTarget: true, required: 'publish', check: yamlNames('Agent Lab IOC Extract') }, alertNamed('Agent Lab')], () => {
-    const rows = alertsLike('Agent Lab ioc');
-    expect(rows.some((r) => r.sourceIp === '198.51.100.23'), `no 'Agent Lab ioc' alert carries the IP (${JSON.stringify(rows)}); an empty list means the alert is gone, not unparsed`).toBe(true);
+  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Phishing link', 'Extract IOCs', [{ tool: 'publish_playbook', anyTarget: true, required: 'publish', check: yamlNames('Extract IOCs') }, { tool: 'run_playbook_yaml', anyTarget: true, required: 'publish', check: yamlNames('Extract IOCs') }, alertNamed('Phishing link')], () => {
+    const rows = alertsLike('Phishing link');
+    expect(rows.some((r) => r.sourceIp === '198.51.100.23'), `no 'Phishing link' alert carries the IP (${JSON.stringify(rows)}); an empty list means the alert is gone, not unparsed`).toBe(true);
   }));
 
   // The device-down checklist lands as a comment on the sample alert.
@@ -330,12 +373,12 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     expect(notes.some((n) => /ping/i.test(n)), `no checklist comment on ${JSON.stringify(r)}: ${notes.join(' | ').slice(0, 1500)}`).toBe(true);
   };
 
-  if (shouldRunStep('fsa08-09-noc-checklist')) await test.step('fsa08-09-noc-checklist', () => gallery('fsa08-09-noc-checklist', 3, 'Agent Lab noc', 'Agent Lab Device Down', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Agent Lab Device Down') }, alertNamed('Agent Lab')], () => hasChecklist('Agent Lab noc')));
+  if (shouldRunStep('fsa08-09-noc-checklist')) await test.step('fsa08-09-noc-checklist', () => gallery('fsa08-09-noc-checklist', 3, 'Core switch down', 'Device Down Check', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Device Down Check') }, alertNamed('Core switch down')], () => hasChecklist('Core switch down')));
 
-  if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 4, 'Agent Lab sweep', 'Agent Lab Sweep', [alertNamed('Agent Lab'), { tool: 'run_playbook_yaml', anyTarget: true, required: true, check: yamlNames('Agent Lab Sweep') }], () => {
-    const rows = alertsLike('Agent Lab sweep');
+  if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 4, 'Port sweep', 'Close Port Sweep Alerts', [alertNamed('Port sweep'), { tool: 'run_playbook_yaml', anyTarget: true, required: true, check: yamlNames('Close Port Sweep Alerts') }], () => {
+    const rows = alertsLike('Port sweep');
     expect(rows.length).toBe(3);
     expect(rows.every((r) => val(r.status) === 'Closed'), JSON.stringify(rows)).toBe(true);
-    expect(playbookRows('Agent Lab Sweep'), 'run_playbook_yaml left the sweep playbook behind').toHaveLength(0);
+    expect(playbookRows('Close Port Sweep Alerts'), 'run_playbook_yaml left the sweep playbook behind').toHaveLength(0);
   }));
 });

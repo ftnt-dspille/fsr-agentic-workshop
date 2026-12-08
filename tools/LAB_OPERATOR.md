@@ -9,9 +9,11 @@ instance (`--instance NAME`, resolved from `~/.pyfsr/instances.toml`), or from
 
 ```bash
 # 1. Tear down the previous run's objects (DESTRUCTIVE; owner-run, asks for RESET).
-#    Removes the agentlab_ modules (dropping their tables), the Agent Lab
-#    playbook collection, seeded demo alerts, workshop users and schedules,
-#    and puts the APPROVED_BACKUP_SYSTEM org-context placeholder back.
+#    Removes what the workshop's runs claimed in the ownership ledger
+#    (.docubot/owned.json): modules (dropping their tables), playbook collections,
+#    schedules and alerts, including the demo alerts. Unclaimed objects are left
+#    alone. Workshop users (agentlab_ emails, still matched by prefix: TODO) and the
+#    APPROVED_BACKUP_SYSTEM org-context placeholder are handled as before.
 python3 tools/reset_lab.py --instance soar143            # or --check-only first
 
 # 2. Re-seed the demo alerts the labs investigate (idempotent).
@@ -67,7 +69,7 @@ publish aborts before registering the module, and records return `500` (no
 entity normalizer) or `Access Denied` (no RBAC).
 
 **`reset_lab.py --instance <name>` sweeps this automatically**: after it deletes
-each `agentlab_*` module it connects to the appliance (SSH target read from the
+each module it deletes, it connects to the appliance (SSH target read from the
 pyfsr instance), drops the module's table and its `_team`/`_actor` relation
 tables, deletes the stale staging row, removes the generated entity classes, and
 regenerates the model/module code with `app:metadata:generate:*` +
@@ -77,23 +79,23 @@ handled) and is a safe no-op on 8.0.0.
 
 If you run reset **without** an appliance target (no `--instance`, no
 `FSR_SSH_HOST`/`FSR_SSH_KEY`), it cannot reach the box to sweep and prints a
-NOTE. In that case, run the same steps by hand for module `agentlab_assets`
-(leftovers: table `agentlab_assets`, relation tables `agentlabassets_team` and
-`agentlabassets_actor` - the relation name drops the underscore - and
-`src/Entity/Custom/AgentLabAsset*.php`):
+NOTE. In that case, run the same steps by hand for module `device_inventory`
+(leftovers: table `device_inventory`, relation tables `deviceinventory_team` and
+`deviceinventory_actor` - the relation name drops the underscore - and
+`src/Entity/Custom/DeviceInventory*.php`):
 
 ```bash
 B="sudo -u nginx php /opt/cyops-api/bin/console"
-for t in agentlab_assets agentlabassets_team agentlabassets_actor; do
+for t in device_inventory deviceinventory_team deviceinventory_actor; do
   $B doctrine:query:sql "DROP TABLE IF EXISTS $t CASCADE"
 done
-$B doctrine:query:sql "DELETE FROM staging_model_metadatas WHERE type='agentlab_assets'"
-sudo rm -f /opt/cyops-api/src/Entity/Custom/AgentLabAsset*.php
+$B doctrine:query:sql "DELETE FROM staging_model_metadatas WHERE type='device_inventory'"
+sudo rm -f /opt/cyops-api/src/Entity/Custom/DeviceInventory*.php
 $B app:metadata:generate:models && $B app:metadata:generate:modules
 $B cache:clear --env=prod && sudo systemctl reload php-fpm
 ```
 
 Verify nothing is left: `doctrine:query:sql "SELECT tablename FROM pg_tables
-WHERE tablename LIKE '%agentlab%'"` should return no rows.
-- The demo alert names all start with `Agent Lab: ` so seed and reset can find
-  exactly what the workshop created and nothing else.
+WHERE tablename LIKE '%deviceinventory%'"` should return no rows.
+- Seed and the runs claim the alerts they create in the ownership ledger, so reset
+  deletes exactly those and nothing else.

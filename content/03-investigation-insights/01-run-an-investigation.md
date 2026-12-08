@@ -31,7 +31,7 @@ The jailbreak check can end a run with a blocked summary, and the run still show
 
 ## 2. Start an investigation
 
-Open the lab alert **Agent Lab - beaconing from web-server-01**. [Prepare Your Box](../01-intro/02-prepare-your-box.html) put it on your box. If the list shows more than one alert with that name, use the oldest one.
+Open the lab alert **Beaconing from web-server-01**. [Prepare Your Box](../01-intro/02-prepare-your-box.html) put it on your box. If the list shows more than one alert with that name, use the oldest one.
 
 <!-- step: fsa03-01-investigation-tab -->
 
@@ -184,8 +184,8 @@ This record is shared by every investigation on the box. When you finish, set it
 
 Compare two alerts of the same type. The lab seeds both:
 
-- **Agent Lab - C2 callback from dev-laptop-12** has the original event as source data. It names the process updater.exe and the destination 203.0.113.121.
-- **Agent Lab - C2 callback from dev-laptop-13** has no source data.
+- **C2 callback from dev-laptop-12** has the original event as source data. It names the process updater.exe and the destination 203.0.113.121.
+- **C2 callback from dev-laptop-13** has no source data.
 
 <!-- step: fsa03-09-sourcedata-check -->
 

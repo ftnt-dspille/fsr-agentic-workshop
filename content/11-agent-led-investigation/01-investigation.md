@@ -25,8 +25,8 @@ Give your agent this prompt:
 
 ```text
 Set the stage for an investigation drill: create an alert named
-"Agent Lab - beaconing from web-server-01" with severity Critical, source
-"Agent Lab Workshop", and this description: "Hourly HTTPS beacons from
+"Beaconing from web-server-01" with severity Critical, source
+"EDR", and this description: "Hourly HTTPS beacons from
 web-server-01 to 203.0.113.99 since 02:00 UTC."
 ```
 
@@ -53,10 +53,10 @@ The playbook from chapter 8 tags the alert within seconds. That is expected. It 
 Give your agent this prompt:
 
 ```text
-Investigate the "Agent Lab - beaconing from web-server-01" alert like a SOC
+Investigate the "Beaconing from web-server-01" alert like a SOC
 analyst and narrate your reasoning:
 1. Read the alert and its full lifecycle so far.
-2. Check our asset inventory (agentlab_assets) for the host involved: who
+2. Check our asset inventory (device_inventory) for the host involved: who
    owns it, how critical is it?
 3. Enrich the destination with whatever configured connector fits
    (reputation lookup if available; otherwise note the gap explicitly).
@@ -151,7 +151,7 @@ and the deny policy in front of the accept rules starts dropping it.
 If your box has FortiSOAR's native AI Investigation set up (Part 1), run both on the same alert and compare the results. Give your agent this prompt:
 
 ```text
-Trigger a native FortiSOAR AI investigation of the "Agent Lab - beaconing
+Trigger a native FortiSOAR AI investigation of the "Beaconing from web-server-01
 from web-server-01" alert, wait for the verdict, and compare it with yours:
 where do you agree, where do you differ, and why?
 ```
@@ -192,7 +192,7 @@ wrote the YAML outside FortiSOAR and published it (pages 1-5), and the
 Agentic Assistant compiled a plain-English request into steps on the
 Playbook Designer (page 6). As a take-home exercise, do the investigation both
 ways: ask the agent to build and publish a playbook that repeats the
-investigation steps above for any "Agent Lab" alert. Then open the designer,
+investigation steps above for any alert named like the beaconing one. Then open the designer,
 launch the Agentic Assistant, and ask it for the same playbook. Compare the
 two canvases: the same trigger and enrichment order means the investigation
 survived the translation, and whatever the two authors disagree on is the

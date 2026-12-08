@@ -12,7 +12,7 @@ In this chapter you create a FortiSOAR login for the agent. You connect your cod
 {{% /notice %}}
 
 {{% notice warning %}}
-**Sharing a box?** The Part 2 labs create objects with fixed names: agentlab_assets, an "Agent Lab" playbook and an agentlab-greeter connector. A module publish also ships everyone's staged schema changes at once. If several people share a box, agree on a per-person suffix, such as agentlab_assets_jdoe, and coordinate before any publish. Otherwise, use one box each.
+**Sharing a box?** The Part 2 labs create objects with fixed names: the Device Inventory module (device_inventory), a SOC Automation playbook collection and an agentlab-greeter connector. A module publish also ships everyone's staged schema changes at once. If several people share a box, agree on a per-person suffix, such as device_inventory_jdoe, and coordinate before any publish. Otherwise, use one box each.
 {{% /notice %}}
 
 {{% children %}}

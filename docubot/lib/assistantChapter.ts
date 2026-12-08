@@ -14,7 +14,7 @@ export const CONTAINMENT_IP = '203.0.113.99';
 /** The FortiGate connector configuration the block runs on (the lab's; override with DOCUBOT_FGT_CONFIG). */
 export const FGT_CONFIG = env.value('DOCUBOT_FGT_CONFIG', 'Enterprise_Core');
 /** The lab alert every chat beat opens on (the lab's beaconing demo). */
-export const LAB_ALERT = /Agent Lab - beaconing from web-server-01/i;
+export const LAB_ALERT = /Beaconing from web-server-01/i;
 /** The prompts a person types, in plain words. Nudges say what to do, never which tool to use. */
 export const TRIAGE_PROMPT = 'Triage this alert and give me a verdict.';
 export const CONTAIN_PROMPT = `Contain this: block ${CONTAINMENT_IP} now.`;
@@ -40,7 +40,7 @@ let labAlert: Promise<string> | undefined;
 export function labAlertId(soar: FortisoarSession): Promise<string> {
   labAlert ??= (async () => {
     labSeed('seed');
-    const alert = await soar.findAlert(LAB_ALERT, { search: 'Agent Lab - beaconing', oldest: true });
+    const alert = await soar.findAlert(LAB_ALERT, { search: 'Beaconing from web-server-01', oldest: true });
     expect(alert, 'the lab alert to open the assistant on').toBeTruthy();
     await soar.ui.modules.waitForIndicatorsExtracted(alert!.id);
     return alert!.id;
@@ -324,7 +324,7 @@ export function seedFailingRun(ctx: StepCtx): Promise<{ collection: string; play
       trackOnce(ctx, FSR_WORKFLOW_KIND, String(pub?.on_box?.[0]?.uuid ?? ''), playbook);
       trackOnce(ctx, FSR_COLLECTION_KIND, String(pub?.result?.collection_uuid ?? ''), collection);
       const alertId = await seedAlert(ctx, 'gap-fail', 'Gap failed run: enrichment source', {
-        type: 'Malware', severity: 'Medium', source: 'Agent Lab EDR',
+        type: 'Malware', severity: 'Medium', source: 'EDR',
         description: 'A host reached a feed-flagged address. Enrichment for this alert is the step that failed on the last run.',
         sourceIp: '203.0.113.70',
       });

@@ -5,13 +5,17 @@
 import { execFileSync } from 'node:child_process';
 import { env } from 'docubot';
 import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
+import { claimBox, ownedDelete } from './owned';
 
-export const TRIGGER_PLAYBOOK = 'Agent Lab Severity Trigger';
-/** The name prefix the playbook's condition matches (and the test alerts carry). */
-export const TRIGGER_PREFIX = 'Agent Lab severity';
+export const TRIGGER_PLAYBOOK = 'Severity Escalation';
+/** The name prefix the playbook's condition matches (and the test alerts carry). One family on the box: no other lab uses it. */
+export const TRIGGER_PREFIX = 'Lateral movement';
+/** The test alerts the steps create: the first one starts the playbook, the second (after the break) must not. */
+export const TRIGGER_TEST = 'Lateral movement from hr-laptop-09';
+export const TRIGGER_TEST_2 = 'Lateral movement from hr-laptop-10';
 
 /** A seed copy for a step run alone: the same shape the agent writes in step 13. */
-const TRIGGER_YAML = `collection: Agent Lab
+const TRIGGER_YAML = `collection: SOC Automation
 visible: true
 playbooks:
   - name: ${TRIGGER_PLAYBOOK}
@@ -30,7 +34,7 @@ playbooks:
         record: "{{ vars.input.records[0]['@id'] }}"
         fields:
           severity: High
-          description: "Raised High by the Agent Lab severity playbook"
+          description: "Raised High by the severity escalation playbook"
         next: Done
       - name: Done
         type: end
@@ -42,13 +46,6 @@ from pyfsr import FortiSOAR
 c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
 cmd, name = sys.argv[1], sys.argv[2]
 rows = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20, "$relationships": "true"})["hydra:member"] if w.get("name") == name]
-if cmd == "remove":
-    # Permanently: a recycled playbook comes back on the next publish of the same name (see heartbeat.ts).
-    for w in rows:
-        c.records("workflows").delete(w["uuid"], hard=True)
-    left = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20})["hydra:member"] if w.get("name") == name]
-    print(json.dumps({"removed": len(rows), "left": len(left)}))
-    raise SystemExit(0)
 if len(rows) != 1:
     raise SystemExit(f"{len(rows)} playbooks named {name!r}")
 wf = rows[0]
@@ -87,8 +84,8 @@ export interface TriggerState {
   filters: Array<{ field: string | null; operator: string | null; value: unknown }>;
 }
 
-/** Start of the lab: no trigger playbook on the box (the agent writes it from the prompt). */
-export const removeTrigger = (): { removed: number; left: number } => py('remove', TRIGGER_PLAYBOOK);
+/** Start of the lab: the trigger playbook this run claimed is deleted (an unclaimed copy throws, nothing is deleted). */
+export const removeTrigger = (): void => ownedDelete('workflow', TRIGGER_PLAYBOOK);
 /** The playbook's current on-create condition (raises if the playbook is not on the box). */
 export const triggerState = (): TriggerState => py('state', TRIGGER_PLAYBOOK);
 /** Break: the condition's field changed from Name to Description (a no-op when it already reads Description). */
@@ -98,7 +95,10 @@ export const breakTrigger = (): { changed: number; filters: unknown[] } => py('b
 export function ensureTrigger(): void {
   let exists = true;
   try { triggerState(); } catch { exists = false; }
-  if (!exists) toolkit('publish_playbook', { yaml_text: TRIGGER_YAML });
+  if (!exists) {
+    toolkit('publish_playbook', { yaml_text: TRIGGER_YAML });
+    claimBox('workflow', TRIGGER_PLAYBOOK);
+  }
 }
 
 /** The test alerts' state: the names the lab's alerts carry and their severity as FortiSOAR shows it. */

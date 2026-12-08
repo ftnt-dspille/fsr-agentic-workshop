@@ -40,11 +40,11 @@ const SKIP_RECORD = SCRUB.record;
 test.describe.configure({ mode: 'serial' });
 
 const AGENT = 'workshop_hello_agent';
-const BEACON_ALERT = 'Agent Lab - Outbound beacon to known C2 range from 10-net host';
+const BEACON_ALERT = 'Outbound beacon to known C2 range from 10-net host';
 const AGENT_LABEL = 'Workshop Hello Agent';
 const EXAMPLES = path.join(__dirname, '..', '..', 'static', 'examples');
-const PLAYBOOK_COLLECTION = 'Agent Lab';
-const PLAYBOOK_NAME = process.env.DOCUBOT_AGENT_PLAYBOOK || 'Agent Lab - Invoke Hello Agent';
+const PLAYBOOK_COLLECTION = 'SOC Automation';
+const PLAYBOOK_NAME = process.env.DOCUBOT_AGENT_PLAYBOOK || 'Invoke Hello Agent';
 const DEFAULT_TOOL_ROWS = [
   'Approved activity', 'Change authorization', 'Detection quality', 'Historical baseline',
   'Asset criticality', 'Identity status', 'IOC reputation', 'Prior disposition', 'Endpoint behavior',
@@ -191,8 +191,8 @@ test('chapter 4 - build your own agent', async ({ gui, capture }) => {
     // The trace names the agent by its label.
     const reached = (trace: unknown) => /workshop_hello_agent|Workshop Hello Agent/.test(JSON.stringify(trace));
     const openTrace = async () => {
-      const alert = await findAlert(soar, /Agent Lab - Outbound beacon/i, { search: 'Agent Lab - Outbound beacon' });
-      expect(alert, 'seed the Agent Lab alerts first: tools/lab_setup.py seed').toBeTruthy();
+      const alert = await findAlert(soar, /Outbound beacon/i, { search: 'Outbound beacon' });
+      expect(alert, 'seed the demo alerts first: tools/lab_setup.py seed').toBeTruthy();
       await openAlertAiInvestigation(soar, alert!.id);
       // A finished investigation is read, not run again (ensureInvestigation reuses
       // done runs free, waits out a running one, starts only when not-run). The
@@ -239,7 +239,7 @@ test('chapter 4 - build your own agent', async ({ gui, capture }) => {
     const since = new Date().toISOString();
     const created = toolkit('create_record', {
       module: 'alerts',
-      data: { name: `Agent Lab hello test (${Date.now()})`, severity: 'Low', source: 'Agent Lab Workshop', description: 'route A check' },
+      data: { name: `Hello agent test (${Date.now()})`, severity: 'Low', source: 'EDR', description: 'route A check' },
     });
     const run = toolkit('wait_for_playbook_run', { playbook: PLAYBOOK_NAME, since, timeout: 180 });
     expect(run.status, 'the route-A run did not finish').toBe('finished');

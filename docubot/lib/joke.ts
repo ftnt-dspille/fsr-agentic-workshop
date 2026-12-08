@@ -5,17 +5,21 @@ import { execFileSync } from 'node:child_process';
 import { env } from 'docubot';
 import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
 import type { Allowed } from './approve';
+import { claimBox, ownedDelete } from './owned';
 
-export const JOKE_PLAYBOOK = 'Agent Lab Joke Alert';
+export const JOKE_PLAYBOOK = 'Dad Joke on Alerts';
 export const JOKE_CONNECTOR = 'dad-joke';
-export const JOKE_PREFIX = 'Agent Lab joke';
+export const JOKE_PREFIX = 'Phishing report';
+/** The test alerts the steps create: the first starts the playbook, the second (after the break) must not get a joke. */
+export const JOKE_TEST = 'Phishing report from sales-02';
+export const JOKE_TEST_2 = 'Phishing report from sales-03';
 /** The server the connector ships with (the configuration's value before the break). */
 export const JOKE_SERVER = 'https://icanhazdadjoke.com';
 /** The break: a host name that does not resolve (the .invalid TLD is reserved for this). */
 export const JOKE_BROKEN_SERVER = 'https://dad-joke.example.invalid';
 
 /** A seed copy for a step run alone: the same shape the agent writes in step 14. */
-const JOKE_YAML = `collection: Agent Lab
+const JOKE_YAML = `collection: SOC Automation
 visible: true
 playbooks:
   - name: ${JOKE_PLAYBOOK}
@@ -51,12 +55,6 @@ from pyfsr import FortiSOAR
 c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
 cmd, name = sys.argv[1], sys.argv[2]
 rows = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20})["hydra:member"] if w.get("name") == name]
-if cmd == "remove":
-    for w in rows:
-        c.records("workflows").delete(w["uuid"], hard=True)
-    left = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20})["hydra:member"] if w.get("name") == name]
-    print(json.dumps({"removed": len(rows), "left": len(left)}))
-    raise SystemExit(0)
 if cmd == "playbook":
     print(json.dumps({"present": len(rows)}))
     raise SystemExit(0)
@@ -86,10 +84,10 @@ function py(...args: string[]): any {
 
 export interface JokeConfig { config_id: string; name: string; server: string | null }
 
-/** Start of the lab: no joke playbook on the box (the agent writes it from the prompt). */
 /** The agent's own probe playbook (a test run of the connector before it publishes) goes too. */
-export const JOKE_PROBE = 'Agent Lab Joke Probe';
-export const removeJoke = (): { removed: number; left: number } => { py('remove', JOKE_PROBE); return py('remove', JOKE_PLAYBOOK); };
+export const JOKE_PROBE = 'Dad Joke Probe';
+/** Start of the lab: the joke playbook and probe this run claimed are deleted (an unclaimed copy throws, nothing is deleted). */
+export const removeJoke = (): void => { ownedDelete('workflow', JOKE_PROBE); ownedDelete('workflow', JOKE_PLAYBOOK); };
 export const jokeConfig = (): JokeConfig => py('config', JOKE_CONNECTOR);
 /** The break, or the restore: the configuration's server, saved the way the Connectors page saves it. */
 export const setJokeServer = (server: string): { config_id: string; server: string } => py('set-server', JOKE_CONNECTOR, server);
@@ -97,7 +95,10 @@ export const jokePlaybookPresent = (): boolean => py('playbook', JOKE_PLAYBOOK).
 
 /** Seed the playbook when the agent's copy is not on the box (a step run alone), keeping the agent's own copy otherwise. */
 export function ensureJoke(): void {
-  if (!jokePlaybookPresent()) toolkit('publish_playbook', { yaml_text: JOKE_YAML });
+  if (!jokePlaybookPresent()) {
+    toolkit('publish_playbook', { yaml_text: JOKE_YAML });
+    claimBox('workflow', JOKE_PLAYBOOK);
+  }
 }
 
 // The newest run of a playbook, as the box lists it (its pk orders the runs; status is FortiSOAR's word for the outcome).

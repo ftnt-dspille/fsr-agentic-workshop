@@ -1,5 +1,5 @@
 "use strict";
-// Chapter 8 captures: the Agent Lab playbook canvas (fsa08-02) and the run history of the
+// Chapter 8 captures: the Tag New Alerts playbook canvas (fsa08-02) and the run history of the
 // tagged alert (fsa08-03). The run-history navigation moved here from ui-captures.spec.js.
 // No FortiAI spend.
 const path = require("path");
@@ -20,9 +20,9 @@ test("08-playbook", async ({ playwright }) => {
   try {
     await page.goto(`${s.base}/playbooks`, { waitUntil: "domcontentloaded" });
     await settle(page);
-    await page.getByText("Agent Lab", { exact: false }).first().click();
+    await page.getByText("SOC Automation", { exact: false }).first().click();
     await settle(page);
-    await page.getByText("Tag Agent Lab Alerts", { exact: false }).first().click();
+    await page.getByText("Tag New Alerts", { exact: false }).first().click();
     await settle(page);
     await shotPanel(page, {
       chapter: "08-playbook",
@@ -35,13 +35,13 @@ test("08-playbook", async ({ playwright }) => {
     // fsa08-03: the Executed Playbook Logs graph for the oldest tagged alert.
     const tagged = await apiPost(api, "/api/query/alerts", {
       logic: "AND",
-      filters: [{ field: "name", operator: "like", value: "Agent Lab - suspicious login%" }],
+      filters: [{ field: "name", operator: "like", value: "Suspicious login%" }],
     });
     const alert8 = [...(tagged["hydra:member"] || [])].sort((a, b) => String(a.createDate).localeCompare(String(b.createDate)))[0];
     expect(alert8, "stage the chapter 8 alert first (the chapter 8 proof spec)").toBeTruthy();
     await page.setViewportSize({ width: 1440, height: 900 });
     await alertDetail.openDetail(page, s.base, "alerts", alert8.uuid);
-    await alertDetail.openPlaybookLogs(page, { historical: true, select: "Tag Agent Lab" });
+    await alertDetail.openPlaybookLogs(page, { historical: true, select: "Tag New Alerts" });
     await shotPanel(page, {
       chapter: "08-playbook",
       id: "fsa08-03-run-history",

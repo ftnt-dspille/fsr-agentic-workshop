@@ -10,7 +10,7 @@ description: "A presenter talk track for the AI investigation: the words to say 
 
 The hardest part of this feature is not running it. It is explaining it to someone who has heard "AI" oversold. This page is a talk track: for each idea, the line to say and the screen to show. Every claim here maps to something you can click on your own box, so you are never describing a diagram -- you are pointing at the real thing.
 
-Run one investigation first (the previous page) so a finished run is on screen before you start. Open the alert **Agent Lab - beaconing from web-server-01** and keep it in front of you.
+Run one investigation first (the previous page) so a finished run is on screen before you start. Open the alert **Beaconing from web-server-01** and keep it in front of you.
 
 ## 1. Open with the frame
 

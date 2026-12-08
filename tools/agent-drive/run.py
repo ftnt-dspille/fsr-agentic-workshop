@@ -85,7 +85,7 @@ MANIFEST: dict[str, dict] = {
     },
     "07-users-modules-records/01-bulk-triage#1": {
         "calls": ["query_records", "update_record"], "confirm_ok": [],
-        "answer": ["Agent Lab"],
+        "answer": ["Tag New Alerts"],
         "effect": ("07-users-modules-records.spec.js", ["fsa07-01-bulk-triage"]),
     },
     "07-users-modules-records/02-create-a-module#1": {
@@ -106,7 +106,7 @@ MANIFEST: dict[str, dict] = {
     },
     "08-playbook/01-author-and-publish#1": {
         "calls": ["compile_playbook_yaml"], "confirm_ok": [], "forbid": ["publish_playbook"],
-        "answer": ["Tag Agent Lab Alerts"],
+        "answer": ["Tag New Alerts"],
         "effect": ("08-playbook.spec.js", ["fsa08-01-compile-yaml"]),
     },
     "08-playbook/01-author-and-publish#2": {
@@ -653,7 +653,7 @@ def reset_lab_before_run(env_file: str | None) -> None:
 
     _run("reset_lab.py", ["--yes"], "reset")
     # Reset removes the demo fixture alerts too; re-seed them so the triage and
-    # agent-led chapters have the Open "Agent Lab" alerts they expect. Idempotent.
+    # agent-led chapters have the Open demo alerts they expect. Idempotent.
     _run("lab_setup.py", ["seed"], "seed")
 
 

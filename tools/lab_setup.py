@@ -37,10 +37,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import owned_ledger  # tools/owned_ledger.py: what a run created (cleanup deletes only those)
+
 # ---------------------------------------------------------------------------
 # What the labs need. Change these in one place.
 
-ALERT_NAME_PREFIX = "Agent Lab - "  # reset_lab.py removes alerts with this prefix; matches the chapters' "Agent Lab - ..." names
+# Demo alerts carry plain, job-like names (no tag prefix). Cleanup never finds them by name: a seed claims each alert it
+# creates in the ownership ledger (owned_ledger.py), and the reset and owned-delete verbs delete only claimed ids.
+# BOX keys the ledger per box (FSR_BASE_URL); main() sets it.
+BOX = owned_ledger.box_key(os.environ.get("FSR_BASE_URL"))
 
 # Repeatable lab artifacts. These are the same files students download and import
 # (the "working version"); the seeders below install them so a rerun is one
@@ -83,7 +88,7 @@ DEMO_ALERTS: list[dict[str, Any]] = [
         # The AI-investigation subject for chapters 3 and 10. The name and the C2
         # address match what those chapters search for and assert on; keep them in
         # step if you rename it.
-        "name": "beaconing from web-server-01",
+        "name": "Beaconing from web-server-01",
         "type": "Malware",
         "severity": "High",
         "source": "Firewall",
@@ -159,7 +164,7 @@ INVESTIGATION_ALERTS: list[dict[str, Any]] = [
         "name": "C2 callback from dev-laptop-12",
         "type": "Malware",
         "severity": "High",
-        "source": "Agent Lab EDR",
+        "source": "EDR",
         "description": "Repeated outbound HTTPS connections to an address in a "
                        "feed-flagged range, from a developer laptop.",
         "sourceIp": "203.0.113.120",
@@ -177,7 +182,7 @@ INVESTIGATION_ALERTS: list[dict[str, Any]] = [
         "name": "C2 callback from dev-laptop-13",
         "type": "Malware",
         "severity": "High",
-        "source": "Agent Lab EDR",
+        "source": "EDR",
         "description": "Repeated outbound HTTPS connections to an address in a "
                        "feed-flagged range, from a developer laptop. No raw event attached.",
         "sourceIp": "203.0.113.122",
@@ -309,32 +314,35 @@ def matching(recs, field: str, op: str, value: str):
     return recs.iterate(recs.where_body(f"{field} {op} '{value}'"), raw=True)
 
 
-def existing_alert_names(client) -> set[str]:
-    out: set[str] = set()
-    for rec in matching(client.records("alerts"), "name", "~", ALERT_NAME_PREFIX):
-        name = rec.get("name") or ""
-        if name.startswith(ALERT_NAME_PREFIX):
-            out.add(name)
-    return out
+def alerts_named(client, name: str) -> list[dict]:
+    """Alerts whose name is exactly ``name``. Exact match only: a name is never a delete key."""
+    return [r for r in matching(client.records("alerts"), "name", "=", name) if r.get("name") == name]
+
+
+def existing_alert_names(client, names: list[str]) -> set[str]:
+    return {n for n in names if alerts_named(client, n)}
 
 
 def cmd_seed(client, specs: list[dict[str, Any]] | None = None) -> int:
-    have = existing_alert_names(client)
+    specs = DEMO_ALERTS if specs is None else specs
+    have = existing_alert_names(client, [s["name"] for s in specs])
     created = skipped = failed = 0
-    for spec in (DEMO_ALERTS if specs is None else specs):
-        full = ALERT_NAME_PREFIX + spec["name"]
-        if full in have:
-            print(f"skip (exists): {full}")
+    for spec in specs:
+        name = spec["name"]
+        if name in have:
+            print(f"skip (exists): {name}")
             skipped += 1
             continue
-        payload = dict(spec, name=full)
         try:
-            client.alerts.create(resolve_picklists=True, **payload)
-            print(f"created: {full}")
+            client.alerts.create(resolve_picklists=True, **spec)
+            print(f"created: {name}")
             created += 1
         except Exception as exc:  # keep going; report at the end
-            print(f"FAILED: {full}: {exc}")
+            print(f"FAILED: {name}: {exc}")
             failed += 1
+            continue
+        for r in alerts_named(client, name):  # the name was free before this create, so these are this seed's
+            owned_ledger.claim(BOX, "alert", str(r.get("uuid")), name)
     print(f"\nseed: {created} created, {skipped} already present, {failed} failed")
     return 1 if failed else 0
 
@@ -455,7 +463,7 @@ def cmd_approved_backup(client, clear: bool = False) -> int:
 # The chapter 3 subjects. The box runs up to three investigations at once, so
 # starting them together before the specs walk the pages cuts the chapter's wait
 # to roughly the slowest single run.
-CH3_SUBJECTS = ["beaconing from web-server-01"] + [s["name"] for s in INVESTIGATION_ALERTS]
+CH3_SUBJECTS = ["Beaconing from web-server-01"] + [s["name"] for s in INVESTIGATION_ALERTS]
 BENIGN_SUBJECT = INVESTIGATION_ALERTS[0]["name"]
 
 
@@ -469,7 +477,7 @@ def cmd_start_investigations(client) -> int:
     """Start an AI investigation on every chapter 3 alert that has none (no waiting)."""
     started = 0
     for name in CH3_SUBJECTS:
-        full = ALERT_NAME_PREFIX + name
+        full = name
         alert = oldest_alert(client, full)
         if alert is None:
             print(f"missing: {full} (run prepare first)")
@@ -615,45 +623,51 @@ def cmd_lab_records(client) -> int:
 # reset-alerts (ch7: bulk triage starts from exactly the seeded demo set, Open)
 
 def cmd_reset_alerts(client) -> int:
-    """Return the "Agent Lab" alerts to the seeded demo set, every one Open.
+    """Return the demo alerts to the seeded set, every one Open. Deletes only the alerts a run claimed.
 
-    Earlier chapters and reruns leave extra alerts behind (ch2's orientation
-    alert, ch7 markers, duplicate seeds). Deletes every alert whose name starts
-    with "Agent Lab" and is not a demo alert, keeps the OLDEST copy of each demo
-    alert (the one earlier chapters investigated) and deletes the rest, seeds any
-    that are missing, then sets the demo alerts' status to Open.
+    An alert this ledger does not hold is someone else's (an earlier chapter's copy, or a hand-made one): it is left alone,
+    and a demo name with no claimed copy is reported, never deleted. The first claimed copy of each demo alert is kept
+    (the one earlier chapters investigated); other claimed copies go.
     """
-    demo = {ALERT_NAME_PREFIX + s["name"] for s in DEMO_ALERTS}
-    rows = [r for r in matching(client.records("alerts"), "name", "~", "Agent Lab")
-            if (r.get("name") or "").startswith("Agent Lab")]
-    rows.sort(key=lambda r: r.get("createDate") or 0)
+    demo = [s["name"] for s in DEMO_ALERTS]
+    claimed = {r["id"]: r for r in owned_ledger.owned(BOX, "alert")}
+    failed = 0
     kept: dict[str, dict] = {}
     doomed: list[dict] = []
-    for r in rows:
-        name = r.get("name") or ""
-        if name in demo and name not in kept:
-            kept[name] = r
-        else:
-            doomed.append(r)
-    failed = 0
+    for name in sorted({r["name"] for r in claimed.values()}):
+        for r in sorted(alerts_named(client, name), key=lambda r: r.get("createDate") or 0):
+            if str(r.get("uuid")) not in claimed:
+                print(f"left alone (no run claimed it): {name}")
+                continue
+            if name in demo and name not in kept:
+                kept[name] = r
+            else:
+                doomed.append(r)
     for r in doomed:
         try:
             client.records("alerts").delete(r["uuid"], hard=True)
+            owned_ledger.forget(BOX, "alert", str(r["uuid"]))
             print(f"deleted: {r.get('name')}")
         except Exception as exc:
             print(f"FAILED delete: {r.get('name')}: {exc}")
             failed += 1
-    if len(kept) < len(demo) and cmd_seed(client):
+    if any(n not in kept for n in demo) and cmd_seed(client):
         failed += 1
+    for n in demo:
+        if not any(str(r.get("uuid")) in claimed for r in alerts_named(client, n)):
+            print(f"NOT RESET: demo alert {n!r} is on the box but no run claimed it. The reset never deletes it: remove it by hand.")
+            failed += 1
     alerts = client.records("alerts")
-    for r in matching(alerts, "name", "~", ALERT_NAME_PREFIX):
-        if (r.get("name") or "") in demo:
+    for name in demo:
+        for r in alerts_named(client, name):
+            if str(r.get("uuid")) not in claimed:
+                continue
             try:
-                spec = next(d for d in DEMO_ALERTS if ALERT_NAME_PREFIX + d["name"] == r.get("name"))
+                spec = next(d for d in DEMO_ALERTS if d["name"] == name)
                 # Restore the seeded description too: a playbook may have edited it.
                 alerts.update(r["uuid"], {"status": "Open", "description": spec["description"]})
             except Exception as exc:
-                print(f"FAILED reopen: {r.get('name')}: {exc}")
+                print(f"FAILED reopen: {name}: {exc}")
                 failed += 1
     print(f"reset-alerts: {len(doomed)} removed, {len(demo)} demo alerts Open, {failed} failed")
     return 1 if failed else 0
@@ -664,6 +678,9 @@ def cmd_reset_alerts(client) -> int:
 
 def cmd_delete_records(client, module: str, field: str, value: str) -> int:
     """Delete every record in `module` whose `field` equals `value` (exact).
+
+    TODO(ledger): name-based. Chapters 1-6, 9 and 10 still call it; chapters 7, 8, 11 and 12 use owned-records and
+    owned-delete instead. Move the remaining callers to the ledger before relying on this in a shared box.
 
     A page that asks the agent to create a named record would otherwise add a
     duplicate on every rerun. A no-op when none match. Hard delete: a soft-deleted
@@ -680,6 +697,9 @@ def cmd_delete_records(client, module: str, field: str, value: str) -> int:
 
 def cmd_delete_prefix(client, module: str, field: str, prefix: str) -> int:
     """Delete every record in `module` whose `field` starts with `prefix`.
+
+    TODO(ledger): name-based, like delete-records. Chapter 10's incident pre-clean still calls it; chapters 7, 8, 11 and
+    12 use owned-delete. Do not use it for a new step.
 
     For pages where the agent names its own test records under a prefix. Hard
     delete, as in cmd_delete_records.
@@ -723,11 +743,112 @@ def cmd_reset_connector(client, name: str) -> int:
 
 
 # ---------------------------------------------------------------------------
+# ownership ledger verbs (chapters 7, 8, 11, 12): claim what a run created, delete only what is claimed
+
+def _live(client, kind: str, name: str, prefix: bool) -> list[dict]:
+    """The objects of `kind` on the box whose name is `name` (or starts with it): id, name and created time if known."""
+    if kind in ("alert", "workflow"):
+        recs = client.records("alerts" if kind == "alert" else "workflows")
+        rows = [{"id": str(r.get("uuid")), "name": r.get("name") or "", "created": r.get("createDate")}
+                for r in matching(recs, "name", "~" if prefix else "=", name)]
+    elif kind == "collection":
+        rows = [{"id": str(c.get("uuid")), "name": c.get("name") or "", "created": c.get("createDate")}
+                for c in client.workflow_collections.list()]
+    elif kind == "schedule":
+        rows = [{"id": t.get("name") or "", "name": t.get("name") or "", "created": t.get("createDate")}
+                for t in client.schedules.list()]
+    elif kind == "module":
+        rows = [{"id": m.get("plural") or "", "name": m.get("plural") or "", "created": None} for m in client.modules.list()]
+    else:
+        raise SystemExit(f"unknown kind {kind!r}")
+    return [r for r in rows if r["name"] and (r["name"].startswith(name) if prefix else r["name"] == name)]
+
+
+def _delete_one(client, kind: str, obj_id: str) -> None:
+    if kind == "alert":
+        client.records("alerts").delete(obj_id, hard=True)
+    elif kind == "workflow":
+        client.records("workflows").delete(obj_id, hard=True)
+    elif kind == "collection":
+        client.workflow_collections.delete(obj_id, hard=True)
+    elif kind == "schedule":
+        client.schedules.delete(obj_id)
+    elif kind == "module":
+        recs = client.records(obj_id)
+        uuids = [r.get("uuid") for r in recs.iterate(raw=True) if r.get("uuid")]
+        if uuids:
+            recs.delete_many(uuids, hard=True)
+        client.modules_admin.delete_module(obj_id)
+
+
+def cmd_claim(client, kind: str, name: str, prefix: bool, since: str | None) -> int:
+    """Claim the objects of `kind` named `name` (or prefixed by it) that this step made. Run right after the step's create.
+
+    A step first clears its leftovers with owned-delete, which refuses unclaimed matches, so every match here is this
+    step's. With --since, an object whose createDate is older than the step's start is skipped.
+    """
+    from datetime import datetime
+    start = datetime.fromisoformat(since.replace("Z", "+00:00")) if since else None
+    claimed = 0
+    for row in _live(client, kind, name, prefix):
+        if start and row["created"]:
+            made = datetime.fromisoformat(str(row["created"]).replace("Z", "+00:00"))
+            if made.tzinfo is None:
+                made = made.replace(tzinfo=start.tzinfo)
+            if made < start:
+                continue
+        if owned_ledger.claim(BOX, kind, row["id"], row["name"]):
+            claimed += 1
+            print(f"claimed {kind}: {row['name']} ({row['id']})")
+    print(f"claim {kind} {name!r}: {claimed} new")
+    return 0
+
+
+def cmd_owned_delete(client, kind: str, name: str, prefix: bool) -> int:
+    """Delete the claimed objects of `kind` named `name` (or prefixed by it). Refuses, deleting nothing, when an unclaimed
+    object matches: that one is someone else's and the step stops so a person can decide."""
+    claimed = {r["id"] for r in owned_ledger.owned(BOX, kind)}
+    live = _live(client, kind, name, prefix)
+    foreign = [r for r in live if r["id"] not in claimed]
+    if foreign:
+        for r in foreign:
+            print(f"REFUSED: {kind} {r['name']!r} is on the box and no run claimed it. Nothing was deleted; remove it by hand.")
+        return 1
+    failed = 0
+    for r in live:
+        try:
+            _delete_one(client, kind, r["id"])
+            owned_ledger.forget(BOX, kind, r["id"])
+            print(f"deleted {kind}: {r['name']}")
+        except Exception as exc:
+            print(f"FAILED delete {kind} {r['name']}: {exc}")
+            failed += 1
+    gone = {r["id"] for r in live}
+    for row in owned_ledger.owned(BOX, kind):   # claimed, matched by name, already gone from the box
+        if owned_ledger.matches(row["name"], name, prefix) and row["id"] not in gone:
+            owned_ledger.forget(BOX, kind, row["id"])
+    left = _live(client, kind, name, prefix)
+    if left or failed:
+        print(f"owned-delete {kind} {name!r}: still present: {[r['name'] for r in left]}, {failed} failed")
+        return 1
+    print(f"owned-delete {kind} {name!r}: {len(live)} removed, none left")
+    return 0
+
+
+def cmd_owned_records(client, module: str, field: str, value: str) -> int:
+    """Delete the records of a module a run claimed, where field equals value. An unclaimed module is refused."""
+    if not any(r["id"] == module for r in owned_ledger.owned(BOX, "module")):
+        print(f"REFUSED: module {module!r} was not created by a run (not in the ledger); its records are not touched.")
+        return 1
+    return cmd_delete_records(client, module, field, value)
+
+
+# ---------------------------------------------------------------------------
 # check
 
 # code-snippet (ch8: a Python code step fails at run time without a configuration)
 
-CODE_SNIPPET_CONFIG = "Agent Lab"
+CODE_SNIPPET_CONFIG = "Default Code Snippet"
 
 
 def cmd_code_snippet(client) -> int:
@@ -832,12 +953,11 @@ def cmd_prepare(client) -> int:
 
 def cmd_check(client) -> int:
     print("connection: ok" if client else "connection: FAILED")
-    have = existing_alert_names(client)
-    present = sum(1 for spec in DEMO_ALERTS if ALERT_NAME_PREFIX + spec["name"] in have)
+    have = existing_alert_names(client, [spec["name"] for spec in DEMO_ALERTS])
+    present = sum(1 for spec in DEMO_ALERTS if spec["name"] in have)
     print(f"demo alerts: {present}/{len(DEMO_ALERTS)} present")
     for spec in DEMO_ALERTS:
-        full = ALERT_NAME_PREFIX + spec["name"]
-        print(f"  [{'x' if full in have else ' '}] {spec['name']}")
+        print(f"  [{'x' if spec['name'] in have else ' '}] {spec['name']}")
     if present < len(DEMO_ALERTS):
         print("  -> run: python3 tools/lab_setup.py seed")
     try:
@@ -915,7 +1035,15 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("code-snippet", help="turn on Custom Code Execution and give code-snippet a default configuration (idempotent)")
     sub.add_parser("autonomy-policy", help="seed the ch03 shadow autonomy policy so the Monitor's autonomy tab lists approved actions (idempotent)")
     sub.add_parser("grant", help="union workshop rights onto the key's role (needs admin creds)")
-    sub.add_parser("reset-alerts", help="return the Agent Lab alerts to the demo set, all Open")
+    sub.add_parser("reset-alerts", help="return the demo alerts to the seeded set, all Open (deletes only claimed alerts)")
+    cl = sub.add_parser("claim", help="claim the objects a step created (ledger); --prefix for a name prefix, --since for createDate >= ISO time")
+    cl.add_argument("kind", choices=owned_ledger.KINDS); cl.add_argument("name")
+    cl.add_argument("--prefix", action="store_true"); cl.add_argument("--since")
+    od = sub.add_parser("owned-delete", help="delete the claimed objects of a kind named (or prefixed) NAME; refuses unclaimed matches")
+    od.add_argument("kind", choices=owned_ledger.KINDS); od.add_argument("name")
+    od.add_argument("--prefix", action="store_true")
+    orc = sub.add_parser("owned-records", help="delete records of a module a run claimed (exact field value)")
+    orc.add_argument("module"); orc.add_argument("field"); orc.add_argument("value")
     ab = sub.add_parser("approved-backup", help="fill the APPROVED_BACKUP_SYSTEM org-context record for the chapter 3 re-run (idempotent)")
     ab.add_argument("--clear", action="store_true", help="put the shipped placeholder back")
     sub.add_parser("start-investigations", help="start AI investigations on the chapter 3 alerts that have none, without waiting (spends AI tokens)")
@@ -929,6 +1057,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     env = resolve_env(args)
+    global BOX
+    BOX = owned_ledger.box_key(env.get("FSR_BASE_URL") or os.environ.get("FSR_BASE_URL"))
     if args.cmd == "grant":
         client = build_client(env, require_admin=True)
         return cmd_grant(client, env)
@@ -949,6 +1079,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_lab_records(client)
     if args.cmd == "delete-records":
         return cmd_delete_records(client, args.module, args.field, args.value)
+    if args.cmd == "claim":
+        return cmd_claim(client, args.kind, args.name, args.prefix, args.since)
+    if args.cmd == "owned-delete":
+        return cmd_owned_delete(client, args.kind, args.name, args.prefix)
+    if args.cmd == "owned-records":
+        return cmd_owned_records(client, args.module, args.field, args.value)
     if args.cmd == "delete-prefix":
         return cmd_delete_prefix(client, args.module, args.field, args.prefix)
     if args.cmd == "reset-alerts":

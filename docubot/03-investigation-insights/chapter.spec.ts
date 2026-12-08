@@ -27,7 +27,7 @@ import { anyStepSelected, shouldRunStep } from 'docubot';
 test.describe.configure({ mode: 'serial' });
 
 const SPEND = env.flag('SPEND_AI');
-const ALERT_RE = /Agent Lab - beaconing/i;
+const ALERT_RE = /Beaconing from web-server-01/i;
 // Mask only truly sensitive values (the lab URL is caught by the scrub backstop).
 // On-screen dates are legitimate content, so the scan skips date-or-time; it still
 // refuses a real lab IP, hostname, key or sensitive term.
@@ -52,7 +52,7 @@ const SKIP_RECORD = SCRUB.record;
 
 test('chapter 3 - investigation', async ({ gui, capture }) => {
   test.setTimeout(30 * 60 * 1000);
-  // CONFIGURE: seed the demo alerts (incl. "Agent Lab - beaconing from
+  // CONFIGURE: seed the demo alerts (incl. "Beaconing from web-server-01 from
   // web-server-01", this chapter's subject) when asked. Idempotent.
   if (env.flag('DOCUBOT_SEED')) await test.step('configure: seed prerequisites', async () => { labSeed('seed'); });
   // Skip the whole test (and its paid run) when --only selects none of its steps.
@@ -61,7 +61,7 @@ test('chapter 3 - investigation', async ({ gui, capture }) => {
 
   // Reruns (and chapter 10) leave same-named copies; the seeded one is the oldest.
   await openAlertRecord(soar, ALERT_RE, {
-    search: 'Agent Lab - beaconing', oldest: true, tab: null, detailTab: 'AI Investigation',
+    search: 'Beaconing from web-server-01', oldest: true, tab: null, detailTab: 'AI Investigation',
     hint: 'stage the chapter 3 lab alert first: tools/lab_setup.py seed',
   });
 

@@ -10,7 +10,7 @@ fsa08_02_publish_playbook:
     caption: "Part 2 of 2"
 ---
 
-A playbook is automation that runs on its own, every time, without you or an agent. Here you describe one in plain words: every new lab alert gets a note added to its description. The agent writes the playbook, checks it for mistakes on your laptop, and only then puts it on the box.
+A playbook is automation that runs on its own, every time, without you or an agent. Here you describe one in plain words: every new suspicious-login alert gets a note added to its description. The agent writes the playbook, checks it for mistakes on your laptop, and only then puts it on the box.
 
 You do not need to know the playbook format. The toolkit carries it, and the agent reads it when it needs to.
 
@@ -19,11 +19,11 @@ You do not need to know the playbook format. The toolkit carries it, and the age
 Give your agent this prompt:
 
 ```text
-I want every new alert whose name starts with "Agent Lab" to get a line
-added to the end of its description: "Triaged automatically by the Agent Lab
-playbook". Keep the text that is already there. Make it a playbook called
-"Tag Agent Lab Alerts" in a collection called "Agent Lab". Show me what you
-will build and check it for mistakes, but do not put it on the box yet.
+I want every new alert whose name starts with "Suspicious login" to get a line
+added to the end of its description: "Triaged automatically by the Tag New
+Alerts playbook". Keep the text that is already there. Make it a playbook
+called "Tag New Alerts" in a collection called "SOC Automation". Show me what
+you will build and check it for mistakes, but do not put it on the box yet.
 ```
 
 <!-- step: fsa08-01-compile-yaml -->
@@ -51,10 +51,10 @@ The agent shows you the playbook it wrote: a trigger that fires when an alert is
 
 {{% expand "What the playbook looks like (you do not type this)" %}}
 ```yaml
-collection: Agent Lab
+collection: SOC Automation
 visible: true
 playbooks:
-  - name: Tag Agent Lab Alerts
+  - name: Tag New Alerts
     steps:
       - name: On Alert Created
         type: start_on_create
@@ -64,14 +64,14 @@ playbooks:
           filters:
             - field: name
               op: like
-              value: "Agent Lab%"
+              value: "Suspicious login%"
         next: Tag Alert
       - name: Tag Alert
         type: update_record
         module: alerts
         record: "{{ vars.input.records[0]['@id'] }}"
         fields:
-          description: "{{ vars.input.records[0].description | default('', true) }} Triaged automatically by the Agent Lab playbook"
+          description: "{{ vars.input.records[0].description | default('', true) }} Triaged automatically by the Tag New Alerts playbook"
         next: Done
       - name: Done
         type: end
@@ -112,7 +112,7 @@ Send the second prompt in the same FortiAgent chat. FortiAgent asks with an appr
 {{% /tab %}}
 {{% /tabs %}}
 
-**Check it in FortiSOAR:** open **Playbooks** in the left navigation. Open the "Agent Lab" collection, then "Tag Agent Lab Alerts". The canvas shows three steps, starting with the on-create trigger.
+**Check it in FortiSOAR:** open **Playbooks** in the left navigation. Open the "SOC Automation" collection, then "Tag New Alerts". The canvas shows three steps, starting with the on-create trigger.
 
 <!-- capture: fsa08-02-publish-playbook-canvas -->
 ![fsa08-02-publish-playbook-canvas](fsa08-02-publish-playbook-canvas.png?height=600px)

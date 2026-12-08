@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """LIVE TOOL. DESTRUCTIVE. Run by the lab owner, never by CI or an agent.
 
-Removes everything the workshop created on a FortiSOAR box, identified by the
-``agentlab_`` prefix or the "Agent Lab" collection name:
+Removes what the workshop's runs created on a FortiSOAR box. Objects are found through the ownership ledger
+(tools/owned_ledger.py, written when a step creates them), never by name prefix: an object a run did not claim is
+left alone and listed as such.
 
-    users                 email starts with "agentlab_"        -> deactivated (pyfsr has no user delete)
-    modules               name "agentlab" or "agentlab_*"      -> records purged, then module deleted
-    playbook collections  name starts with "Agent Lab"         -> collection deleted (hard)
-    schedules             name starts with "agentlab_" or "Agent Lab" -> deleted
-    connectors            the lab connectors (CONNECTORS), if installed -> uninstalled
-    dashboards            name in DASHBOARD_NAMES (e.g. "Workshop Verdicts") -> removed
+    modules               claimed modules                       -> records purged, then module deleted
+    playbook collections  claimed collections                   -> collection deleted (hard)
+    schedules             claimed schedules                     -> deleted
+    alerts                claimed alerts (demo set and test alerts) -> deleted (hard)
+    users                 TODO(ledger): still by email prefix "agentlab_" (chapter 6 makes them; not claimed yet)
+    connectors            TODO(ledger): CONNECTORS by name (chapter 9); not claimed yet
+    dashboards            TODO(ledger): DASHBOARD_NAMES by displayName (chapter 3); not claimed yet
 
 Modes
 -----
@@ -37,15 +39,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-MODULE_PREFIX = "agentlab_"
-MODULE_EXACT = "agentlab"
+import owned_ledger  # tools/owned_ledger.py
+from lab_setup import _live  # same tools/ directory: the live objects of a kind, by exact name
+
+# TODO(ledger): users are still matched by this email prefix (chapter 6 creates them and does not claim them yet).
 USER_EMAIL_PREFIX = "agentlab_"
-COLLECTION_PREFIX = "Agent Lab"
-# Dashboards the labs build in the widget builder (chapter 3). A dashboard is a view
-# template stored at /api/3/dashboard, so it is matched by its displayName.
+# TODO(ledger): chapter 3 creates this dashboard; it is matched by displayName until chapter 3 claims it.
 DASHBOARD_NAMES = ("Workshop Verdicts",)
-ALERT_NAME_PREFIX = "Agent Lab"  # seeded demo alerts ("Agent Lab - ...") and the agent's own test alerts ("Agent Lab crit/ioc/sweep/...")
-SCHEDULE_PREFIXES = ("agentlab_", "Agent Lab")
+BOX = owned_ledger.box_key(os.environ.get("FSR_BASE_URL"))
 # Connectors the labs install (ch9): the one the student builds+installs, and the
 # one installed from the Content Hub. Uninstalling them lets the build/install
 # chapters run a clean deploy instead of hitting "same name is already active".
@@ -120,35 +121,39 @@ def collect_plan(client) -> Plan:
         if email.lower().startswith(USER_EMAIL_PREFIX):
             plan.users.append({"uuid": person.get("uuid"), "email": email})
 
-    for mod in client.modules.list():
-        name = mod.get("plural") or ""
-        if name == MODULE_EXACT or name.startswith(MODULE_PREFIX):
+    # The ledger decides: only objects a run claimed are planned. An unclaimed object is never deleted here.
+    for row in owned_ledger.owned(BOX, "module"):
+        if any(m.get("plural") == row["id"] for m in client.modules.list()):
             try:
-                uuids = [r.get("uuid") for r in client.records(name).iterate(raw=True) if r.get("uuid")]
+                uuids = [r.get("uuid") for r in client.records(row["id"]).iterate(raw=True) if r.get("uuid")]
             except Exception as exc:
                 # A half-published module can 500 on record listing. Still try to
                 # delete it (delete_module drops the table), just with no purge.
-                print(f"WARN: cannot list records for module {name}: {exc}; will attempt delete anyway")
+                print(f"WARN: cannot list records for module {row['id']}: {exc}; will attempt delete anyway")
                 uuids = []
-            plan.modules.append({"name": name, "records": uuids})
+            plan.modules.append({"name": row["id"], "records": uuids})
 
-    for col in client.workflow_collections.list():
-        name = col.get("name") or ""
-        if name.startswith(COLLECTION_PREFIX):
-            plan.collections.append({"uuid": col.get("uuid"), "name": name})
+    for row in owned_ledger.owned(BOX, "collection"):
+        live = [c for c in client.workflow_collections.list() if str(c.get("uuid")) == row["id"]]
+        if live:
+            plan.collections.append({"uuid": row["id"], "name": row["name"]})
 
-    for task in client.schedules.list():
-        name = task.get("name") or ""
-        if name.startswith(SCHEDULE_PREFIXES):
-            plan.schedules.append(name)
+    for row in owned_ledger.owned(BOX, "schedule"):
+        if any(t.get("name") == row["id"] for t in client.schedules.list()):
+            plan.schedules.append(row["id"])
 
-    # Filter on the server (a production tenant holds tens of thousands of alerts); startswith stays the backstop.
-    alerts = client.records("alerts")
-    for alert in alerts.iterate(alerts.where_body(f"name ~ '{ALERT_NAME_PREFIX}'"), raw=True):
-        name = alert.get("name") or ""
-        if name.startswith(ALERT_NAME_PREFIX):
-            plan.alerts.append({"uuid": alert.get("uuid"), "name": name})
+    for row in owned_ledger.owned(BOX, "alert"):
+        if any(str(r.get("uuid")) == row["id"] for r in _live(client, "alert", row["name"], prefix=False)):
+            plan.alerts.append({"uuid": row["id"], "name": row["name"]})
 
+    # TODO(ledger): connectors (chapter 9) are still matched by name; no run claims them yet.
+    for name in CONNECTORS:
+        try:
+            version = client.connectors.resolve_version(name)
+        except Exception:  # resolve can raise on an odd state; treat as not installed
+            version = None
+        if version:
+            plan.connectors.append({"name": name, "version": version})
     for dash in client.get("/api/3/dashboard", {"$limit": 500}).get("hydra:member", []):
         if dash.get("displayName") in DASHBOARD_NAMES:
             plan.dashboards.append({"uuid": dash.get("uuid"), "name": dash.get("displayName")})
@@ -294,6 +299,7 @@ def execute(client, plan: Plan) -> int:
             for batch in chunks(mod["records"], DELETE_CHUNK):
                 client.records(mod["name"]).delete_many(batch, hard=True)
             client.modules_admin.delete_module(mod["name"])
+            owned_ledger.forget(BOX, "module", mod["name"])
             print(f"deleted module {mod['name']}")
         except Exception as exc:
             failures += 1
@@ -302,6 +308,7 @@ def execute(client, plan: Plan) -> int:
     for col in plan.collections:
         try:
             client.workflow_collections.delete(col["uuid"], hard=True)
+            owned_ledger.forget(BOX, "collection", col["uuid"])
             print(f"deleted playbook collection {col['name']}")
         except Exception as exc:
             failures += 1
@@ -310,6 +317,7 @@ def execute(client, plan: Plan) -> int:
     for name in plan.schedules:
         try:
             client.schedules.delete(name)
+            owned_ledger.forget(BOX, "schedule", name)
             print(f"deleted schedule {name}")
         except Exception as exc:
             failures += 1
@@ -318,7 +326,9 @@ def execute(client, plan: Plan) -> int:
     if plan.alerts:
         try:
             client.records("alerts").delete_many([a["uuid"] for a in plan.alerts], hard=True)
-            print(f"deleted {len(plan.alerts)} demo alert(s)")
+            for a in plan.alerts:
+                owned_ledger.forget(BOX, "alert", a["uuid"])
+            print(f"deleted {len(plan.alerts)} claimed alert(s)")
         except Exception as exc:
             failures += 1
             print(f"FAILED demo alerts: {exc}")
@@ -345,6 +355,9 @@ def execute(client, plan: Plan) -> int:
 
 def restore_agent_mcp_servers(client) -> None:
     """Give every "Agent Lab..." agent configuration the default MCP servers back.
+
+    TODO(ledger): this matches agent configurations by the name prefix "Agent Lab" (chapter 5 saves them and claims nothing).
+    It changes settings and deletes nothing; move it to the ledger when chapter 5 claims its configuration.
 
     Chapter 5 saves a custom configuration on Alert Investigation. A custom
     configuration replaces the default server list, so a grant that drops SOC
@@ -378,7 +391,7 @@ def restore_agent_mcp_servers(client) -> None:
         print(f"restored default MCP servers on agent {name} ({cfg.get('name')})")
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="LIVE, DESTRUCTIVE: remove the agentlab_ workshop objects from a FortiSOAR box.")
+    ap = argparse.ArgumentParser(description="LIVE, DESTRUCTIVE: remove the objects the workshop's runs created (ledger) from a FortiSOAR box.")
     ap.add_argument("--check-only", action="store_true", help="report what exists and change nothing")
     ap.add_argument("--instance", help="pyfsr instance name in ~/.pyfsr/instances.toml")
     ap.add_argument("--yes", action="store_true",
@@ -393,6 +406,8 @@ def main(argv: list[str] | None = None) -> int:
         file_env = read_instance(args.instance)
     else:
         file_env = read_env_file(os.environ.get("FSR_ENV_FILE"))
+    global BOX
+    BOX = owned_ledger.box_key(setting("FSR_BASE_URL", file_env))
     if args.sweep_only:
         appliance = build_appliance(file_env, args.instance)
         if appliance is None:

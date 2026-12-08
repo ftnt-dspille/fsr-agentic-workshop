@@ -58,7 +58,7 @@ import json, os, subprocess, sys
 from pyfsr import FortiSOAR, Query
 
 c = FortiSOAR.from_env_file('.env.lab')
-res = c.records('workflows').filter(Query().eq('name', 'Agent Lab - Contain IP (with Approval)'), fields=['name'], summary=False)
+res = c.records('workflows').filter(Query().eq('name', 'Contain IP (with Approval)'), fields=['name'], summary=False)
 mem = res.get('members', []) if isinstance(res, dict) else getattr(res, 'members', [])
 if mem:
     print('preflight: gate playbook present')

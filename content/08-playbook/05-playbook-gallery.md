@@ -11,7 +11,7 @@ There are four examples: two from a security operations center (SOC) and two fro
 
 Before your agent changes anything on FortiSOAR, such as saving the playbook or creating a sample alert, it asks you first. Read each request, then allow it.
 
-Each example only touches alerts whose names start with its own words (for example "Agent Lab crit"), so the examples never get in each other's way. Every sample alert starts with "Agent Lab", and the lab reset removes them.
+Each example only touches alerts whose names start with its own words (for example "Critical ransomware"), so the examples never get in each other's way. Every sample alert starts with its example's words ("Critical ransomware", "Phishing link", "Core switch down" or "Port sweep"), and the lab reset removes them.
 
 ## SOC: start work on critical alerts right away
 
@@ -20,12 +20,13 @@ A critical alert shouldn't sit in the queue waiting for someone to notice it. Th
 Give your agent this prompt:
 
 ```text
-Make a playbook called "Agent Lab Escalate Critical" in the "Agent Lab"
+Make a playbook called "Escalate Critical Alerts" in the "SOC Automation"
 collection. Whenever a new alert arrives whose name starts with
-"Agent Lab crit" and whose severity is Critical, set its status to
+"Critical ransomware" and whose severity is Critical, set its status to
 Investigating. Leave alerts of any other severity alone. Test it with one
 Critical and one Low sample alert, and tell me what happened to each.
-Start the name of every sample alert with "Agent Lab".
+Name the Critical one "Critical ransomware on file-srv-03". Start the name of
+every sample alert with "Critical ransomware".
 ```
 
 <!-- step: fsa08-06-escalate-critical -->
@@ -55,13 +56,13 @@ Alerts often mention an address only in their description text. This playbook co
 Give your agent this prompt:
 
 ```text
-Make a playbook called "Agent Lab IOC Extract" in the "Agent Lab"
-collection. Whenever a new alert arrives whose name starts with
-"Agent Lab ioc", find the first IP address in its description and put it in
-the alert's Source IP field. If there is no address, leave the field empty.
-Test it with a sample alert whose description is
+Make a playbook called "Extract IOCs" in the "SOC Automation" collection.
+Whenever a new alert arrives whose name starts with "Phishing link", find the
+first IP address in its description and put it in the alert's Source IP
+field. If there is no address, leave the field empty. Test it with a sample
+alert named "Phishing link on mail-gw-02" whose description is
 "Beacon to 198.51.100.23 every hour". Start the name of every sample alert
-with "Agent Lab".
+with "Phishing link".
 ```
 
 <!-- step: fsa08-07-ioc-extract -->
@@ -91,12 +92,12 @@ When monitoring reports a device down, the first few checks are always the same.
 Give your agent this prompt:
 
 ```text
-Make a playbook called "Agent Lab Device Down" in the "Agent Lab"
+Make a playbook called "Device Down Check" in the "SOC Automation"
 collection. Whenever a new alert arrives whose name starts with
-"Agent Lab noc", add a comment to it listing the first checks: ping the
+"Core switch down", add a comment to it listing the first checks: ping the
 device, check its power and uplink port, and look for a planned change.
-Test it with a sample alert named "Agent Lab noc core switch down" and show
-me the comment. Start the name of every sample alert with "Agent Lab".
+Test it with a sample alert named "Core switch down on noc-01" and show
+me the comment. Start the name of every sample alert with "Core switch down".
 ```
 
 <!-- step: fsa08-09-noc-checklist -->
@@ -127,9 +128,9 @@ Give your agent this prompt:
 
 ```text
 We just finished planned maintenance on three routers. Create three Low
-alerts named "Agent Lab sweep router 1" to "Agent Lab sweep router 3" to
-stand in for the alerts it raised. Then write a playbook "Agent Lab Sweep"
-that closes every open alert whose name starts with "Agent Lab sweep". Run
+alerts named "Port sweep router 1" to "Port sweep router 3" to
+stand in for the alerts it raised. Then write a playbook "Close Port Sweep Alerts"
+that closes every open alert whose name starts with "Port sweep". Run
 it once, and don't leave the playbook or a schedule behind afterwards. Show
 me the three alerts' statuses before and after.
 ```
@@ -155,7 +156,7 @@ FortiAgent asks before each sample alert and before the run. Allow each one once
 {{% /tab %}}
 {{% /tabs %}}
 
-**You are done when:** all three router alerts went from Open to Closed, and no "Agent Lab Sweep" playbook is left on the box.
+**You are done when:** all three router alerts went from Open to Closed, and no "Close Port Sweep Alerts" playbook is left on the box.
 
 ## If something doesn't work
 

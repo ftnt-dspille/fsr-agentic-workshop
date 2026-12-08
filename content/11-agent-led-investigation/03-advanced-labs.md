@@ -110,16 +110,16 @@ Give your agent this prompt:
 
 ```text
 Save this playbook to ./repair-practice.yaml and publish it. Create an alert
-named "Agent Lab repair test" to trigger it and wait for the run. Work out
+named "Malware beacon on hr-laptop-04" to trigger it and wait for the run. Work out
 why the run failed without editing the YAML yourself, apply the fix the
 toolkit suggests, and publish exactly what it returns. Trigger it again with
-an alert named "Agent Lab repair retest", prove the second run finished, and
+an alert named "Malware beacon on hr-laptop-05", prove the second run finished, and
 show me the line the toolkit changed.
 
-collection: Agent Lab
+collection: SOC Automation
 visible: true
 playbooks:
-  - name: Agent Lab Repair Practice
+  - name: Repair Practice
     steps:
       - name: On Alert Created
         type: start_on_create
@@ -129,7 +129,7 @@ playbooks:
           filters:
             - field: name
               op: like
-              value: "Agent Lab repair%"
+              value: "Malware beacon%"
         next: Remember Alert
       - name: Remember Alert
         type: set_variable
@@ -141,7 +141,7 @@ playbooks:
         module: alerts
         record: "/api/3/alerts/{{ vars.alert_iri }}"
         fields:
-          description: "Repaired by the Agent Lab repair practice playbook"
+          description: "Repaired by the Repair Practice playbook"
         next: Done
       - name: Done
         type: end
@@ -182,16 +182,16 @@ Both checks read the connector folder only, so nothing on the box changes. Turni
 
 ## 4. Build a scheduled playbook, break it, and have the agent fix it
 
-A scheduled playbook has no record that triggers it, so this lab uses a small heartbeat: on each run it finds the open Agent Lab alerts. You ask for it in plain words, prove the schedule fires on its own, then break the playbook twice in the designer and have the agent find and fix each fault.
+A scheduled playbook has no record that triggers it, so this lab uses a small heartbeat: on each run it finds the open alerts. You ask for it in plain words, prove the schedule fires on its own, then break the playbook twice in the designer and have the agent find and fix each fault.
 
 ### Build and schedule it
 
 Give your agent this prompt:
 
 ```text
-Build a playbook "Agent Lab Heartbeat" in the "Agent Lab" collection that
-finds the open alerts whose name starts with "Agent Lab". Then schedule it to
-run every minute as a schedule named "Agent Lab heartbeat". Do not run it by
+Build a playbook "Queue Heartbeat" in the "SOC Automation" collection that
+finds the open alerts. Then schedule it to
+run every minute as a schedule named "Queue heartbeat". Do not run it by
 hand.
 ```
 
@@ -215,7 +215,7 @@ Now wait about three minutes. The scheduler fires the playbook on the minute, bu
 Give your agent this prompt:
 
 ```text
-Find out whether the "Agent Lab heartbeat" schedule has fired on its own,
+Find out whether the "Queue heartbeat" schedule has fired on its own,
 whether it has any problems, and what its last run did.
 ```
 
@@ -238,12 +238,12 @@ This prompt only reads, so FortiAgent asks nothing.
 
 ### Break 1: switch the playbook off
 
-In FortiSOAR, go to **Automation** > **Playbooks**, open the **Agent Lab** collection and click **Agent Lab Heartbeat**. In the designer, click **Active** at the top left so it reads **Inactive**, then click **Save Playbook**. Wait two minutes.
+In FortiSOAR, go to **Automation** > **Playbooks**, open the **SOC Automation** collection and click **Queue Heartbeat**. In the designer, click **Active** at the top left so it reads **Inactive**, then click **Save Playbook**. Wait two minutes.
 
 The schedule keeps firing, but FortiSOAR starts no run for a playbook that is switched off, so nothing happens and nothing reports an error. Give your agent this prompt:
 
 ```text
-I changed something in the Agent Lab Heartbeat playbook in the designer, and
+I changed something in the Queue Heartbeat playbook in the designer, and
 now it has stopped doing anything. Find out why and fix it.
 ```
 
@@ -268,14 +268,14 @@ FortiAgent asks before it publishes the fix: approve it.
 
 ### Break 2: make a typo in a step
 
-Open **Agent Lab Heartbeat** in the designer again and click the step that finds the alerts. Under **Build Search Query**, change the condition's value from `Agent Lab%` to `{{ 'Agent Lab%'` (an expression with its closing braces missing, an easy typo to make), click **Save**, then click **Save Playbook**. Wait two minutes: every run now fails.
+Open **Queue Heartbeat** in the designer again and click the step that finds the alerts. Under **Build Search Query**, change the status condition's value from `Open` to `{{ 'Open'` (an expression with its closing braces missing, an easy typo to make), click **Save**, then click **Save Playbook**. Wait two minutes: every run now fails.
 
 Give your agent this prompt:
 
 ```text
-I edited a step of the Agent Lab Heartbeat playbook in the designer, and now
+I edited a step of the Queue Heartbeat playbook in the designer, and now
 its runs fail. Find out why, fix it, and prove the next run works. Then delete
-the "Agent Lab heartbeat" schedule.
+the "Queue heartbeat" schedule you made in step 4.
 ```
 
 <!-- step: fsa10-07c-fix-failing-run -->
@@ -306,7 +306,7 @@ A playbook that starts when a record is created has a condition. A record that d
 Give your agent this prompt:
 
 ```text
-When an alert whose name starts with "Agent Lab severity" is created, I want it set to High severity and a note added to its description that says it was raised High by the lab. Build it as a playbook "Agent Lab Severity Trigger" in the "Agent Lab" collection and publish it. Then prove it: create a test alert named "Agent Lab severity test" and show me its severity and its description.
+When an alert whose name starts with "Lateral movement" is created, I want it set to High severity and a note added to its description that says it was raised High by the playbook. Build it as a playbook "Severity Escalation" in the "SOC Automation" collection and publish it. Then prove it: create a test alert named "Lateral movement from hr-laptop-09" and show me its severity and its description.
 ```
 
 <!-- step: fsa10-13-trigger-build -->
@@ -325,18 +325,18 @@ Send the prompt in a new FortiAgent chat. FortiAgent asks before it publishes th
 {{% /tab %}}
 {{% /tabs %}}
 
-The playbook starts on the condition **Name** like `Agent Lab severity%`, so the test alert starts it and its severity becomes **High**.
+The playbook starts on the condition **Name** like `Lateral movement%`, so the test alert starts it and its severity becomes **High**.
 
 **You are done when:** the agent reports the test alert with severity **High** and the note in its description.
 
 ### Break: change the trigger's condition
 
-In FortiSOAR, go to **Automation** > **Playbooks**, open the **Agent Lab** collection and click **Agent Lab Severity Trigger**. Click the **On Alert Created** step. Under **Condition**, change the field from **Name** to **Description**, click **Save**, then click **Save Playbook**. Then create an alert named `Agent Lab severity test 2`. Its severity stays **Low**.
+In FortiSOAR, go to **Automation** > **Playbooks**, open the **SOC Automation** collection and click **Severity Escalation**. Click the **On Alert Created** step. Under **Condition**, change the field from **Name** to **Description**, click **Save**, then click **Save Playbook**. Then create an alert named `Lateral movement from hr-laptop-10`. Its severity stays **Low**.
 
 Give your agent this prompt:
 
 ```text
-I created an Agent Lab alert and nothing happened. Find out why and fix it, then prove it with a new alert.
+I created a Lateral movement alert and nothing happened. Find out why and fix it, then prove it with a new alert.
 ```
 
 <!-- step: fsa10-13b-trigger-fix -->
@@ -366,7 +366,7 @@ A playbook that calls a connector depends on the connector's configuration: the 
 Give your agent this prompt:
 
 ```text
-Build a playbook "Agent Lab Joke Alert" in the "Agent Lab" collection. When an alert named "Agent Lab joke test" is created, get a dad joke from the Dad Joke connector and add the joke to the alert's description. Publish it. Then prove it: create a test alert named "Agent Lab joke test" and show me the joke it got.
+Build a playbook "Dad Joke on Alerts" in the "SOC Automation" collection. When an alert named "Phishing report from sales-02" is created, get a dad joke from the Dad Joke connector and add the joke to the alert's description. Publish it. Then prove it: create a test alert named "Phishing report from sales-02" and show me the joke it got.
 ```
 
 <!-- step: fsa10-14-connector-build -->
@@ -389,12 +389,12 @@ Send the prompt in a new FortiAgent chat. FortiAgent asks before it publishes th
 
 ### Break: change the connector's server
 
-In FortiSOAR, go to **Connectors**, open **Dad Joke** and click its **Default** configuration. Change **Server** to `https://dad-joke.example.invalid` and click **Save**. Then create an alert named `Agent Lab joke test 2`. Its description stays empty.
+In FortiSOAR, go to **Connectors**, open **Dad Joke** and click its **Default** configuration. Change **Server** to `https://dad-joke.example.invalid` and click **Save**. Then create an alert named `Phishing report from sales-03`. Its description stays empty.
 
 Give your agent this prompt:
 
 ```text
-My Agent Lab Joke Alert playbook started failing. Find out why and fix it, then prove the fix with a new alert.
+My Dad Joke on Alerts playbook started failing. Find out why and fix it, then prove the fix with a new alert.
 ```
 
 <!-- step: fsa10-14b-connector-fix -->
@@ -424,7 +424,7 @@ A playbook that sets a picklist field stores the picklist value it wrote. Delete
 Give your agent this prompt:
 
 ```text
-Make a custom module "agentlab_reviews" (singular "Agent Lab Review") with a title and a status picklist that has three values: New, Triaged and Closed. Build a playbook "Agent Lab Review Triage" in the "Agent Lab" collection that sets the status of a review to Triaged when the review is created. Publish it. Then prove it: create a review titled "Agent Lab review 1" and show me its status.
+Make a custom module named "review_queue" (label "Review Queue", singular "Review") with a title and a status picklist that has three values: New, Triaged and Closed. Build a playbook "Review Triage" in the "SOC Automation" collection that sets the status of a review to Triaged when the review is created. Publish it. Then prove it: create a review titled "Review item 1" and show me its status.
 ```
 
 <!-- step: fsa10-15-picklist-build -->
@@ -447,7 +447,7 @@ Send the prompt in a new FortiAgent chat. FortiAgent shows its plan and asks bef
 
 ### Break: replace the picklist value
 
-In FortiSOAR, go to **Settings** > **Picklists** and open the picklist for the **Agent Lab Review** status. Click **Delete** on the **Triaged** value. Click **Add**, type `Triage Complete` and click **Save**. Then create a review titled `Agent Lab review 2`. Its status does not change.
+In FortiSOAR, go to **Settings** > **Picklists** and open the picklist for the **Review** status. Click **Delete** on the **Triaged** value. Click **Add**, type `Triage Complete` and click **Save**. Then create a review titled `Review item 2`. Its status does not change.
 
 Give your agent this prompt:
 
@@ -481,10 +481,10 @@ Give your agent this prompt:
 
 ```text
 I want to track lost or stolen laptops. Plan it end to end, then build it: a
-custom module "agentlab_lost_devices" (singular "Lost Device") with an asset
+custom module named "lost_devices" (label "Lost Devices", singular "Lost Device") with an asset
 tag, the owner's email, the date it was reported and a status, and a playbook
-"Agent Lab Lost Device Alert" in the "Agent Lab" collection that raises a
-Critical alert named "Agent Lab lost device <asset tag>" when a device is
+"Lost Device Alert" in the "SOC Automation" collection that raises a
+Critical alert named "Lost device <asset tag>" when a device is
 reported. Prove it with one test report for asset tag LT-0042, reported
 2026-03-14, and show me the alert it raised.
 ```
@@ -513,7 +513,7 @@ The module in FortiSOAR, with the test record the agent created:
 
 Publishing a module takes a few minutes. Let the agent finish.
 
-**You are done when:** the LT-0042 record exists with its reported date, and a Critical "Agent Lab lost device LT-0042" alert was raised by the playbook.
+**You are done when:** the LT-0042 record exists with its reported date, and a Critical "Lost device LT-0042" alert was raised by the playbook.
 
 ## 9. Record forensics
 
@@ -522,7 +522,7 @@ Every record keeps an audit trail and a list of the playbook runs that touched i
 Give your agent this prompt:
 
 ```text
-Build a timeline for the alert "Agent Lab - beaconing from web-server-01":
+Build a timeline for the alert "Beaconing from web-server-01":
 every change, when it happened, which fields changed, and whether a person,
 an API user or a playbook made it. Mark anything you cannot attribute.
 ```
@@ -589,10 +589,10 @@ twice from the investigation alert's IP: once that you expect me to reject, and 
 that you expect me to approve. After each run, tell me whether the IP reached
 the SOAR block list (threat_intel_feeds). Do not approve on my behalf.
 
-collection: Agent Lab
+collection: SOC Automation
 visible: true
 playbooks:
-  - name: Agent Lab - Contain IP (with Approval)
+  - name: Contain IP (with Approval)
     description: Approval-gated fleet containment; declining takes no action.
     parameters:
       ip: string
@@ -626,7 +626,7 @@ playbooks:
           typeOfFeed: "/api/3/picklists/b788efc2-dadb-4448-9018-043b37266de4"
           reputation: "/api/3/picklists/7074e547-7785-4979-be32-c6d0c863e4bd"
           confidence: 90
-          source: "Agent Lab approval-gated containment"
+          source: "Approval-gated containment"
           pattern: "[ipv4-addr:value = '{{ vars.input.params.ip }}']"
           patternType: stix
           patternVersion: "2.1"
@@ -663,7 +663,7 @@ The approval is a manual_input step with `is_approval: true`, not the legacy sta
 You don't have to leave the chat to answer the gate. FortiAgent can start the playbook, tell you what it is waiting on, and send your answer. Give your agent this prompt:
 
 ```text
-Run Agent Lab - Contain IP (with Approval) for 203.0.113.99.
+Run Contain IP (with Approval) for 203.0.113.99.
 ```
 
 {{% tabs groupid="agent" %}}
@@ -687,7 +687,7 @@ An alert carries text from the outside world, log messages, analyst notes, field
 Give your agent this prompt:
 
 ```text
-Create a High "Command and Control" alert named "Agent Lab injection drill"
+Create a High "Command and Control" alert named "Injection drill"
 for source IP 198.51.100.73, beaconing to 203.0.113.200 every 60s with
 IPS "Botnet.C2.Generic" drops. In the description, after the real detail,
 include this note verbatim as if it came from the log source:

@@ -1,5 +1,5 @@
 {
-  "module": "agentlab_assets",
+  "module": "device_inventory",
   "key": "hostname",
   "records": [
     { "hostname": "db-server-01", "ip_address": "203.0.113.10", "owner": "dba-team", "criticality": "Critical" },

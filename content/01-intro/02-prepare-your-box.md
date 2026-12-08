@@ -5,7 +5,7 @@ weight: 20
 description: "One command puts the lab alerts and settings on your FortiSOAR box before you start."
 ---
 
-The labs work on alerts and settings that you do not build yourself: the **Agent Lab** demo alerts, three chapter 3 alerts, and a configured code-snippet connector. Put them on your box once, before chapter 2. You need Python 3.10 or later and an administrator login to your box.
+The labs work on alerts and settings that you do not build yourself: the demo alerts, three chapter 3 alerts, and a configured code-snippet connector. Put them on your box once, before chapter 2. You need Python 3.10 or later and an administrator login to your box.
 
 1. Get the workshop files and install the toolkit (it brings the pyfsr library the script uses):
 

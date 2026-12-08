@@ -20,12 +20,17 @@
 import { env, expect, promptYaml, skipStep, test } from 'docubot';
 import { ScratchRun, anyStepSelected, shouldRunStep, SCRUB } from 'docubot';
 import {
-  FSR_WORKFLOW_KIND, askAgenticAssistant, buildPlaybookWithAgentic, followUpWithAgentic, fsrScratchHandlers, labSeed,
+  FSR_WORKFLOW_KIND, askAgenticAssistant, buildPlaybookWithAgentic, followUpWithAgentic, fsrScratchHandlers,
   minimizeAgentic, newAgenticConversation, openAgenticAssistant, openOrCreatePlaybook, queryRows, savePlaybook,
   savedPlaybook, tapChatFeed, toolkit,
 } from 'docubot/products/fortisoar';
+import { claimBox, ownedDelete } from '../lib/owned';
 
 test.describe.configure({ mode: 'serial' });
+
+const COLLECTION = 'SOC Automation';
+const SCRATCH_PLAYBOOK = 'Assistant Build';
+const BURST_FAMILY = 'Failed login burst';
 
 const SPEND = env.flag('SPEND_AI');
 // The designer and the assistant's transcript show dates and record ids as
@@ -53,17 +58,21 @@ test('chapter 8 - build with the assistant', async ({ gui, capture }) => {
 
   // The assistant builds onto the playbook that is open on the designer; a scratch
   // playbook keeps the run's writes deletable.
-  const state = await openOrCreatePlaybook(soar, { collection: 'Agent Lab', playbook: 'Agent Lab Assistant Build' });
+  // Clean start: a scratch playbook left by an earlier run is removed; an unclaimed one with this name throws here.
+  ownedDelete('workflow', SCRATCH_PLAYBOOK);
+  const state = await openOrCreatePlaybook(soar, { collection: COLLECTION, playbook: SCRATCH_PLAYBOOK });
   expect(state, 'a scratch playbook is open on the designer').toMatch(/opened|created/);
   // Register the scratch playbook for teardown. The collection stays (it is
   // standing lab infrastructure other chapters use); only the playbook is
   // scratch. openOrCreatePlaybook tracks nothing on either path, and the run
   // after a save leaves a REAL saved record behind -- found live: a pass run's
   // teardown deleted nothing and the playbook survived on the box.
-  const saved = await savedPlaybook(soar, 'Agent Lab', 'Agent Lab Assistant Build');
+  const saved = await savedPlaybook(soar, COLLECTION, SCRATCH_PLAYBOOK);
   const wfId = saved?.['@id'] ? String(saved['@id']).split('/').pop() : null;
   expect(wfId, 'the scratch playbook resolved for teardown').toBeTruthy();
-  if (wfId) scratch.track({ kind: FSR_WORKFLOW_KIND, id: wfId, label: 'Agent Lab Assistant Build' });
+  // The run created this playbook (the clean start removed any earlier one), so it is claimed before teardown deletes it by id.
+  claimBox('workflow', SCRATCH_PLAYBOOK);
+  if (wfId) scratch.track({ kind: FSR_WORKFLOW_KIND, id: wfId, label: SCRATCH_PLAYBOOK });
 
   if (shouldRunStep('fsa08-60-designer-assistant')) await test.step('fsa08-60-designer-assistant', async () => {
     await expect(soar.locator('img[title="Agentic Assistant"]').first()).toBeVisible({ timeout: 60_000 });
@@ -127,13 +136,12 @@ const DIAG_STEPS = [
 
 // The page's own words (03-diagnose-a-failed-run.md, section 3), backtick for
 // backtick. No tool names: the assistant picks the diagnosis tool itself.
-const DIAGNOSE_PROMPT = 'Diagnose the latest failed run of Agent Lab Diagnose Practice. '
+const DIAGNOSE_PROMPT = 'Diagnose the latest failed run of Diagnose Practice. '
   + 'Which step failed, and what is the error verbatim?';
 
-const PRACTICE_PLAYBOOK = 'Agent Lab Diagnose Practice';
+const PRACTICE_PLAYBOOK = 'Diagnose Practice';
 const BROKEN_REF = '/api/3/alerts/00000000-0000-0000-0000-000000000000';
 const FIXED_REF = "{{ vars.input.records[0]['@id'] }}";
-const TRIGGER_PREFIX = 'Agent Lab diag test';
 
 const playbookRows = (name: string): Array<Record<string, unknown>> =>
   queryRows('workflows', [{ field: 'name', operator: 'eq', value: name }]);
@@ -155,7 +163,7 @@ test('chapter 8 - diagnose with the assistant', async ({ gui, capture }) => {
   // The page's practice YAML is deliberately broken; the restore publishes it
   // with the fixed record reference, the same replace section 1 asks the agent for.
   const practice = promptYaml('08-playbook', '03-diagnose-a-failed-run',
-    'collection: Agent Lab\nvisible: true', '\n```');
+    `collection: ${COLLECTION}\nvisible: true`, '\n```');
   expect(practice, 'the page no longer carries the broken practice YAML').toContain(BROKEN_REF);
 
   // Seed also runs for a diagnose-only selection: the diagnose turn needs the
@@ -168,14 +176,18 @@ test('chapter 8 - diagnose with the assistant', async ({ gui, capture }) => {
         // A rerun starts clean: drop earlier trigger alerts, then make THIS
         // run's failure (the page's broken YAML, a fresh trigger alert, a
         // finished failed run).
-        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        ownedDelete('alert', BURST_FAMILY, { prefix: true });
+        ownedDelete('workflow', PRACTICE_PLAYBOOK);
+        const started = new Date();
         expect(toolkit('publish_playbook', { yaml_text: practice }).published).toBe(true);
+        claimBox('workflow', PRACTICE_PLAYBOOK);
         broke = true;
-        const since = new Date().toISOString();
+        const since = started.toISOString();
         const created = toolkit('create_record', {
           module: 'alerts',
-          data: { name: `${TRIGGER_PREFIX} (${Date.now()})`, status: 'Open' },
+          data: { name: `${BURST_FAMILY} on mail-gw-01 (${Date.now()})`, status: 'Open' },
         }) as Record<string, unknown>;
+        claimBox('alert', BURST_FAMILY, { prefix: true, since: started });
         alertId = String(created.uuid);
         expect(alertId, 'the trigger alert was created').toMatch(/^[0-9a-f-]{36}$/);
         const run = toolkit('wait_for_playbook_run', {
@@ -204,11 +216,12 @@ test('chapter 8 - diagnose with the assistant', async ({ gui, capture }) => {
     if (shouldRunStep('fsa08-04b-restore-fix') || broke) {
       await test.step('fsa08-04b-restore-fix', async () => {
         expect(toolkit('publish_playbook', { yaml_text: practice.replace(BROKEN_REF, FIXED_REF) }).published).toBe(true);
+        claimBox('workflow', PRACTICE_PLAYBOOK);
         const rowsFound = playbookRows(PRACTICE_PLAYBOOK);
         expect(rowsFound.length, `${PRACTICE_PLAYBOOK} not found on the box`).toBeGreaterThan(0);
         expect(wfActive(String(rowsFound[0]!.uuid))).toBe(true);
-        // The trigger alert did its job; drop it with its timestamped name.
-        labSeed('delete-prefix', 'alerts', 'name', TRIGGER_PREFIX);
+        // The trigger alert did its job: remove the alerts this run claimed (never by name alone).
+        ownedDelete('alert', BURST_FAMILY, { prefix: true });
       });
     }
   }

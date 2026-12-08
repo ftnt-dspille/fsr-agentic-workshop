@@ -2,7 +2,7 @@
 // Chapter 7 proof: user creation, custom-module publish, record seeding and the
 // audit lifecycle, performed against the box exactly as the pages promise.
 // API-level tier (prompts are proved by agent-drive). Requires a box that has
-// been reset (tools/reset_lab.py) or tolerates agentlab leftovers.
+// been reset (tools/reset_lab.py) or tolerates leftovers from earlier runs.
 // NOTE: unrun until the live pass; needs FSR_BASE_URL + FSR_API_KEY.
 // create_module/publish are slow (schema publish): generous timeout.
 const { test, expect } = require("@playwright/test");
@@ -11,7 +11,7 @@ const { apiContext, apiGet, apiPost, pyfsrTool, wanted } = require("./lib/harnes
 test.describe.configure({ mode: "serial" });
 test.setTimeout(15 * 60 * 1000);
 
-const MODULE = "agentlab_assets";
+const MODULE = "device_inventory";
 
 test("07-users-modules-records", async ({ playwright }) => {
   const api = await apiContext(playwright.request);
@@ -20,7 +20,7 @@ test("07-users-modules-records", async ({ playwright }) => {
       // Prove the batch mechanism the page promises: query a set of Open alerts and
       // move every one to Investigating. Seed two Open marker alerts, update them, read
       // the status back, then soft-delete them so the box is left as found.
-      const marker = `Agent Lab bulktriage e2e ${Date.now()}`;
+      const marker = `Bulk triage test ${Date.now()}`;
       const ids = [];
       for (const suffix of ["A", "B"]) {
         const out = pyfsrTool("create_record", { module: "alerts", data: { name: `${marker} ${suffix}`, status: "Open" } });
@@ -56,7 +56,7 @@ test("07-users-modules-records", async ({ playwright }) => {
       if (!exists) {
         pyfsrTool("create_module", {
           module: MODULE,
-          label: "Agent Lab Assets",
+          label: "Device Inventory",
           fields: [
             { name: "hostname", type: "text", required: true },
             { name: "ip_address", type: "text" },
@@ -75,7 +75,7 @@ test("07-users-modules-records", async ({ playwright }) => {
       // Proof the key can use the module: the role grant (Full App Permissions) must
       // be in place. This spec does not grant; a 403 here names the step to do.
       const read = await api.get(`/api/3/${MODULE}?$limit=1`);
-      expect(read.status(), "the key cannot read agentlab_assets: grant Full App Permissions read/create/update/delete on it in the UI, then rerun").toBe(200);
+      expect(read.status(), "the key cannot read device_inventory: grant Full App Permissions read/create/update/delete on it in the UI, then rerun").toBe(200);
 
       // The page's test record: hostname build-server-01, criticality High.
       pyfsrTool("get_or_create_record", {

@@ -36,11 +36,11 @@ The Remote FortiSOAR connector in the Content Hub does not have the **Invoke AI 
 
 ## 2. Build the playbook
 
-Build the playbook in the playbook designer. Put it in the **Agent Lab** collection, and name it **Agent Lab - Invoke Hello Agent**.
+Build the playbook in the playbook designer. Put it in the **SOC Automation** collection, and name it **Invoke Hello Agent**.
 
 <!-- step: fsa04-04-playbook-branch -->
 
-1. Add the trigger **On Alert Created**, with the condition **Name** starts with `Agent Lab hello`. The playbook then runs only for your test alerts.
+1. Add the trigger **On Alert Created**, with the condition **Name** starts with `Hello agent`. The playbook then runs only for your test alerts.
 2. Add an **Invoke AI Agent** step from the Remote FortiSOAR connector. Pick the connector's configuration in the step, and make sure that configuration logs in as a user (Basic authentication). An API key does not work: the AI service rejects it.
 3. In the step's **Inputs**, set:
    - **Agent Name** (the agent_name input): `workshop_hello_agent`
@@ -64,9 +64,9 @@ If you get stuck, the finished playbook is in [`invoke_hello_agent.yaml`](/examp
 <!-- capture: fsa04-04-playbook-branch-decision -->
 ![fsa04-04-playbook-branch-decision](fsa04-04-playbook-branch-decision.png?height=600px)
 
-**Run it.** Create an alert named `Agent Lab hello test` in the Alerts module. The playbook starts on its own. The hello agent always returns **low**, so the run takes the **Low confidence** branch and skips **Auto Close**.
+**Run it.** Create an alert named `Hello agent test` in the Alerts module. The playbook starts on its own. The hello agent always returns **low**, so the run takes the **Low confidence** branch and skips **Auto Close**.
 
-Open the alert's **Executed Playbook Logs**, and select the run of **Agent Lab - Invoke Hello Agent**. The log shows the branch the run took.
+Open the alert's **Executed Playbook Logs**, and select the run of **Invoke Hello Agent**. The log shows the branch the run took.
 
 <!-- capture: fsa04-04-playbook-branch-run -->
 ![fsa04-04-playbook-branch-run](fsa04-04-playbook-branch-run.png?height=600px)

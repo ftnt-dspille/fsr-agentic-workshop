@@ -1,54 +1,55 @@
-// The wide-fabric labs' box-side seeds and teardown (chapter 11, pages 05 to 08), over pyfsr the way heartbeat.ts is:
-// a hard delete of the one object a page's run created, then a read-back that proves it is gone. Each lab names its own
-// prefix so a teardown never touches the shared scan alert or another student's objects.
+// The wide-fabric labs' box-side reads and teardown helpers (chapter 12, pages 05 to 08). Deletes go through the ownership
+// ledger (owned.ts): an object is removed only if a run claimed its id, so a same-named object nobody claimed makes the step
+// throw and nothing is deleted. The reads (namedLeft, alertsWithPrefix) prove what is left after a teardown.
 import { execFileSync } from 'node:child_process';
 import { env } from 'docubot';
 import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
+import { ownedDelete } from './owned';
 
-/** The FortiAnalyzer enrichment lab (page 05): playbook and the alerts the run created. */
-export const FAZ_PLAYBOOK = 'Agent Lab FAZ Enrichment';
-export const FAZ_ALERT_PREFIX = 'Agent Lab FAZ';
+/** The FortiAnalyzer enrichment lab (page 05): its playbook and the test alerts a run created. */
+export const FAZ_PLAYBOOK = 'FortiAnalyzer Enrichment';
+export const FAZ_ALERT_PREFIX = 'Outbound traffic';
+/** The approval-gated containment lab (page 06): its test alerts. */
+export const LAB_B_ALERT = 'Containment check';
+/** The scheduled sweep lab (page 07): its playbook, its schedule (the same name) and the alerts the sweep raises. */
+export const SWEEP_PLAYBOOK = 'FortiAnalyzer Sweep';
+export const SWEEP_SCHEDULE = 'FortiAnalyzer Sweep';
+export const SWEEP_ALERT_PREFIX = 'Sweep hit';
+/** The playbook collection the lab playbooks are built in. Shared with other chapters, so the labs never claim or delete it. */
+export const SOC_COLLECTION = 'SOC Automation';
 
+/** Alerts created up to this long before a step starts still count as the step's own (the box clock can run behind this machine). */
+const CLAIM_MARGIN_MS = 2 * 60_000;
+/** The `since` for claimBox on alerts: the step's start, less the clock-skew margin. */
+export const claimSince = (): Date => new Date(Date.now() - CLAIM_MARGIN_MS);
+
+/** Delete the playbook or schedule this run claimed under `name`. An unclaimed one with that name makes this throw, and nothing is deleted. */
+export function removeNamed(kind: 'workflows' | 'schedules', name: string): void {
+  ownedDelete(kind === 'workflows' ? 'workflow' : 'schedule', name);
+}
+
+/** Clear the sweep's schedule, playbook and alerts before a step, so each run starts from the same state. Claimed objects only. */
+export function clearSweep(): void {
+  ownedDelete('schedule', SWEEP_SCHEDULE);
+  ownedDelete('workflow', SWEEP_PLAYBOOK);
+  ownedDelete('alert', SWEEP_ALERT_PREFIX, { prefix: true });
+}
+
+// Read-back only: how many playbooks or schedules carry this exact name on the box (no change).
 const PY = String.raw`
 import json, os, sys
 from pyfsr import FortiSOAR
 c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
-cmd, kind, name = sys.argv[1], sys.argv[2], sys.argv[3]
-def named(path, key="name"):
-    out = []
-    for r in (c.get(path, params={key: name, "$limit": 50}).get("hydra:member") or []):
-        if str(r.get(key) or "").startswith(name):
-            out.append(r)
-    return out
-if kind == "workflows":
-    rows = [w for w in named("/api/3/workflows") if w.get("name") == name]
-    if cmd == "remove":
-        for w in rows:
-            c.records("workflows").delete(w["uuid"], hard=True)
-    left = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20}).get("hydra:member") or [] if w.get("name") == name]
-    print(json.dumps({"found": len(rows), "left": len(left)}))
-elif kind == "schedules":
-    rows = [s for s in named("/api/3/schedules") if s.get("name") == name]
-    if cmd == "remove":
-        for s in rows:
-            c.delete(s["@id"]) if hasattr(c, "delete") else c.records("schedules").delete(s["uuid"], hard=True)
-    left = [s for s in c.get("/api/3/schedules", params={"name": name, "$limit": 20}).get("hydra:member") or [] if s.get("name") == name]
-    print(json.dumps({"found": len(rows), "left": len(left)}))
-else:
-    raise SystemExit("unknown kind " + kind)
+kind, name = sys.argv[1], sys.argv[2]
+path = {"workflows": "/api/3/workflows", "schedules": "/api/3/schedules"}[kind]
+rows = [r for r in (c.get(path, params={"name": name, "$limit": 20}).get("hydra:member") or []) if r.get("name") == name]
+print(json.dumps({"left": len(rows)}))
 `;
 
-/** Remove a named playbook (hard) or schedule and read back that none is left. */
-export function removeNamed(kind: 'workflows' | 'schedules', name: string): { found: number; left: number } {
-  const py = env.value('DOCUBOT_PYTHON', 'python3');
-  const out = execFileSync(py, ['-c', PY, 'remove', kind, name], { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 });
-  return JSON.parse(out.trim().split('\n').pop() || '{}');
-}
-
-/** The playbook's and schedules' state, read back (no change). */
+/** The playbook's or schedules' state, read back (no change). */
 export function namedLeft(kind: 'workflows' | 'schedules', name: string): number {
   const py = env.value('DOCUBOT_PYTHON', 'python3');
-  const out = execFileSync(py, ['-c', PY, 'state', kind, name], { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 });
+  const out = execFileSync(py, ['-c', PY, kind, name], { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 });
   return JSON.parse(out.trim().split('\n').pop() || '{}').left ?? -1;
 }
 

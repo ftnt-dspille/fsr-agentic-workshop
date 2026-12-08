@@ -50,7 +50,7 @@ Save the dashboard once all three widgets are on it.
 
 A chart that renders proves only that the page drew it. Check the numbers against the records.
 
-Count the seeded `Agent Lab - ` alerts by hand, grouped by verdict and severity. Write the counts down. Compare them with what each widget shows.
+Count the seeded demo alerts by hand, grouped by verdict and severity. Write the counts down. Compare them with what each widget shows.
 
 <!-- step: fsa03-11-verify-counts -->
 

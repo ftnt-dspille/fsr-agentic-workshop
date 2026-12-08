@@ -12,8 +12,8 @@ A playbook is not proven until it runs on a real alert. Here the agent creates a
 Give your agent this prompt:
 
 ```text
-Let's test it. Create a High alert named "Agent Lab - suspicious login on
-jump-host-01" with source "Agent Lab Workshop", wait for the playbook to run
+Let's test it. Create a High alert named "Suspicious login on jump-host-01"
+with source "EDR", wait for the playbook to run
 on it, and show me that the alert's description now has the new line. If the
 run failed, tell me why.
 ```
@@ -43,7 +43,7 @@ The agent creates the alert, waits for the playbook run, and reads the alert bac
 - The run reaches **finished** within a few seconds.
 - The alert's description has changed. Check the alert itself, not only the run status.
 
-**Check it in FortiSOAR:** open the alert. Its description shows the playbook's text. Then open the **Playbook Logs** panel from the header bar and select the **Tag Agent Lab Alerts** run.
+**Check it in FortiSOAR:** open the alert. Its description shows the playbook's text. Then open the **Playbook Logs** panel from the header bar and select the **Tag New Alerts** run.
 
 <!-- capture: fsa08-03-trigger-and-verify-alert -->
 ![fsa08-03-trigger-and-verify-alert](fsa08-03-trigger-and-verify-alert.png?height=600px)
@@ -55,6 +55,6 @@ The agent creates the alert, waits for the playbook run, and reads the alert bac
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| wait_for_playbook_run times out | The alert name does not match the trigger filter | The alert name must start with "Agent Lab". Ask the agent to check the playbook's trigger filter |
+| wait_for_playbook_run times out | The alert name does not match the trigger filter | The alert name must start with "Suspicious login". Ask the agent to check the playbook's trigger filter |
 | Run failed at Tag Alert | The record reference in the update step is wrong | diagnose_playbook_run names the failing step and error. A common cause is a broken Jinja reference |
 | Nothing in Playbook Logs | The playbook is not active, or the alert was created before it | Activate the playbook, then create a new alert. Triggers do not fire for old records |
