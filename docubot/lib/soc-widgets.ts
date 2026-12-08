@@ -272,9 +272,9 @@ export function seedBrokenTile(scratch: { track(ref: { kind: string; id: string;
 // The dashboards have plain names a box may already use ("SOC Overview"), so a run deletes only what a run created: each one a
 // step creates is recorded by uuid (claimDashboards), per box, in a gitignored ledger. A same-named dashboard that is not in the
 // ledger is someone else's: the step stops rather than delete it.
-const LEDGER = path.resolve(__dirname, '..', '..', '.docubot', 'owned-dashboards.json');
+const DASH_LEDGER = path.resolve(__dirname, '..', '..', '.docubot', 'owned-dashboards.json');
 const boxKey = (): string => env.value('FSR_BASE_URL', '') || 'default';
-const readLedger = (): Record<string, string[]> => { try { return JSON.parse(fs.readFileSync(LEDGER, 'utf8')); } catch { return {}; } };
+const readLedger = (): Record<string, string[]> => { try { return JSON.parse(fs.readFileSync(DASH_LEDGER, 'utf8')); } catch { return {}; } };
 function dashboardUuid(dashboard: string): string | null {
   try {
     const d = toolkit('get_dashboard', { dashboard }) as Record<string, any>;
@@ -288,8 +288,8 @@ export function claimDashboards(dashboards: string[]): void {
   const mine = new Set(led[boxKey()] ?? []);
   for (const d of dashboards) { const u = dashboardUuid(d); if (u) mine.add(u); }
   led[boxKey()] = [...mine];
-  fs.mkdirSync(path.dirname(LEDGER), { recursive: true });
-  fs.writeFileSync(LEDGER, JSON.stringify(led, null, 1));
+  fs.mkdirSync(path.dirname(DASH_LEDGER), { recursive: true });
+  fs.writeFileSync(DASH_LEDGER, JSON.stringify(led, null, 1));
 }
 
 export function clearForStep(dashboards: string[], widgetNames: string[]): void {
