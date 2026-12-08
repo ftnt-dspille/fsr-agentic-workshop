@@ -39,7 +39,7 @@ The toolkit has 61 tools. The first few are workflows: one call that does a whol
 | `repair_playbook` | Fix a playbook from a debug_playbook_run diagnosis | Reads |
 | `investigate_alert` | Gather an alert's evidence | Reads |
 | `build_playbook` | Orient on the modules a playbook touches, then check the playbook YAML with verify_playbook and hand back the next calls (publish, then verify_write on a test record) | Reads |
-| `build_connector` | Scaffold and/or statically validate a FortiSOAR connector directory, and say what to fix next | Changes the box |
+| `build_connector` | Statically validate a FortiSOAR connector directory and say what to fix next | Reads |
 | `run_playbook_yaml` | Run a playbook from its YAML in ONE call | Changes the box |
 | `setup_connector` | Configure a connector in ONE call | Changes the box |
 | `list_modules` | List every module on the FortiSOAR appliance as {type[, label][, plural]} (label/plural shown only when they differ from type) | Reads |
@@ -92,6 +92,6 @@ The toolkit has 61 tools. The first few are workflows: one call that does a whol
 | `record_timeline` | A record's trail in one tool | Reads |
 | `validate_connector` | [low-level building block] Run the domain static gates on a connector DIRECTORY (no box) | Reads |
 | `scan_connector_code` | [low-level building block] Scan a connector's operations.py for security and robustness problems (missing error handling, disabled TLS verification, and the like), reading the code only -- no box and nothing is executed | Reads |
-| `scaffold_connector` | [low-level building block] Write a gate-clean ConnectorsV2 skeleton to an empty directory (safe request helper, dispatch, health check) via pyfsr | Changes the box |
+| `scaffold_connector` | Start a new connector | Changes the box |
 
 To see the same list on your laptop, with each tool's arguments, run `fsr-agentic-toolkit tools`. `fsr-agentic-toolkit skills` lists the skills.

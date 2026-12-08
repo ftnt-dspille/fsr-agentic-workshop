@@ -184,11 +184,13 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
         expect(connectorLines().find((l) => String(l).startsWith(`${DADJOKE} `)), `${DADJOKE} is still installed after the reset`).toBeUndefined();
         await app.newChat();
         await app.send(promptFor(CHAPTER, '02-build-a-connector', 1));
-        // build_connector is a change card (toolkit 0.4.21): the scaffold call writes the folder, a second call without scaffold checks it.
-        // Approve either, for this folder only.
+        // scaffold_connector writes the folder, so it is a change card: approve it for this folder only. build_connector only checks
+        // the folder (a read, no card).
+        const inFolder = (i: any) => String(i.directory ?? '').replace(/\/+$/, '').endsWith(`/${DADJOKE}`);
         await turn(allowOnly([
           [/^bash$/, shellOk],
-          [/build_connector/, (i) => (i.name === undefined || i.name === DADJOKE) && String(i.directory ?? '').replace(/\/+$/, '').endsWith(`/${DADJOKE}`)],
+          [/scaffold_connector/, (i) => (i.name === undefined || i.name === DADJOKE) && inFolder(i)],
+          [/build_connector/, inFolder],
         ]));
         const chat = await newestChat();
         expect(chat, 'no FortiAgent chat to find the scratch folder from').toBeTruthy();
