@@ -50,7 +50,7 @@ The pack's connector and widgets are custom content, which a locked-down box ref
 
 Download the pack zip:
 
-{{< download "/downloads/agentic-assistant-pack-1.2.1.zip" >}}agentic-assistant-pack-1.2.1.zip (about 4 MB){{< /download >}}
+{{< download "/downloads/agentic-assistant-pack-1.2.2.zip" >}}agentic-assistant-pack-1.2.2.zip (about 4 MB){{< /download >}}
 
 The pack is also published on GitHub, with the user and administrator guides, at [solution-pack-fsr-agentic-assistant releases](https://github.com/ftnt-dspille/solution-pack-fsr-agentic-assistant/releases/latest).
 
