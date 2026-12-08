@@ -273,7 +273,8 @@ export function seedBrokenTile(scratch: { track(ref: { kind: string; id: string;
 // step creates is recorded by uuid (claimDashboards), per box, in a gitignored ledger. A same-named dashboard that is not in the
 // ledger is someone else's: the step stops rather than delete it.
 const DASH_LEDGER = path.resolve(__dirname, '..', '..', '.docubot', 'owned-dashboards.json');
-const boxKey = (): string => env.value('FSR_BASE_URL', '') || 'default';
+// Keyed by the box the toolkit calls reach (pyfsrEnv: the lab env file), not the spec's own environment, which may not carry it.
+const boxKey = (): string => (pyfsrEnv().FSR_BASE_URL || env.value('FSR_BASE_URL', '') || 'default').replace(/\/+$/, '').toLowerCase();
 const readLedger = (): Record<string, string[]> => { try { return JSON.parse(fs.readFileSync(DASH_LEDGER, 'utf8')); } catch { return {}; } };
 function dashboardUuid(dashboard: string): string | null {
   try {
