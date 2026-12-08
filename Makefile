@@ -61,6 +61,10 @@ lint:
 	$(PYTHON) tools/lint-pins.py
 	@if [ -f scripts/lint-docs-contract.py ]; then $(PYTHON) scripts/lint-docs-contract.py; fi
 	@if [ -f scripts/lint-code-snippets.py ]; then $(PYTHON) scripts/lint-code-snippets.py; fi
+	@$(PYTHON) tools/spec-load.py
+
+spec-load: ## Every docubot spec must load (a syntax or import error otherwise shows only when a live run starts)
+	$(PYTHON) tools/spec-load.py
 
 # The toolkit a proof run uses must be what the pages tell a student to install (tools/lint-pins.py --print),
 # not the operator's dev checkout: docubot/lib/agentlab.ts refuses any other DOCUBOT_PYTHON unless DEV_TOOLKIT=1.
