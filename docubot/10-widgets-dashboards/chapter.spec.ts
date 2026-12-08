@@ -140,7 +140,7 @@ export default chapter('10-widgets-dashboards', {
         soc.clearForStep([soc.OVERVIEW_DASH], []);
         seedOpenCases();
         const widgetsBefore = soc.installedWidgets();
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 1), [
+        const { held, plain: screen } = await soc.claimAfter([OPEN_WORK], async () => approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 1), [
           // Only destructive tools take confirm (deploy_widget ships code to the box); the others write the
           // agent's own folder (scaffold, bump) or the one dashboard the page names.
           { tool: 'scaffold_widget', args: {}, anyTarget: true },
@@ -153,7 +153,7 @@ export default chapter('10-widgets-dashboards', {
         // A full widget build's transcript ran 615 rows; the picture must start at the prompt.
         ], { tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
           // The answer names the lab folder and the render's temp files: temp paths show (not masked). The lab box's host is boxed.
-          snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(promptFor(CHAPTER, PAGE, 1)), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }) });
+          snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(promptFor(CHAPTER, PAGE, 1)), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }) }));
         soc.ledgerNewWidgets(widgetsBefore);
         const placed = openWorkTile();
         const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: null as OpenWork | null, shown: '' };
@@ -205,10 +205,10 @@ export default chapter('10-widgets-dashboards', {
         soc.clearForStep([soc.SEVERITY_DASH], ['alertSeverity24h', 'severityLast24h']);
         const before = soc.installedWidgets();
         const prompt = promptFor(CHAPTER, SOC_SEVERITY_PAGE, 1);
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), prompt, soc.buildAllowed(soc.SEVERITY_DASH), {
+        const { held, plain: screen } = await soc.claimAfter([soc.SEVERITY_DASH], async () => approvedTurnOnce(await termPage(ctx), prompt, soc.buildAllowed(soc.SEVERITY_DASH), {
           tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
           snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
-        });
+        }));
         soc.ledgerNewWidgets(before);
         const placed = soc.tilesOf(soc.SEVERITY_DASH).find((t) => !soc.isBuiltIn(t.type));
         const evidence = { screen, placed: !!placed, custom: !!placed && !soc.isBuiltIn(placed.type), bars: {} as Record<string, number>, truth: null as soc.SeverityTruth | null, dashboardNamed: false };
@@ -243,7 +243,7 @@ export default chapter('10-widgets-dashboards', {
         // Start from no overview of that name, so the dashboard and its tiles are this run's.
         soc.clearForStep([soc.OVERVIEW_DASH], []);
         const prompt = promptFor(CHAPTER, ASSEMBLE_PAGE, 1);
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), prompt, [
+        const { held, plain: screen } = await soc.claimAfter([soc.OVERVIEW_DASH], async () => approvedTurnOnce(await termPage(ctx), prompt, [
           // The dashboard is made either way: place_widget creates it, or create_dashboard with the tiles in its rows.
           { tool: 'place_widget', args: { dashboard: soc.OVERVIEW_DASH }, required: 'dashboard' },
           { tool: 'create_dashboard', args: { name: soc.OVERVIEW_DASH }, required: 'dashboard' },
@@ -251,7 +251,7 @@ export default chapter('10-widgets-dashboards', {
         ], {
           tolerateDeny: WIDGET_POKES, timeoutMs: 20 * 60 * 1000, rows: 480,
           snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
-        });
+        }));
         const overview = soc.tilesOf(soc.OVERVIEW_DASH);
         if (overview.length) {
           const dash = toolkit('get_dashboard', { dashboard: soc.OVERVIEW_DASH });
@@ -292,12 +292,12 @@ export default chapter('10-widgets-dashboards', {
         soc.seedBrokenTile(ctx.scratch, fsrRecordKind('dashboard'));
         const before = soc.tilesOf(soc.TRIAGE_DASH);
         const prompt = promptFor(CHAPTER, BREAK_PAGE, 1);
-        const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), prompt, [
+        const { held, plain: screen } = await soc.claimAfter([soc.TRIAGE_DASH], async () => approvedTurnOnce(await termPage(ctx), prompt, [
           { tool: 'update_dashboard', args: { dashboard: soc.TRIAGE_DASH }, required: true },
         ], {
           tolerateDeny: WIDGET_POKES, timeoutMs: 20 * 60 * 1000, rows: 480, writeFiles: false, bash: WIDGET_SHELL,
           snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
-        });
+        }));
         soc.claimDashboards([soc.TRIAGE_DASH]);   // a run made it: only a run-made dashboard is ever deleted
         const soar = await open(ctx);
         await gotoDashboards(soar.page);

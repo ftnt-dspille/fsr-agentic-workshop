@@ -292,6 +292,14 @@ export function claimDashboards(dashboards: string[]): void {
   fs.writeFileSync(DASH_LEDGER, JSON.stringify(led, null, 1));
 }
 
+/**
+ * Run a creating turn and record the named dashboards afterwards, even when the turn throws (a refused picture, a timeout):
+ * the step cleared same-named dashboards first, so one that exists now is this run's and must stay deletable by a later run.
+ */
+export async function claimAfter<T>(dashboards: string[], turn: () => Promise<T>): Promise<T> {
+  try { return await turn(); } finally { claimDashboards(dashboards); }
+}
+
 export function clearForStep(dashboards: string[], widgetNames: string[]): void {
   const mine = new Set(readLedger()[boxKey()] ?? []);
   for (const dashboard of dashboards) {
