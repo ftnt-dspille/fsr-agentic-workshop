@@ -1,7 +1,7 @@
 {
-  "name": "agentlab-dadjoke",
+  "name": "dad-joke",
   "version": "1.0.0",
-  "label": "AgentLab Dad Joke",
+  "label": "Dad Joke",
   "description": "Fetch a random dad joke from icanhazdadjoke.com",
   "publisher": "Community",
   "cs_approved": false,

@@ -41,6 +41,8 @@ export interface Allowed {
   args?: Expect['args'];
   /** The tool acts on the one box the server is configured for and has no argument naming a narrower target. */
   anyTarget?: true;
+  /** The tool's confirm gates another action (setup_connector: delete only); the call is matched without one. */
+  confirmGatesOtherAction?: true;
   /** The turn is not done until this was approved: `true` keys it by tool, a string is a group (any member satisfies it). */
   required?: boolean | string;
   /** Read the captured call before it is approved. A complaint declines the call and fails the step. */
@@ -131,7 +133,7 @@ async function declineQuickly(approval: ClaudeRun['approval'], call: PendingCall
 export async function approvedTurn(run: ClaudeRun, prompt: string, allowed: Allowed[], o: { nudge?: string; timeoutMs?: number; tolerateDeny?: RegExp } = {}): Promise<PendingCall[]> {
   const { approval, policy, session } = run;
   const timeoutMs = o.timeoutMs ?? 10 * 60 * 1000;
-  approval.setExpects(allowed.map((a): Expect => buildExpect(policy, { tool: a.tool, args: a.args ?? {}, decision: 'approve', ...(a.anyTarget ? { anyTarget: true as const } : {}) })));
+  approval.setExpects(allowed.map((a): Expect => buildExpect(policy, { tool: a.tool, args: a.args ?? {}, decision: 'approve', ...(a.anyTarget ? { anyTarget: true as const } : {}), ...(a.confirmGatesOtherAction ? { confirmGatesOtherAction: true as const } : {}) })));
   const need = new Set(allowed.map(keyOf).filter((k): k is string => !!k));
   const got = new Set<string>();
   const approved: PendingCall[] = [];

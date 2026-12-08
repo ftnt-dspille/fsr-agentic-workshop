@@ -39,11 +39,10 @@ The tool enforces these rules:
 Give your agent this prompt:
 
 ```text
-Configure the virustotal connector with a configuration named "Lab". The
-server URL is www.virustotal.com. The API key is in the environment variable
-FSR_SECRET_VIRUSTOTAL__API_KEY: pass it as a reference, do not ask me for the
-value. Make sure it is checked before it is written, and run the healthcheck
-after you save it.
+Set up VirusTotal so we can check file hashes and URLs. Call the
+configuration "Lab", with server www.virustotal.com. The API key is already
+on this machine as FSR_SECRET_VIRUSTOTAL__API_KEY: use it, but never show it
+to me or ask me for it. Check that it works after you save it.
 ```
 
 The call the agent makes looks like this. There is no key in it:
@@ -79,7 +78,7 @@ Send the prompt in a new FortiAgent chat. FortiAgent asks before the check and a
 {{% /tab %}}
 {{% /tabs %}}
 
-**Verify in the UI:** open the connector's **Configurations** and find "Lab". The API key shows as a write-only **Set API Key** link. The value is never displayed, not even masked.
+**Check it in FortiSOAR:** open the connector's **Configurations** and find "Lab". The API key shows as a write-only **Set API Key** link. The value is never displayed, not even masked.
 
 <!-- capture: fsa09-08-configure-safely-masked-key -->
 ![fsa09-08-configure-safely-masked-key](fsa09-08-configure-safely-masked-key.png?height=600px)

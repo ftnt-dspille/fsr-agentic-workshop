@@ -1,7 +1,7 @@
 "use strict";
 // Chapter 9 captures: the installed dad-joke connector on the Connectors page
 // (fsa09-05). It depends on the chapter 9 build lab having installed
-// agentlab-dadjoke; with it absent, this fails.
+// dad-joke; with it absent, this fails.
 const { test, expect } = require("@playwright/test");
 const { openSession } = require("../lib/harness");
 const { shotPanel, settle } = require("./lib/shots");
@@ -23,7 +23,7 @@ test("09-connectors", async () => {
     await settle(page);
     await page.getByText("Manage", { exact: true }).first().click();
     await settle(page);
-    await page.getByText("AgentLab Dad Joke", { exact: true }).first().click();
+    await page.getByText("Dad Joke", { exact: true }).first().click();
     await settle(page, 2000);
     await expect(page.getByText("HEALTH CHECK:", { exact: false }).first()).toBeVisible();
     await shotPanel(page, {

@@ -503,7 +503,7 @@ export default chapter('11-agent-led-investigation', {
       spend: 'subscription',
       run: async (ctx) => {
         seed();
-        const conndir = path.join(AGENT_CWD, 'agentlab-dadjoke');
+        const conndir = path.join(AGENT_CWD, 'dad-joke');
         const { agent, screen } = await labTurn(3);
         try {
           await cap(ctx).agent('fsa10-06-review-connector', agent.real);

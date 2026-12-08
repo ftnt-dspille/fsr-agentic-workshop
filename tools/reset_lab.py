@@ -51,7 +51,7 @@ SCHEDULE_PREFIXES = ("agentlab_", "Agent Lab")
 # chapters run a clean deploy instead of hitting "same name is already active".
 # Override with FSR_LAB_CONNECTORS (comma-separated).
 CONNECTORS = [c.strip() for c in os.environ.get(
-    "FSR_LAB_CONNECTORS", "agentlab-dadjoke,whois-rdap").split(",") if c.strip()]
+    "FSR_LAB_CONNECTORS", "dad-joke,whois-rdap").split(",") if c.strip()]
 CONFIRM_WORD = "RESET"
 DELETE_CHUNK = 100
 

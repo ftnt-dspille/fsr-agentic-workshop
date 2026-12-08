@@ -45,8 +45,7 @@ Give your agent this prompt:
 ```text
 I want a SOC widget: how many alerts came in during the last 24 hours, one bar
 per severity, from Critical down to Low. Build me a custom widget that draws those
-bars, install it on the box, and put it on a new dashboard called "Agent Lab SOC
-Severity". Then show me it working: each bar's count on the page, and proof that
+bars, install it on the box, and put it on a new dashboard called "SOC Severity". Then show me it working: each bar's count on the page, and proof that
 the bars add up to every alert from the last 24 hours.
 ```
 
@@ -93,7 +92,7 @@ Check it yourself. Each bar shows a severity and its count, and the bars togethe
 
 Why the page check matters: the widget can pass its unit tests and the API count and still show nothing on the real page, because the saved filter did not survive a reload. Ask the agent what the page check caught.
 
-**You are done when:** the **Agent Lab SOC Severity** dashboard shows one bar per severity, each bar's count equals the alerts of that severity created in the last 24 hours, and the bars sum to the total of those alerts.
+**You are done when:** the **SOC Severity** dashboard shows one bar per severity, each bar's count equals the alerts of that severity created in the last 24 hours, and the bars sum to the total of those alerts.
 
 ## What can vary between runs
 

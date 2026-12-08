@@ -34,9 +34,9 @@ agent the prompt in step 2: configuring and health-checking work with the API ke
 Give your agent this prompt:
 
 ```text
-Install the whois-rdap connector from the Content Hub on this box. Tell me
-what you are about to install and its version before you do it, then install
-it and report whether it landed.
+We want to look up who owns the domains in our phishing alerts. Install
+the whois-rdap connector from the Content Hub. Tell me which version you are
+about to install first, then install it and tell me whether it worked.
 ```
 
 <!-- step: fsa09-06-install-from-hub -->
@@ -62,10 +62,9 @@ The agent passes the connector's name, not a file path. The toolkit finds the na
 Give your agent this prompt:
 
 ```text
-Show me the configuration this connector expects, set up a configuration named
-default with sensible values for the lab, and then health-check it. If the
-health check needs credentials I have not given you, stop and tell me exactly
-which fields it wants rather than guessing.
+Set it up with a configuration named default and check that it works. If
+it needs a login or key I have not given you, stop and tell me what it needs
+instead of guessing.
 ```
 
 <!-- step: fsa09-07-configure-and-health -->
@@ -88,7 +87,10 @@ The agent reads the expected configuration, saves a default configuration, and r
 
 **You are done when:** the agent names the connector and version it installed, shows the configuration fields, and reports the health result. The result is **Available**, or a list of the credentials it still needs.
 
-**Verify in the UI:** open **Connectors**. The connector shows as installed, with its default configuration and health state.
+**Check it in FortiSOAR:** open **Connectors**. The connector shows as installed, with its default configuration and health state.
+
+<!-- capture: fsa09-07b-whois-configured -->
+![fsa09-07b-whois-configured](fsa09-07b-whois-configured.png?height=600px)
 
 ## What the agent did
 

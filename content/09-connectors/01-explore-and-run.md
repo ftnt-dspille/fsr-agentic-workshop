@@ -17,8 +17,8 @@ A connector links FortiSOAR to an outside product, such as a firewall, a sandbox
 Give your agent this prompt:
 
 ```text
-List the connectors installed on this box and tell me how many there are,
-then name one that is configured and healthy (confirm it is healthy).
+Which integrations do we have on this box, and how many? Pick one that is
+set up and actually working right now, and check that it is.
 ```
 
 <!-- step: fsa09-01-discover-connectors -->
@@ -49,9 +49,8 @@ The agent lists the connectors. A configured connector shows a config count. It 
 Give your agent this prompt. The built-in utilities connector is always on the box, so use it if nothing else fits.
 
 ```text
-Run a harmless read-only operation on that connector and interpret the
-result for me. If nothing fits, use the code-snippet or utilities
-connector to evaluate 2+2 as a demonstration.
+Use that integration to look something up for me, something that changes
+nothing anywhere, and tell me in plain words what came back.
 ```
 
 <!-- step: fsa09-02-run-operation -->

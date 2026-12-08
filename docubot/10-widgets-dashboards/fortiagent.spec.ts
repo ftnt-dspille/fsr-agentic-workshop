@@ -16,7 +16,7 @@ const SOC_SEVERITY_PAGE = '02-soc-severity-widget';
 const ASSEMBLE_PAGE = '03-assemble-soc-dashboard';
 const BREAK_PAGE = '04-break-the-widget';
 const STEP = 'fsa10-13-dashboard-widget-fortiagent';
-const OPEN_WORK = 'Agent Lab Open Work';
+const OPEN_WORK = soc.OPEN_WORK;
 const WIDGET_CMD = /^(?:pwd|ls(?: -[a-zA-Z]+)?(?: [\w./*-]+)*|mkdir -p [\w./-]+|cat [\w./-]+|npm (?:install|i|test)(?: [\w@./=-]+)*|npx (?:--yes )?jest(?: [\w@./=-]+)*|node [\w./-]+(?: [\w./=-]+)*)(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?)?$/;
 /** Every segment of the command (split on ; && ||) is a build command, and no path climbs out (.., ~, or absolute outside /tmp). */
 const widgetShellOk = (cmd: string): boolean =>
@@ -48,7 +48,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
 
       await test.step('fsa10-13-dashboard-widget-fortiagent', async () => {
         if (!shouldRunStep(STEP)) return;
-        try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
+        soc.clearForStep([OPEN_WORK], []);   // only a run-made one is deleted
         soc.clearForStep([soc.OVERVIEW_DASH], []);   // a stale overview from an earlier run is not this step's dashboard
         // As chapter.spec.ts: three cases (two open), so the agent has cases to count and no reason to make its own.
         labSeed('delete-prefix', 'incidents', 'name', 'Agent Lab open case');
@@ -74,6 +74,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
         });
         soc.ledgerNewWidgets(before);
         log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
+        soc.claimDashboards([OPEN_WORK]);
         const d = toolkit('get_dashboard', { dashboard: OPEN_WORK });
         const tiles = (d.rows ?? []).flatMap((row: any) => (row.columns ?? []).flatMap((c: any) => c.tiles ?? []));
         expect(tiles.length, `no tile on ${OPEN_WORK}`).toBeGreaterThan(0);
@@ -111,6 +112,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
         });
         soc.ledgerNewWidgets(before);
         log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
+        soc.claimDashboards([soc.SEVERITY_DASH]);
         const placed = soc.tilesOf(soc.SEVERITY_DASH).find((t) => !soc.isBuiltIn(t.type));
         expect(placed, `no custom tile on ${soc.SEVERITY_DASH}`).toBeTruthy();
         await shot(app, 'fsa10-20-severity-widget-fortiagent');
@@ -131,6 +133,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
           onQuestion: labOrRecommended,
         });
         log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
+        soc.claimDashboards([soc.OVERVIEW_DASH]);
         // A turn that proposes no change is answered in text: log that reply, so a failure says what the agent said.
         let lastText = await app.lastTurnText();
         // Observed failure: the agent wrote the create_dashboard call out as JSON text instead of calling the tool,
@@ -151,6 +154,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
         }
         if (!soc.tilesOf(soc.OVERVIEW_DASH).length) log(`no dashboard; the newest turn: ${lastText.slice(0, 2000)}`);
         expect(soc.tilesOf(soc.OVERVIEW_DASH).length, `${soc.OVERVIEW_DASH} has fewer than two tiles`).toBeGreaterThanOrEqual(2);
+        soc.claimDashboards([soc.OVERVIEW_DASH]);   // also after the retry turn
         await shot(app, 'fsa10-30-assemble-dashboard-fortiagent');
       });
 
@@ -167,6 +171,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
           onQuestion: labOrRecommended,
         });
         log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
+        soc.claimDashboards([soc.TRIAGE_DASH]);
         const stillBroken = soc.tilesOf(soc.TRIAGE_DASH).some((t) => soc.namesOpenWorkBroken(t.settings));
         expect(stillBroken, `${soc.TRIAGE_DASH} still names the renamed field after the repair`).toBeFalsy();
         await shot(app, 'fsa10-40-break-the-widget-fortiagent');

@@ -58,7 +58,7 @@ fsa10_10_staging_vs_production:
 
 These labs give the agent larger jobs. Each job ends with evidence you can check. Each lab uses the same agent and `.mcp.json` you set up earlier. To have the agent build a dashboard widget, see [Widgets and Dashboards](../10-widgets-dashboards/01-dashboard-widget.html).
 
-Labs 3, 9 and 10 only read. Lab 3 needs the `agentlab-dadjoke` folder from chapter 9. Lab 6 needs the Dad Joke connector from chapter 9. Lab 9 needs the investigation alert from page 1.
+Labs 3, 9 and 10 only read. Lab 3 needs the `dad-joke` folder from chapter 9. Lab 6 needs the Dad Joke connector from chapter 9. Lab 9 needs the investigation alert from page 1.
 
 ## 1. Call a tool on an MCP server registered in FortiSOAR
 
@@ -159,12 +159,12 @@ debug_playbook_run names the failing step and the doubled reference. repair_play
 
 ## 3. Security-review the connector you built
 
-The agent wrote agentlab-dadjoke in chapter 9. Before code like that goes on a production box, it should pass the same checks a reviewer would apply. This lab runs the checks, then adds a deliberate security flaw to confirm the checks catch it.
+The agent wrote dad-joke in chapter 9. Before code like that goes on a production box, it should pass the same checks a reviewer would apply. This lab runs the checks, then adds a deliberate security flaw to confirm the checks catch it.
 
 Give your agent this prompt:
 
 ```text
-Give ./agentlab-dadjoke a full security scan and report what it finds. Then
+Give ./dad-joke a full security scan and report what it finds. Then
 add verify=False to its requests.get call and scan it again: show me what
 the scan flags. Finally revert that change and scan once more to confirm it
 is clean.

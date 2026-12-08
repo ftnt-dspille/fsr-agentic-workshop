@@ -1,7 +1,7 @@
 // Chapter 9, FortiAgent tabs: the page prompts that run through the toolkit alone (discover, run an operation, install from
 // the Content Hub, configure), driven in the FortiAgent desktop app with the same effect checks as chapter.spec.ts.
 // The build-a-connector steps (fsa09-03..05) share one chat: FortiAgent works in that chat's own scratch folder, and each
-// shell command is its own card, approved only for pyfsr and writes inside agentlab-dadjoke (shellOk). fsa09-08 sets the page's
+// shell command is its own card, approved only for pyfsr and writes inside dad-joke (shellOk). fsa09-08 sets the page's
 // secret on the server entry (mcp update --env) and unsets it after.
 //
 // Setup is lib/fortiagent-page.ts; writes are approved only when they are the step's own (allowOnly). SPEND_AI=1.
@@ -39,7 +39,7 @@ const hubLine = () => connectorLines().find((l) => String(l).startsWith(`${HUB} 
 // A read-shaped operation, or the page's fallback (code snippet / utilities evaluating 2+2). Anything else is declined.
 const READ_OP = /^(get|list|search|lookup|check|query|fetch|describe|find|whois|resolve|ping|test|health)/i;
 const harmless = (i: Record<string, any>) => READ_OP.test(String(i.operation ?? '')) || /code[-_]?snippet|utilit/i.test(String(i.connector ?? ''));
-const DADJOKE = 'agentlab-dadjoke';
+const DADJOKE = 'dad-joke';
 // FortiAgent keeps a chat's files in its own scratch folder (one per chat), so the build page's three prompts share ONE chat.
 const sessionDir = (id: string) => path.join(os.homedir(), 'Library', 'Application Support', 'ftnt-ai-agent-harness', 'sessions', id);
 // Shell cards: every segment (split on && or ;) must be the page's own pyfsr command, a cd, or a read-only look: help, which,
@@ -110,8 +110,11 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
   const server = prepareFortiagent(log);
 
   await waitForFortiagentLock(() => withFortiagentApp(server, 'prompt', async (app, proof) => {
+    // An offer of extra work the prompt did not ask for ("Run a test call?") is skipped; any other question takes the recommended answer.
+    const skipExtras: typeof recommended = async (q, n) =>
+      (q.options.some((o) => /^skip/i.test(o.label)) ? { answer: /^skip/i } : recommended(q, n));
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
-      const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: recommended });
+      const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: skipExtras });
       log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
       return r;
     };
@@ -136,8 +139,9 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
           await turn(allowOnly([]));
         }
         await app.send(promptFor(CHAPTER, '01-explore-and-run', 2));
-        const r = await turn(allowOnly([[/run_connector_operation/, harmless]]));
-        expect(r.answers.filter((a) => a === 'approve').length, 'the agent ran one harmless operation').toBeGreaterThan(0);
+        // A lookup is a read now: FortiAgent runs it with no card (a card, if one shows, must be a harmless operation).
+        await turn(allowOnly([[/run_connector_operation/, harmless]]));
+        expect(await app.lastReply(), 'the agent reports what its lookup returned').toMatch(/success|returned|came back|looked up|result/i);
         await shot(app, 'fsa09-02-run-operation-fortiagent');
       });
 
@@ -147,7 +151,11 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
         expect(hubLine(), `${HUB} is still installed after the reset`).toBeUndefined();
         await app.newChat();
         await app.send(promptFor(CHAPTER, '01b-install-from-content-hub', 1));
-        const first = await turn(allowOnly([[/install_connector/, (i) => i.name === HUB]]));
+        // A look at the connector's configuration template first (setup_connector get_default / check_only) only reads.
+        const first = await turn(allowOnly([
+          [/install_connector/, (i) => i.name === HUB],
+          [/setup_connector/, (i) => i.connector === HUB && (i.get_default === true || i.check_only === true)],
+        ]));
         // A capture that says "already installed" contradicts the page; fail instead of shooting it.
         expect(text(first) + await app.lastReply(), 'the agent found the connector already installed: the reset did not hold').not.toMatch(/already installed/i);
         if (!hubLine()) {
@@ -189,7 +197,7 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
 
       if (shouldRunStep('fsa09-04-deploy-connector-fortiagent')) await test.step('fsa09-04-deploy-connector-fortiagent', async () => {
         if (!buildDir) {
-          // fsa09-03 is not in this selection: the deploy chat gets the committed build (fixtures/agentlab-dadjoke, a copy of a
+          // fsa09-03 is not in this selection: the deploy chat gets the committed build (fixtures/dad-joke, a copy of a
           // known-good scaffold) in its own scratch folder. The build is not rerun; the deploy is still the agent's own install.
           labSeed('reset-connector', DADJOKE);
           await app.newChat();
@@ -219,8 +227,9 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
         toolkit('republish_connector', { connector: DADJOKE });
         // healthcheck_connector throws while the new configuration links to the republished connector: that is "not yet".
         const healthy = () => { try { return /Available/.test(JSON.stringify(toolkit('healthcheck_connector', { connector: DADJOKE }))); } catch { return false; } };
+        // A busy box can take minutes to relink the configuration after the recycle.
         await pollUntil('the connector healthchecks Available', () => (healthy() ? true : null),
-          { timeoutMs: 60_000, intervalMs: 5_000 });
+          { timeoutMs: 180_000, intervalMs: 5_000 });
         await shot(app, 'fsa09-04-deploy-connector-fortiagent');
       });
 
@@ -248,6 +257,7 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
           // setup_connector only, for virustotal, carrying the reference and never the value; an install only of virustotal.
           const r = await turn(allowOnly([
             [/setup_connector/, (i) => i.connector === 'virustotal' && !JSON.stringify(i).includes(key) && JSON.stringify(i).includes(VT_ENV)],
+            [/setup_connector/, (i) => i.connector === 'virustotal' && (i.get_default === true || i.check_only === true)],
             [/install_connector/, (i) => i.name === 'virustotal'],
           ]));
           expect(JSON.stringify(r.sheets).includes(key), 'a card carried the key itself').toBe(false);
@@ -256,7 +266,8 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
           expect(reply, 'the reply does not name the env reference').toMatch(new RegExp(VT_ENV));
           // The page's point is a saved configuration: a turn that stops at check_only (the server never saw the variable) fails.
           const cfgs = JSON.stringify(toolkit('get_default_connector_config', { connector: 'virustotal' }) ?? {}) + JSON.stringify(connectorLines());
-          expect(r.answers.filter((a) => a === 'approve').length, 'no write was approved').toBeGreaterThan(1);
+          // One approved save is enough: a box that already has VirusTotal installed needs no install card.
+          expect(r.answers.filter((a) => a === 'approve').length, 'no write was approved').toBeGreaterThan(0);
           expect(reply, 'the reply does not report the saved configuration').toMatch(/creat|saved|updated/i);
           expect(cfgs, 'no virustotal configuration on the box').toMatch(/virustotal/i);
           await shot(app, 'fsa09-08-configure-safely-fortiagent');

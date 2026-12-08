@@ -7,7 +7,7 @@ import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
 import type { Allowed } from './approve';
 
 export const JOKE_PLAYBOOK = 'Agent Lab Joke Alert';
-export const JOKE_CONNECTOR = 'agentlab-dadjoke';
+export const JOKE_CONNECTOR = 'dad-joke';
 export const JOKE_PREFIX = 'Agent Lab joke';
 /** The server the connector ships with (the configuration's value before the break). */
 export const JOKE_SERVER = 'https://icanhazdadjoke.com';

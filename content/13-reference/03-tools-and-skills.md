@@ -39,7 +39,7 @@ The toolkit has 61 tools. The first few are workflows: one call that does a whol
 | `repair_playbook` | Fix a playbook from a debug_playbook_run diagnosis | Reads |
 | `investigate_alert` | Gather an alert's evidence | Reads |
 | `build_playbook` | Orient on the modules a playbook touches, then check the playbook YAML with verify_playbook and hand back the next calls (publish, then verify_write on a test record) | Reads |
-| `build_connector` | Scaffold and/or statically validate a FortiSOAR connector directory, and say what to fix next | Reads |
+| `build_connector` | Scaffold and/or statically validate a FortiSOAR connector directory, and say what to fix next | Changes the box |
 | `run_playbook_yaml` | Run a playbook from its YAML in ONE call | Changes the box |
 | `setup_connector` | Configure a connector in ONE call | Changes the box |
 | `list_modules` | List every module on the FortiSOAR appliance as {type[, label][, plural]} (label/plural shown only when they differ from type) | Reads |

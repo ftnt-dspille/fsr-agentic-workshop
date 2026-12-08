@@ -2,7 +2,7 @@
 title: Build Your Own Connector
 linkTitle: Build One
 weight: 20
-description: "Hand the agent a goal and it builds a working FortiSOAR connector: scaffold, implement, package, deploy, run."
+description: "Hand the agent a goal and it builds a working FortiSOAR connector: build, implement, install, run."
 fsa09_03_scaffold_connector:
   - image: fsa09-03-scaffold-connector-part1.png
     caption: "Part 1 of 4"
@@ -28,7 +28,7 @@ fsa09_05_run_own_connector_joke:
     caption: "Part 4 of 4"
 ---
 
-You do not write the connector. You describe what it should do, and the agent builds it. The agent scaffolds the project with the `pyfsr connector` CLI, writes the operation code, packages it, installs it on the box, and runs the new operation to prove it works.
+You do not write the connector. You describe what it should do, and the agent builds it. The agent builds the connector folder with the toolkit, writes the operation code, installs the folder on the box in one call, and runs the new operation to prove it works.
 
 The example is a connector that fetches a random dad joke. The same prompt pattern works for any API you can describe.
 
@@ -41,20 +41,17 @@ This lab writes code on your machine and installs it on the box. Run it in the l
 Give your agent this prompt:
 
 ```text
-Build me a FortiSOAR connector that fetches a random dad joke from the public
-icanhazdadjoke.com API. Scaffold it as agentlab-dadjoke, then implement a get_joke
-operation that GETs https://icanhazdadjoke.com with an Accept: application/json
-header and returns the joke text. The connector's server URL configuration field
-must be named server, and both the health check and get_joke must read that field
-as the base URL. Keep info.json's operation list in sync with operations.py. Show
-me the diff of what you changed.
+Build me a small FortiSOAR connector called dad-joke that fetches a
+random dad joke from icanhazdadjoke.com (ask the site for JSON). Give it a
+get_joke action, and a setting named server for the site's address that both
+the health check and get_joke use. Show me what you changed.
 ```
 
 <!-- step: fsa09-03-scaffold-connector -->
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-Send the prompt in a new FortiAgent chat, and send the next two prompts in the same chat. FortiAgent builds the connector in the chat's own scratch folder, and a new chat starts with an empty folder. Each shell command is its own approval card: approve the `pyfsr` commands and the writes inside `agentlab-dadjoke`, and decline anything outside it.
+Send the prompt in a new FortiAgent chat, and send the next two prompts in the same chat. FortiAgent builds the connector in the chat's own scratch folder, and a new chat starts with an empty folder. Each shell command is its own approval card: approve the `pyfsr` commands and the writes inside `dad-joke`, and decline anything outside it.
 
 <!-- step: fsa09-03-scaffold-connector-fortiagent -->
 <!-- capture: fsa09-03-scaffold-connector-fortiagent -->
@@ -90,17 +87,15 @@ and pick the .tgz.
 Give your agent this prompt:
 
 ```text
-Package the connector and install it on the box. If the install says the
-connector is already active, do not stop there: install the new package over
-the old copy, so only agentlab-dadjoke is replaced. Then configure it with
-the server https://icanhazdadjoke.com and confirm it is healthy.
+Put it on the box, set the server to https://icanhazdadjoke.com, and check
+that it is healthy. If an older copy is already installed, replace it.
 ```
 
 <!-- step: fsa09-04-deploy-connector -->
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-Send the prompt in the same FortiAgent chat. FortiAgent asks before it packages the connector, before the install and before it saves the configuration.
+Send the prompt in the same FortiAgent chat. FortiAgent asks before the install and before it saves the configuration.
 
 <!-- step: fsa09-04-deploy-connector-fortiagent -->
 <!-- capture: fsa09-04-deploy-connector-fortiagent -->
@@ -119,7 +114,7 @@ Installing a connector puts executable code on the appliance, so the call needs 
 Give your agent this prompt:
 
 ```text
-Run the get_joke operation of agentlab-dadjoke and show me the joke it
+Run the get_joke operation of dad-joke and show me the joke it
 returned.
 ```
 
@@ -145,7 +140,7 @@ Send the prompt in the same FortiAgent chat. Running an operation is a change ca
 
 **You are done when:** a joke comes back. The joke comes from code the agent wrote, which called a live external API from FortiSOAR's connector runtime.
 
-**Verify in the UI:** open **Connectors**. AgentLab Dad Joke v1.0.0 is listed as installed.
+**Check it in FortiSOAR:** open **Connectors**. Dad Joke v1.0.0 is listed as installed.
 
 <!-- capture: fsa09-05-run-own-connector -->
 ![fsa09-05-run-own-connector](fsa09-05-run-own-connector.png?height=600px)
@@ -154,29 +149,28 @@ Send the prompt in the same FortiAgent chat. Running an operation is a change ca
 
 These are the calls from a recorded run of the prompts above. Your agent's calls will differ, but the shape should match.
 
-**Check the scaffold.** It checked the `pyfsr connector` help, listed the scaffold and read its files.
+**Build and check.** It built a clean connector folder with `build_connector`, changed `info.json` and `operations.py` with its own edit tool, and ran `build_connector` again until it reported no problems.
 
 ```text
-> Bash {"command": "pwd; ls -la; pyfsr connector --help 2>&1 | head -30"}
-> Bash {"command": "cd agentlab-dadjoke && find . -type f | head -50; git status --short . | head; pyfsr connector scaffold --help"}
-> Bash {"command": "cat operations.py connector.py info.json requirements.txt; git log --oneline -3 -- . ; git ls-files . | head"}
+> build_connector {"directory": "dad-joke", "scaffold": {"ops": [{"operation": "get_joke"}]}}
+> Edit dad-joke/info.json
+> Edit dad-joke/operations.py
+> build_connector {"directory": "dad-joke"}
 ```
 
-
-**Package, install and configure.** It packaged the connector, installed the `.tgz` with confirm set to true, saved a default configuration with the server URL, and ran the health check. The health check reported **Available**.
+**Install and configure.** It installed the folder in one call (the toolkit packs it), saved a configuration with the server address, and ran the health check. The health check reported **Available**.
 
 ```text
-> Bash {"command": "pyfsr connector package agentlab-dadjoke 2>&1 | tail -20; ls"}
-> install_connector {"path": "agentlab-dadjoke/dist/agentlab-dadjoke-1.0.0.tgz", "confirm": true}
-> upsert_connector_configuration {"connector": "agentlab-dadjoke", "name": "default", "config": {"server": "https://icanhazdadjoke.com"}, "default": true}
-> healthcheck_connector {"connector": "agentlab-dadjoke", "config": "<config id>"}
+> install_connector {"path": "dad-joke", "confirm": true}
+> setup_connector {"connector": "dad-joke", "fields": {"server": "https://icanhazdadjoke.com"}, "make_default": true}
+> healthcheck_connector {"connector": "dad-joke"}
 ```
 
 
 **Run it.** It called get_joke, and the operation returned a joke with status **Success**.
 
 ```text
-> run_connector_operation {"connector": "agentlab-dadjoke", "operation": "get_joke"}
+> run_connector_operation {"connector": "dad-joke", "operation": "get_joke"}
 ```
 
 
@@ -184,8 +178,8 @@ These are the calls from a recorded run of the prompts above. Your agent's calls
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| **pyfsr: command not found** | The CLI is in a virtual environment the agent's shell does not see | `pip install "fsr-agentic-toolkit==0.4.18" "pyfsr>=0.38.6"` into the active environment |
+| **pyfsr: command not found** | The CLI is in a virtual environment the agent's shell does not see | `pip install "fsr-agentic-toolkit==0.4.21" "pyfsr>=0.38.6"` into the active environment |
 | Package fails: missing required file | A core file was renamed or deleted | `info.json`, `connector.py`, `operations.py` and `requirements.txt` must all exist |
-| Install succeeds, operation unknown | `info.json` and `operations.py` disagree | The operation name must match in both. Repackage and install again |
+| Install succeeds, operation unknown | `info.json` and `operations.py` disagree | The operation name must match in both. Fix it and ask the agent to install the folder again |
 | get_joke or the health check still runs the old code after a reinstall | The appliance's connector workers still serve the previous version | Wait a few minutes and run it again. The workers pick up the new code on their own |
 | Healthcheck or get_joke times out | The box cannot reach icanhazdadjoke.com | The connector runs on the appliance, which needs outbound HTTPS to the API. On an air-gapped box, point the connector at a service the box can reach |

@@ -2,7 +2,7 @@ from connectors.core.connector import Connector, ConnectorError, get_logger
 
 from .operations import check_health, operations
 
-logger = get_logger('agentlab-dadjoke')
+logger = get_logger('dad-joke')
 
 
 class AgentlabDadJoke(Connector):

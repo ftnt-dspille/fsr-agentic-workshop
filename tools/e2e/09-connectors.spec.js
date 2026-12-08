@@ -14,7 +14,7 @@ const { pyfsrTool, pyfsrEnv, wanted } = require("./lib/harness");
 test.describe.configure({ mode: "serial" });
 test.setTimeout(15 * 60 * 1000);
 
-const NAME = "agentlab-dadjoke";
+const NAME = "dad-joke";
 
 function sh(cmd, args, opts = {}) {
   return execFileSync(cmd, args, { encoding: "utf8", timeout: 5 * 60 * 1000, env: pyfsrEnv(), ...opts });

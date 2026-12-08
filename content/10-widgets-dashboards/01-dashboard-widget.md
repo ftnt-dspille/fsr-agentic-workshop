@@ -57,8 +57,7 @@ I want one number on a dashboard: how many alerts and incidents are still open,
 added together. For alerts, open means the status is not Closed. For incidents, open
 means the status is not Resolved and not Inactive, because incidents have no Closed
 status. Make it a widget where I can choose the modules and add my own filters for
-each one. Put it on a new dashboard called "Agent Lab Open
-Work", then show me it working: the number on the page, its settings, and
+each one. Put it on a new dashboard called "Open Work", then show me it working: the number on the page, its settings, and
 proof that the number is right.
 ```
 
@@ -108,7 +107,7 @@ Open the widget's settings (the dashboard menu, then **Edit Dashboard**, then th
 
 Why the page check matters: a widget can pass its tests and an API count and still break in the real page. Ask the agent what it would have missed without opening the dashboard.
 
-**You are done when:** the **Agent Lab Open Work** dashboard shows one number, that number equals the open alerts plus the open incidents, as the agent counted them, and the widget's settings list both modules.
+**You are done when:** the **Open Work** dashboard shows one number, that number equals the open alerts plus the open incidents, as the agent counted them, and the widget's settings list both modules.
 
 ## What can vary between runs
 

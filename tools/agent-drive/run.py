@@ -155,7 +155,7 @@ MANIFEST: dict[str, dict] = {
         "calls": [], "confirm_ok": [],
         "bash": ["pyfsr connector scaffold"],
         "tools": ["Bash(pyfsr:*)", "Read({work}/**)", "Write({work}/**)", "Edit({work}/**)"],
-        "local": "get_joke",  # work folder agentlab-dadjoke/operations.py defines get_joke
+        "local": "get_joke",  # work folder dad-joke/operations.py defines get_joke
         "answer": ["get_joke"],
     },
     "09-connectors/02-build-a-connector#2": {
@@ -539,7 +539,7 @@ def check_behavior(pid: str, events: list[dict]) -> list[str]:
 def check_local(pid: str, work: Path) -> list[str]:
     kind = MANIFEST.get(pid, {}).get("local")
     if kind == "get_joke":
-        f = work / "agentlab-dadjoke" / "operations.py"
+        f = work / "dad-joke" / "operations.py"
         return [] if f.exists() and "def get_joke" in f.read_text() else ["local:get_joke-not-in-work-folder"]
     if kind == "tgz":
         return [] if any(work.rglob("*.tgz")) else ["local:no-tgz-in-work-folder"]

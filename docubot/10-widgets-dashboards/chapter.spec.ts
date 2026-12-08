@@ -33,7 +33,7 @@ const termPage = async (ctx: StepCtx) => (await open(ctx)).page;
 // The dashboard, and the independent truth its tile must show: alerts plus cases whose status is not a
 // closing one (Closed, Resolved, Inactive; an empty status is open). count_by groups every status, empties
 // included, so nothing is guessed from a filter. A mapping run counted it exactly this way.
-const OPEN_WORK = 'Agent Lab Open Work';
+const OPEN_WORK = soc.OPEN_WORK;
 // The widget's own unit tests, run in the lab folder (the mapping run used npm install and npx jest).
 const WIDGET_DEC = String.raw`(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
 // Claude Code tells every session to keep temporary files in its own scratchpad, so a widget build writes a
@@ -94,6 +94,7 @@ function ensureOpenWorkTile(): void {
     toolkit('deploy_widget', { path: OPEN_WORK_FIXTURE, confirm: true });
   }
   toolkit('place_widget', { dashboard: OPEN_WORK, widget: 'openWorkCount', version: '1.0.1', title: 'Open Work', config: OPEN_WORK_CONFIG, confirm: true });
+  soc.claimDashboards([OPEN_WORK]);
 }
 const OPEN_CASE = 'Agent Lab open case';
 function seedOpenCases(): void {
@@ -133,7 +134,7 @@ export default chapter('10-widgets-dashboards', {
       spend: 'subscription',
       run: async (ctx) => {
         // Start from no dashboard of that name, so the dashboard and its tile are this run's.
-        try { toolkit('delete_dashboard', { dashboard: OPEN_WORK, confirm: true }); } catch { /* absent already */ }
+        soc.clearForStep([OPEN_WORK], []);   // only a run-made one is deleted
         // A stale overview from an earlier run would be the agent's first find (it updated it instead of placing this run's
         // tile): clear it through the same path step 30 uses, with a read-back.
         soc.clearForStep([soc.OVERVIEW_DASH], []);
@@ -157,6 +158,7 @@ export default chapter('10-widgets-dashboards', {
         const placed = openWorkTile();
         const evidence = { screen, placed: !!placed, custom: !!placed && !BUILT_IN_TILE.test(placed.type), truth: null as OpenWork | null, shown: '' };
         if (!placed) return evidence;   // verify names the failure
+        soc.claimDashboards([OPEN_WORK]);   // a run made it: only a run-made dashboard is ever deleted
         const soar = await open(ctx);
         await gotoDashboards(soar.page);
         await selectDashboard(soar.page, OPEN_WORK);
@@ -213,6 +215,7 @@ export default chapter('10-widgets-dashboards', {
         if (!placed) return evidence;   // verify names the failure
         const dash = toolkit('get_dashboard', { dashboard: soc.SEVERITY_DASH });
         ctx.scratch.track({ kind: fsrRecordKind('dashboard'), id: String(dash.uuid), label: soc.SEVERITY_DASH });
+        soc.claimDashboards([soc.SEVERITY_DASH]);   // a run made it: only a run-made dashboard is ever deleted
         const soar = await open(ctx);
         await gotoDashboards(soar.page);
         await selectDashboard(soar.page, soc.SEVERITY_DASH);
@@ -255,6 +258,7 @@ export default chapter('10-widgets-dashboards', {
           ctx.scratch.track({ kind: fsrRecordKind('dashboard'), id: String(dash.uuid), label: soc.OVERVIEW_DASH });
         }
         const typesOf = (d: string): string[] => soc.tilesOf(d).filter((t) => !soc.isBuiltIn(t.type)).map((t) => t.type);
+        soc.claimDashboards([soc.OVERVIEW_DASH]);   // a run made it: only a run-made dashboard is ever deleted
         const soar = await open(ctx);
         await gotoDashboards(soar.page);
         await selectDashboard(soar.page, soc.OVERVIEW_DASH);
@@ -294,6 +298,7 @@ export default chapter('10-widgets-dashboards', {
           tolerateDeny: WIDGET_POKES, timeoutMs: 20 * 60 * 1000, rows: 480, writeFiles: false, bash: WIDGET_SHELL,
           snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
         });
+        soc.claimDashboards([soc.TRIAGE_DASH]);   // a run made it: only a run-made dashboard is ever deleted
         const soar = await open(ctx);
         await gotoDashboards(soar.page);
         await selectDashboard(soar.page, soc.TRIAGE_DASH);

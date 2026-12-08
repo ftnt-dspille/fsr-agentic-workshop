@@ -3,7 +3,7 @@
 Step-ID prefix: `fsa09`
 Devices: `soar` (box UI), `laptop` (local Claude Code agent).
 Goal: the student uses the agent to discover and run connectors, build and
-deploy their own (agentlab-dadjoke), and install one from the Content Hub.
+deploy their own (dad-joke), and install one from the Content Hub.
 
 ## Student actions (all automated)
 
@@ -34,5 +34,5 @@ and the result is confirmed with an API effect-check, not by eye.
 
 ## Cleanup
 
-- Remove agentlab-dadjoke and any hub connector the run installed
+- Remove dad-joke and any hub connector the run installed
   (tools/reset_lab.py).

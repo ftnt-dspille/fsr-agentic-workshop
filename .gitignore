@@ -43,3 +43,4 @@ docs/plans/
 
 # Scratch from the chapter 3/6 consolidation: kept for reference, never shipped
 docubot/.scratch/
+.docubot/owned-*.json

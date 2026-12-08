@@ -1,4 +1,4 @@
-// Chapter 9 — connectors: discover and run, build and deploy agentlab-dadjoke,
+// Chapter 9 — connectors: discover and run, build and deploy dad-joke,
 // and install one from the Content Hub. Every documented step is automated.
 // API effect-checks use the fsr-agentic-toolkit (the same tools the agent
 // calls); every agent step is driven in a real Claude Code TUI via docubot's
@@ -46,25 +46,26 @@ test.describe.configure({ mode: 'serial' });
 // package leaves the turn nothing to install. Every escape lives in a String.raw piece on
 // purpose -- a plain template literal turns `\s` into `s` and `\|` into `|`, silently corrupting
 // the shape (an empty joiner alternative that admits glued segments).
-const DEC = String.raw`(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
 // The read-only family on the connector folder (relative paths only, never / or ~ or ..): ls, cat, head, tail, wc, grep and find,
 // with pipes between them and the usual 2>&1 / 2>/dev/null. A read never changes the folder; installing stays the package command.
 const REL = String.raw`(?!/|~|\.\.)[\w./*-]+`;
 const PIPE = String.raw`(?: \| (?:head|tail|wc|grep|sort|uniq|cat)(?: -[a-zA-Z]+| -\d+| -n \d+| '[^']*'| "[^"$\x60\\\\]*"| [\w.*-]+)*)*`;
+// A look at the folder, in any shape the agent writes it: a read-only command (ls, cat, head, tail, wc, grep, find, file,
+// stat, tree, tar listing) with any arguments that hold no redirect, variable, command substitution or absolute/home/parent
+// path, and a find that never acts (-exec, -execdir, -ok, -delete, -fprint*). A cd into the lab or connector folder.
+const SAFE_ARG = String.raw`(?:'[^']*'|"[^"$\x60\\]*"|(?!/|~|\.\.)[^\s'"$\x60<>&|;()\\]+|\.\./\.claude/skills(?:/[\w.*-]+)*/?)`;   // the lab's own skills folder, read from the connector folder
 const READ_LOOK = [
-  String.raw`ls(?: -[a-zA-Z]+)?(?: ${REL})*${DEC}${PIPE}`,
-  String.raw`cat ${REL}(?: ${REL})*${DEC}${PIPE}`,
-  String.raw`(?:head|tail)(?: -n? ?\d+| -[a-zA-Z]+)*(?: ${REL})*${DEC}${PIPE}`,
-  String.raw`wc(?: -[lwc])*(?: ${REL})*${DEC}${PIPE}`,
-  String.raw`grep(?: -[a-zA-Z]+)*(?: '[^']*'| "[^"$\x60\\\\]*"| [\w.*-]+)+(?: ${REL})*${DEC}${PIPE}`,
-  String.raw`find \.(?: -maxdepth \d+| -name [\w.*-]+| -type [fd])*${DEC}${PIPE}`,
+  String.raw`cd (?:/[\w./-]*/)?agent-lab(?:/${DADJOKE})?/?`,
+  String.raw`(?:ls|cat|head|tail|wc|grep|file|stat|tree|tar t[vz]*f)(?: ${SAFE_ARG})*(?: 2>&1| 2>/dev/null)?`,
+  String.raw`find(?![^|&;]*-(?:exec|execdir|ok|okdir|delete|fprint|fprintf|fls)\b)(?: ${SAFE_ARG})*(?: 2>&1| 2>/dev/null)?`,
+  String.raw`(?:head|tail|wc|grep|sort|uniq)(?: ${SAFE_ARG})*`,
 ];
-const PACKAGE_SHELL = { segments: [String.raw`pyfsr connector package ${DADJOKE}${DEC}`, ...READ_LOOK] };
 
 // The call that saves a connector's configuration: setup_connector (the toolkit's one configuration tool; its
 // `confirm` argument is the approval). The hook denies any other tool that writes a configuration.
 const configTools = (connector: string): Allowed[] => [{
-  tool: 'setup_connector', args: { confirm: true }, anyTarget: true, required: 'configure',
+  // setup_connector saves without a confirm argument (the client's own approval prompt is the gate): match the call, not the flag.
+  tool: 'setup_connector', anyTarget: true, confirmGatesOtherAction: true, required: 'configure',
   check: (a) => (a.connector === connector ? undefined : `the configuration is not ${connector}`),
 }];
 
@@ -130,7 +131,14 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     fs.rmSync(conndir, { recursive: true, force: true });
     labSeed('reset-connector', DADJOKE);
     // 220 rows: the long build turn stretches the window past its height and the TUI repaints its transcript (the picture's guard refuses that; 2026-12-06 it stretched 180 to 194).
-    buildAgent = await laptopAgentReal(null, { rows: 220 });
+    // The build works in the shell with pyfsr's connector commands (scaffold, package): pre-approve those, for this session only.
+    const allowBefore = process.env.DOCUBOT_CLAUDE_ALLOW;
+    process.env.DOCUBOT_CLAUDE_ALLOW = [allowBefore, 'Bash(pyfsr connector:*)', 'Edit', 'Write'].filter(Boolean).join(',');
+    try {
+      buildAgent = await laptopAgentReal(null, { rows: 220 });
+    } finally {
+      if (allowBefore === undefined) delete process.env.DOCUBOT_CLAUDE_ALLOW; else process.env.DOCUBOT_CLAUDE_ALLOW = allowBefore;
+    }
     const agent = buildAgent;
     const screen = await agent.turn(promptFor('09-connectors', '02-build-a-connector', 1));
     await capture.agent('fsa09-03-scaffold-connector', agent.real);   // carried into fsa09-05 (its "this connector" prompt)
@@ -154,10 +162,14 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
       opsSource().match(new RegExp(`def ${name}\\b[\\s\\S]*?(?=\\ndef |$)`))?.[0] ?? '';
     // A handler reads the server field either itself or through the shared request helper
     // (the scaffold's check_health is `_request(...)`; the helper reads the field).
-    const fnReadsServer = (fn: string): boolean => {
+    // ...or through a chain of private helpers (_get_json -> _server): follow `_name(` calls a few levels down.
+    const fnReadsServer = (fn: string, depth = 3, seen = new Set<string>()): boolean => {
       const body = fnBody(fn);
       if (/['"]server['"]/.test(body)) return true;
-      return /\b_request\(/.test(body) && /['"]server['"]/.test(fnBody('_request'));
+      if (depth === 0) return false;
+      seen.add(fn);
+      const helpers = [...body.matchAll(/\b(_\w+)\(/g)].map((m) => m[1]).filter((h) => !seen.has(h));
+      return helpers.some((h) => fnReadsServer(h, depth - 1, seen));
     };
     if (!fieldIsServer() || !fnReadsServer('check_health') || !fnReadsServer('get_joke')) {
       await agent.turn(
@@ -174,7 +186,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
 
   if (shouldRunStep('fsa09-04-deploy-connector')) await test.step('fsa09-04-deploy-connector', async () => {
     // Works on the folder fsa09-03 built, in a fresh Claude session (the page's prompt names the folder). When fsa09-03 is not
-    // in this selection, the folder is laid down from the committed build (fixtures/agentlab-dadjoke, a copy of a known-good
+    // in this selection, the folder is laid down from the committed build (fixtures/dad-joke, a copy of a known-good
     // scaffold): the build is not rerun, and the deploy is still the agent's own install.
     if (!fs.existsSync(path.join(conndir, 'info.json'))) {
       labSeed('reset-connector', DADJOKE);
@@ -183,17 +195,17 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     }
     const prompt = promptFor('09-connectors', '02-build-a-connector', 2);
     // Installing puts code on the box, so Claude's own prompt asks before install_connector and before each configuration write.
-    // The packaging is the page's own shell command (`pyfsr connector package`) in the lab folder: Bash is allowed for exactly that command, nothing else.
+    // The install is ONE toolkit call on the connector folder (install_connector packs it); the shell may only look at the folder.
     const { held } = await approvedTurnOnce(page, prompt, [
       {
         tool: 'install_connector', args: { confirm: true }, anyTarget: true, required: true,
-        check: (a) => (`${a.path ?? ''} ${a.name ?? ''}`.includes(DADJOKE) ? undefined : `the install is not ${DADJOKE}`),
+        check: (a) => (`${a.path ?? ''}`.replace(/\/+$/, '').endsWith(DADJOKE) ? undefined : `the install is not the ${DADJOKE} folder (path ${a.path ?? '-'}, name ${a.name ?? '-'})`),
       },
       ...configTools(DADJOKE),
     // rows 160: the turn's whole scrollback (packaging output, both dialogs, the closing
     // install/config/health prose) must fit below the prompt for the snapshot (2026-12-01:
     // the default 90 threw "the picture cannot start at the prompt"; ch11's precedent).
-    ], { nudge: 'Yes, go ahead and install it.', keepCwd: true, bash: PACKAGE_SHELL, rows: 160 });
+    ], { nudge: 'Yes, go ahead and install it.', keepCwd: true, bash: { segments: READ_LOOK }, rows: 160 });
     // The install writes the new files, but the box's long-lived integrations workers
     // keep serving the previously imported module (the ghost-bytecode bug -- the page's
     // own troubleshooting row "runs the old code after a reinstall"). On a lab box that
@@ -234,7 +246,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // UI proof the agent's code is a real installed, healthy connector.
     const soar = await gui('soar');
     // The tile shows the label the agent chose in info.json ("Dad Joke",
-    // "AgentLab Dad Joke", ...), so read it from the box instead of guessing.
+    // "Dad Joke", ...), so read it from the box instead of guessing.
     const label = connectorDisplayLabel(DADJOKE);
     expect(label, `${DADJOKE} is not installed`).toBeTruthy();
     await openConnector(soar, label!);
@@ -289,6 +301,14 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
       return /\(\d+ configs?\)/.test(line) ? line : null;
     }, { timeoutMs: 60_000, intervalMs: 5_000, message: `${HUB} has no configuration after the agent's save (polled 60s)` });
     await capture.agent('fsa09-07-configure-and-health', held);
+
+    // After: the connector in FortiSOAR, with the configuration the agent saved.
+    const soar = await gui('soar');
+    const hubLabel = connectorDisplayLabel(HUB);
+    expect(hubLabel, `${HUB} is not installed`).toBeTruthy();
+    await openConnector(soar, hubLabel!);
+    await openConnectorTab(soar, 'Configurations');
+    await capture.shot(soar, 'fsa09-07b-whois-configured', { scrubSkip: ['date-or-time'] });
   });
 
   if (shouldRunStep('fsa09-08-configure-safely')) await test.step('fsa09-08-configure-safely', async () => {

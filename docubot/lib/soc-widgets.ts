@@ -13,10 +13,10 @@ import type { Allowed } from './approve';
 // The spec's own toolkit() calls read it from the environment, so set it once here, before the first call.
 process.env.FSR_MCP_TOOL_GROUPS ??= 'widgets,dashboards';
 
-export const SEVERITY_DASH = 'Agent Lab SOC Severity';
-export const OVERVIEW_DASH = 'Agent Lab SOC Overview';
-export const TRIAGE_DASH = 'Agent Lab Triage Board';
-export const OPEN_WORK = 'Agent Lab Open Work';
+export const SEVERITY_DASH = 'SOC Severity';
+export const OVERVIEW_DASH = 'SOC Overview';
+export const TRIAGE_DASH = 'Triage Board';
+export const OPEN_WORK = 'Open Work';
 /** The severities as the bars read them, most serious first. Anything else on the box is listed as it reads. */
 export const SEVERITY_ORDER = ['Critical', 'High', 'Medium', 'Low'];
 /** The label a bar takes for alerts with no severity at all. */
@@ -261,6 +261,7 @@ export function seedBrokenTile(scratch: { track(ref: { kind: string; id: string;
   const seeded = tilesOf(TRIAGE_DASH).find((t) => JSON.stringify(t.settings).includes(`"${OPEN_WORK_BROKEN_FIELD}"`));
   if (!seeded) throw new Error(`seed read-back: ${TRIAGE_DASH} has no tile that saves ${OPEN_WORK_BROKEN_FIELD}`);
   if (!fieldRejected('alerts', OPEN_WORK_BROKEN_FIELD)) throw new Error(`seed is not broken: the box accepts ${OPEN_WORK_BROKEN_FIELD} on alerts`);
+  claimDashboards([TRIAGE_DASH]);
 }
 
 /**
@@ -268,9 +269,35 @@ export function seedBrokenTile(scratch: { track(ref: { kind: string; id: string;
  * (the step's own, left by an earlier run), then read both back. Anything still present throws, so the agent never builds
  * on leftovers and a pass means this step's objects exist.
  */
+// The dashboards have plain names a box may already use ("SOC Overview"), so a run deletes only what a run created: each one a
+// step creates is recorded by uuid (claimDashboards), per box, in a gitignored ledger. A same-named dashboard that is not in the
+// ledger is someone else's: the step stops rather than delete it.
+const LEDGER = path.resolve(__dirname, '..', '..', '.docubot', 'owned-dashboards.json');
+const boxKey = (): string => env.value('FSR_BASE_URL', '') || 'default';
+const readLedger = (): Record<string, string[]> => { try { return JSON.parse(fs.readFileSync(LEDGER, 'utf8')); } catch { return {}; } };
+function dashboardUuid(dashboard: string): string | null {
+  try {
+    const d = toolkit('get_dashboard', { dashboard }) as Record<string, any>;
+    const u = d?.uuid ?? d?.dashboard?.uuid ?? String(d?.['@id'] ?? '').split('/').pop();
+    return u ? String(u) : null;
+  } catch { return null; }
+}
+/** Record the named dashboards as created by this run (call after the step that made them). */
+export function claimDashboards(dashboards: string[]): void {
+  const led = readLedger();
+  const mine = new Set(led[boxKey()] ?? []);
+  for (const d of dashboards) { const u = dashboardUuid(d); if (u) mine.add(u); }
+  led[boxKey()] = [...mine];
+  fs.mkdirSync(path.dirname(LEDGER), { recursive: true });
+  fs.writeFileSync(LEDGER, JSON.stringify(led, null, 1));
+}
+
 export function clearForStep(dashboards: string[], widgetNames: string[]): void {
+  const mine = new Set(readLedger()[boxKey()] ?? []);
   for (const dashboard of dashboards) {
-    if (!dashboardExists(dashboard)) continue;
+    const uuid = dashboardUuid(dashboard);
+    if (!uuid) continue;
+    if (!mine.has(uuid)) throw new Error(`a dashboard named "${dashboard}" is on the box and no run created it: rename or remove it by hand; the run never deletes it`);
     toolkit('delete_dashboard', { dashboard, confirm: true });
   }
   const uuids = installedWidgets().filter((w) => widgetNames.includes(w.name)).map((w) => w.uuid);

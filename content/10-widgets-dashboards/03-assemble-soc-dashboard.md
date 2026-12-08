@@ -5,15 +5,15 @@ weight: 30
 description: "The agent puts the two widgets you built on one SOC overview dashboard, lays them out, and you check the dashboard in the FortiSOAR UI. Works with FortiAgent and Claude Code."
 ---
 
-A SOC overview is several widgets on one page, read in one glance. In this page the agent takes the two widgets you already built, **Agent Lab Open Work** (page 1) and **Severity 24h** (page 2), and assembles them into one dashboard. Then you open the dashboard in FortiSOAR and check it yourself.
+A SOC overview is several widgets on one page, read in one glance. In this page the agent takes the two widgets you already built, **Open Work** (page 1) and **Severity 24h** (page 2), and assembles them into one dashboard. Then you open the dashboard in FortiSOAR and check it yourself.
 
 This page needs both earlier widgets installed. The agent checks for them first. If one is missing, it says which one and stops; go back to that page.
 
 Give your agent this prompt:
 
 ```text
-Put my two SOC widgets on one dashboard called "Agent Lab SOC Overview": the
-open-work number from "Agent Lab Open Work" on the left, and the severity bars
+Put my two SOC widgets on one dashboard called "SOC Overview": the
+open-work number from "Open Work" on the left, and the severity bars
 from "Severity 24h" on the right. Open work means open alerts (status not Closed)
 plus open incidents (status not Resolved and not Inactive). If one of the two
 widgets is not installed on this box, tell me which one and stop. Otherwise build
@@ -50,14 +50,14 @@ The dashboard, in FortiSOAR:
 
 Do these checks yourself, in the browser, not in the agent's answer:
 
-1. Open **Dashboards**, then **Agent Lab SOC Overview**. Both tiles load, with no error text on either.
-2. Compare the open-work number with the **Agent Lab Open Work** dashboard from page 1. They match.
-3. Compare the severity bars with the **Agent Lab SOC Severity** dashboard from page 2. They match, bar for bar.
+1. Open **Dashboards**, then **SOC Overview**. Both tiles load, with no error text on either.
+2. Compare the open-work number with the **Open Work** dashboard from page 1. They match.
+3. Compare the severity bars with the **SOC Severity** dashboard from page 2. They match, bar for bar.
 4. Open the dashboard menu, then **Edit Dashboard**. Drag the severity tile to the top. Save, reload the page, and check the tile is still where you put it. Then discard the change.
 
 Step 4 is the one agents miss: a layout that looks right in the builder can reset on reload. If it resets, ask the agent to place the tile again and confirm the placement after a reload.
 
-**You are done when:** the **Agent Lab SOC Overview** dashboard shows both tiles with numbers, the numbers match the two source dashboards, and the layout survives a reload.
+**You are done when:** the **SOC Overview** dashboard shows both tiles with numbers, the numbers match the two source dashboards, and the layout survives a reload.
 
 ## What can vary between runs
 

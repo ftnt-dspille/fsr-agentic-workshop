@@ -1,4 +1,4 @@
-"""Operation handlers for the AgentLab Dad Joke connector.
+"""Operation handlers for the Dad Joke connector.
 
 Each handler takes ``(config, params)`` and returns a JSON-serializable result.
 ``config`` holds the field values defined in info.json's configuration block.

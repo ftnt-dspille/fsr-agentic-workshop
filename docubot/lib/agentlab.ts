@@ -10,7 +10,7 @@ import * as path from 'path';
 import { boxMasks as boxMasksFor, pyfsrEnv, toolkitSkills, toolkitVenvMasks } from 'docubot/products/fortisoar';
 
 /** The connector the ch09 build lab produces (one source of truth). */
-export const DADJOKE = 'agentlab-dadjoke';
+export const DADJOKE = 'dad-joke';
 
 /** The login the captures show, as the page names it (`connected: agentlab`). The box's real login is masked. */
 export const SHOWN_LOGIN = 'agentlab';
@@ -103,6 +103,8 @@ You are a student's laptop agent working through a FortiSOAR workshop. This fold
   tools and the files already in this folder. To wait for a long box operation,
   call the toolkit tool that waits for it (pass wait=true) rather than sleeping
   or polling in a shell.
+- When you do run a shell command, spell its values out: no shell variables,
+  $(...) or backticks (the client stops to ask before running those).
 - Stay on the prompt's task; improvise no infrastructure.`,
   shot: () => ({ baseEnv: pyfsrEnv(), replaceFirst: toolkitVenvMasks(), masks: [...claudeTmpMasks(), ...boxMasks()] }),
 });
