@@ -47,6 +47,7 @@ Send the prompt in a new FortiAgent chat, and send the next two prompts in the s
 <!-- step: fsa09-03-scaffold-connector-fortiagent -->
 <!-- capture: fsa09-03-scaffold-connector-fortiagent -->
 ![fsa09-03-scaffold-connector-fortiagent](fsa09-03-scaffold-connector-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-03-scaffold-connector-part1 -->
@@ -90,10 +91,12 @@ Send the prompt in the same FortiAgent chat. FortiAgent asks before the install 
 <!-- step: fsa09-04-deploy-connector-fortiagent -->
 <!-- capture: fsa09-04-deploy-connector-fortiagent -->
 ![fsa09-04-deploy-connector-fortiagent](fsa09-04-deploy-connector-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-04-deploy-connector -->
 ![fsa09-04-deploy-connector](fsa09-04-deploy-connector.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -117,6 +120,7 @@ Send the prompt in the same FortiAgent chat. Running an operation is a change ca
 <!-- step: fsa09-05-run-own-connector-fortiagent -->
 <!-- capture: fsa09-05-run-own-connector-fortiagent -->
 ![fsa09-05-run-own-connector-fortiagent](fsa09-05-run-own-connector-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-05-run-own-connector-joke-part1 -->

@@ -48,10 +48,12 @@ FortiAgent says what it will install, then asks with an approval card before ins
 <!-- step: fsa09-06-install-from-hub-fortiagent -->
 <!-- capture: fsa09-06-install-from-hub-fortiagent -->
 ![fsa09-06-install-from-hub-fortiagent](fsa09-06-install-from-hub-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-06-install-from-hub -->
 ![fsa09-06-install-from-hub](fsa09-06-install-from-hub.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -76,10 +78,12 @@ Send the second prompt in the same FortiAgent chat. FortiAgent asks before it sa
 <!-- step: fsa09-07-configure-and-health-fortiagent -->
 <!-- capture: fsa09-07-configure-and-health-fortiagent -->
 ![fsa09-07-configure-and-health-fortiagent](fsa09-07-configure-and-health-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-07-configure-and-health -->
 ![fsa09-07-configure-and-health](fsa09-07-configure-and-health.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 

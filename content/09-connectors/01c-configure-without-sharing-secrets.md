@@ -71,10 +71,12 @@ Send the prompt in a new FortiAgent chat. FortiAgent asks before the check and a
 <!-- step: fsa09-08-configure-safely-fortiagent -->
 <!-- capture: fsa09-08-configure-safely-fortiagent -->
 ![fsa09-08-configure-safely-fortiagent](fsa09-08-configure-safely-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-08-configure-safely -->
 ![fsa09-08-configure-safely](fsa09-08-configure-safely.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 

@@ -30,10 +30,12 @@ Send the same prompt in FortiAgent. Listing connectors and a health check are re
 <!-- step: fsa09-01-discover-connectors-fortiagent -->
 <!-- capture: fsa09-01-discover-connectors-fortiagent -->
 ![fsa09-01-discover-connectors-fortiagent](fsa09-01-discover-connectors-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-01-discover-connectors -->
 ![fsa09-01-discover-connectors](fsa09-01-discover-connectors.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -62,6 +64,7 @@ Send the second prompt in the same FortiAgent chat. FortiAgent asks before it ru
 <!-- step: fsa09-02-run-operation-fortiagent -->
 <!-- capture: fsa09-02-run-operation-fortiagent -->
 ![fsa09-02-run-operation-fortiagent](fsa09-02-run-operation-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-02-run-operation-part1 -->
