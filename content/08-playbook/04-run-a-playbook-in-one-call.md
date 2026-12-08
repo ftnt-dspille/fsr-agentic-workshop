@@ -14,10 +14,10 @@ Use a workflow when the toolkit has one. Chaining the separate tools by hand is 
 
 ## 1. Ask the agent
 
-Give your agent this prompt. The probe playbook touches no records, so the test run leaves nothing behind.
+Sometimes you only want to know whether a playbook works, without keeping it. This one only sets a variable and touches no records. Give your agent this prompt:
 
 ```text
-Test-run this probe and clean up after it, so nothing is left on the box.
+Try this playbook once on the box, then remove it so nothing is left behind.
 
 collection: Agent Lab Probe
 visible: true
@@ -35,7 +35,7 @@ playbooks:
       - name: Done
         type: end
 
-Tell me the status, each step's result, and whether anything was left on the box.
+Tell me how it went, what each step did, and whether anything is left on the box.
 ```
 
 <!-- step: fsa08-05-run-in-one-call -->
@@ -70,7 +70,7 @@ Copilot asks once, for the run_playbook_yaml call. Check that it carries the pro
 - Each stage shows a finding: the check passed, the playbook was published, the run completed, and cleanup removed what the call created.
 - All three steps are listed with a status and a duration, and **probe_marker** appears in the Capture step's result.
 
-**Verify in the UI:** open **Playbooks**. The "Agent Lab Probe" collection is gone, because `cleanup=true` deleted the playbook and collection that the call created.
+**Check it in FortiSOAR:** open **Playbooks**. The "Agent Lab Probe" collection is gone, because `cleanup=true` deleted the playbook and collection that the call created.
 
 ## 2. Read the result
 
@@ -97,8 +97,8 @@ The tool reports these failures and says what to do about each one.
 
 Try two of these on purpose:
 
-- Ask the agent to test-run the probe again with the step type changed to teleport. Nothing reaches the box.
-- Ask the agent to add a manual_input step to the probe and run it with a 15 second timeout. The result names the prompt, and the playbook stays on the box so you can answer it.
+- Ask the agent to try the same playbook again with the Capture step's type changed to teleport. Nothing reaches the box.
+- Ask the agent to add a step that waits for a person to approve, and to try it with a 15 second timeout. The result names the prompt, and the playbook stays on the box so you can answer it.
 
 ## 4. Standing rules for your agent
 

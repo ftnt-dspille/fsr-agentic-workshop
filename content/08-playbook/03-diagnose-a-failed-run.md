@@ -5,17 +5,17 @@ weight: 30
 description: "Break the playbook on purpose, then have the agent find the failing step and fix it."
 ---
 
-When a run fails, you need two answers: which step failed, and why. This page publishes a practice playbook that is broken on purpose, has the agent diagnose the failed run, and then has the agent fix it.
+Playbooks break: a field gets renamed, a connector changes, someone edits a step. When one fails, you need to know which step failed and why, then fix it and prove the fix. Here you hand your agent a colleague's playbook that fails on every alert, and let it find out why. You do not tell it what is wrong.
 
-The practice playbook has its own name. The "Tag Agent Lab Alerts" playbook from page 1 is not changed.
+The broken playbook has its own name. The "Tag Agent Lab Alerts" playbook from page 1 is not changed.
 
-## 1. Ask the agent
+## 1. Put the broken playbook on the box
 
-The Tag Alert step in this practice playbook points at a record that does not exist. Give your agent this prompt. It includes the practice YAML.
+Your colleague's playbook is below. Give your agent this prompt to put a copy on your box:
 
 ```text
-Let's practice diagnosing a failure. Publish this practice playbook
-(deliberately broken: the Tag Alert step updates a record that does not exist):
+Put this playbook on the box exactly as it is. It is a copy of a colleague's
+playbook that has started failing, and I want to find out why.
 
 collection: Agent Lab
 visible: true
@@ -41,12 +41,18 @@ playbooks:
         next: Done
       - name: Done
         type: end
+```
 
-Then create an alert named "Agent Lab diag test" to trigger it, and wait for
-the run. Diagnose that run and tell me which step failed and the error
-verbatim. Finally, fix it: republish the same practice playbook with the Tag
-Alert record set back to "{{ vars.input.records[0]['@id'] }}", and confirm it
-published.
+The agent publishes it without changing it. Approve the publish once.
+
+## 2. Find out why it fails, and fix it
+
+Now the real job. Give your agent this prompt:
+
+```text
+The "Agent Lab Diagnose Practice" playbook fails on every new "Agent Lab
+diag" alert. Find out why, fix it, and prove the fix with a new alert named
+"Agent Lab diag test".
 ```
 
 <!-- step: fsa08-04-diagnose-run -->
@@ -67,9 +73,9 @@ FortiAgent asks before each write: the publish of the practice playbook, the tes
 {{% /tab %}}
 {{% /tabs %}}
 
-Your agent publishes the broken playbook, triggers it, waits for the failure, diagnoses it, and then republishes the fixed version.
+Your agent triggers the playbook with a test alert, reads the failed run, finds the broken step, fixes it, publishes the fix and proves it with a second alert. Watch the order: it diagnoses from the failed run before it changes anything.
 
-## 2. What the diagnosis tells you
+## 3. What the agent found
 
 Look for these three things in the diagnosis:
 
@@ -79,7 +85,7 @@ Look for these three things in the diagnosis:
 
 The error message names the record the step tried to write. That is the detail you need to fix the step.
 
-## 3. Ask the assistant on the box
+## 4. Ask the assistant on the box
 
 Your terminal agent is not the only way to diagnose a run. The lab box also has the Agentic Assistant on the record page, and it reaches the same diagnosis tools. Open the **Agent Lab diag test** alert from section 1 and click the **Agentic Assistant** launcher on the right edge of the record. Click **New** to start a fresh conversation and ask:
 

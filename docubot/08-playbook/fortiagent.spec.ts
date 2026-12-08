@@ -10,7 +10,7 @@
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa08-01-compile-yaml-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/08-playbook/fortiagent.spec.ts
-import { env, expect, test, shouldRunStep, promptFor, pollUntil, pageYaml as pageYamlOf } from 'docubot';
+import { env, expect, test, shouldRunStep, promptFor, promptYaml, pollUntil, pageYaml as pageYamlOf } from 'docubot';
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, queryRows, rows, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
@@ -60,6 +60,8 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
 
       // Page 1's two prompts share one chat: the second says "you just compiled".
       if (shouldRunStep('fsa08-01-compile-yaml-fortiagent')) await test.step('fsa08-01-compile-yaml-fortiagent', async () => {
+        // No earlier copy on the box: seeing one, FortiAgent offers to keep it and page 1 never publishes its own.
+        labSeed('delete-records', 'workflows', 'name', TAG_PLAYBOOK);
         await app.newChat();
         await app.send(promptFor(CHAPTER, '01-author-and-publish', 1));
         await turn(allowOnly([[/compile_playbook_yaml/, yamlIs(TAG_PLAYBOOK)]]));
@@ -71,6 +73,7 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
 
       if (shouldRunStep('fsa08-02-publish-playbook-fortiagent')) await test.step('fsa08-02-publish-playbook-fortiagent', async () => {
         if (!shouldRunStep('fsa08-01-compile-yaml-fortiagent')) {
+          labSeed('delete-records', 'workflows', 'name', TAG_PLAYBOOK);
           await app.newChat();
           await app.send(promptFor(CHAPTER, '01-author-and-publish', 1));
           await turn(allowOnly([[/compile_playbook_yaml/, yamlIs(TAG_PLAYBOOK)]]));
@@ -102,9 +105,12 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
       });
 
       if (shouldRunStep('fsa08-04-diagnose-run-fortiagent')) await test.step('fsa08-04-diagnose-run-fortiagent', async () => {
+        // Arrange: the colleague's broken playbook (the page's first prompt), published directly; the chat gets only the job.
         labSeed('delete-records', 'workflows', 'name', PRACTICE_PLAYBOOK);
+        const practice = promptYaml(CHAPTER, '03-diagnose-a-failed-run', 'collection: Agent Lab\nvisible: true', '\n```');
+        expect(toolkit('publish_playbook', { yaml_text: practice }).published).toBe(true);
         await app.newChat();
-        await app.send(promptFor(CHAPTER, '03-diagnose-a-failed-run', 1));
+        await app.send(promptFor(CHAPTER, '03-diagnose-a-failed-run', 2));
         await turn(allowOnly([
           [/publish_playbook|repair_playbook|run_playbook_yaml/, (i) => yamlIs(PRACTICE_PLAYBOOK)(i) || !!i.result_id || !!i.diagnosis_id],
           [/create_record/, agentLabAlert],
@@ -113,16 +119,26 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
         const wf = playbookRows(PRACTICE_PLAYBOOK)[0];
         expect(wf, `${PRACTICE_PLAYBOOK} not found on the box`).toBeTruthy();
         expect(wfActive(wf.uuid)).toBe(true);
+        const fixed = text(toolkit('get_playbook_yaml', { playbook: PRACTICE_PLAYBOOK, collection: 'Agent Lab' }));
+        expect(fixed, 'the published playbook still updates the missing record').not.toContain('00000000-0000-0000-0000-000000000000');
         await shot(app, 'fsa08-04-diagnose-run-fortiagent');
       });
 
       if (shouldRunStep('fsa08-05-run-in-one-call-fortiagent')) await test.step('fsa08-05-run-in-one-call-fortiagent', async () => {
         labSeed('delete-records', 'workflows', 'name', PROBE_PLAYBOOK);
         await app.newChat();
+        const others = () => queryRows('workflows', [{ field: 'name', operator: 'like', value: 'Agent Lab%' }]).filter((r) => r.name !== PROBE_PLAYBOOK).length;
+        const othersBefore = others();
         await app.send(promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1));
-        await turn(allowOnly([[/run_playbook_yaml/, yamlIs(PROBE_PLAYBOOK)]]));
-        expect(await app.lastReply()).toMatch(/agent-lab-ok/);
-        expect(playbookRows(PROBE_PLAYBOOK), 'the one-call run left the probe playbook behind').toHaveLength(0);
+        // "Try it once, then remove it": the one-call run, and deleting what that run made. The checks below prove nothing else went.
+        await turn(allowOnly([
+          [/run_playbook_yaml/, yamlIs(PROBE_PLAYBOOK)],
+          [/delete_record/, (i) => i.module === 'workflows' || i.module === 'workflow_collections'],
+        ]));
+        expect(await app.lastReply()).toMatch(/agent-lab-ok|succe|finished|complete/i);
+        expect(playbookRows(PROBE_PLAYBOOK), 'the probe playbook was left behind').toHaveLength(0);
+        expect(others(), 'a playbook other than the probe was deleted').toBe(othersBefore);
+        expect(queryRows('workflow_collections', [{ field: 'name', operator: 'eq', value: 'Agent Lab' }]), 'the Agent Lab collection was deleted').toHaveLength(1);
         await shot(app, 'fsa08-05-run-in-one-call-fortiagent');
       });
 

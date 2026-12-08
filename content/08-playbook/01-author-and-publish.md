@@ -10,22 +10,20 @@ fsa08_02_publish_playbook:
     caption: "Part 2 of 2"
 ---
 
-A playbook is automation that runs on its own, without an agent. In this page the agent writes the playbook as YAML (the fsr_playbooks format), compiles it offline to catch mistakes, and then publishes it to the box.
+A playbook is automation that runs on its own, every time, without you or an agent. Here you describe one in plain words: every new lab alert gets a note added to its description. The agent writes the playbook, checks it for mistakes on your laptop, and only then puts it on the box.
 
-The toolkit includes the YAML format, so the agent does not need outside docs. It reads the format with the playbook_yaml_reference tool.
+You do not need to know the playbook format. The toolkit carries it, and the agent reads it when it needs to.
 
 ## 1. Ask the agent
 
 Give your agent this prompt:
 
 ```text
-Build a FortiSOAR playbook collection named "Agent Lab" with one playbook
-"Tag Agent Lab Alerts". Goal: when an alert is created whose name starts with
-"Agent Lab", append "Triaged automatically by the Agent Lab playbook" to that
-alert's description, keeping the text already there, then end. Name the three steps "On Alert Created" (the
-on-create trigger), "Tag Alert" (the update-record step) and "Done" (the end).
-Author the playbook YAML, compile it and fix any errors, and show me the
-compiled result. Do not publish yet.
+I want every new alert whose name starts with "Agent Lab" to get a line
+added to the end of its description: "Triaged automatically by the Agent Lab
+playbook". Keep the text that is already there. Make it a playbook called
+"Tag Agent Lab Alerts" in a collection called "Agent Lab". Show me what you
+will build and check it for mistakes, but do not put it on the box yet.
 ```
 
 <!-- step: fsa08-01-compile-yaml -->
@@ -40,14 +38,18 @@ Send the same prompt in FortiAgent. Compiling runs on your laptop and changes no
 
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
-<!-- capture: fsa08-01-compile-yaml -->
-![fsa08-01-compile-yaml](fsa08-01-compile-yaml.png?height=600px)
+<!-- capture: fsa08-01-compile-yaml-part1 -->
+![fsa08-01-compile-yaml-part1](fsa08-01-compile-yaml-part1.png?height=600px)
+
+<!-- capture: fsa08-01-compile-yaml-part2 -->
+![fsa08-01-compile-yaml-part2](fsa08-01-compile-yaml-part2.png?height=600px)
 
 {{% /tab %}}
 {{% /tabs %}}
 
-The agent writes YAML close to the example below and checks it with compile_playbook_yaml. You do not type this YAML. It shows what a correct result looks like.
+The agent shows you the playbook it wrote: a trigger that fires when an alert is created, a step that updates the alert, and an end. It checks it with the toolkit's compiler, which runs on your laptop and changes nothing on the box.
 
+{{% expand "What the playbook looks like (you do not type this)" %}}
 ```yaml
 collection: Agent Lab
 visible: true
@@ -75,15 +77,17 @@ playbooks:
         type: end
 ```
 
-**You are done when:** compile_playbook_yaml returns **ok: true** and lists the playbook name. Compiling is offline, so nothing on the box changed. If it returns errors, each one gives a code, a message and a path. Tell the agent to fix the YAML and compile again.
+Your agent's step names may differ. That is fine: the names are labels on the canvas.
+{{% /expand %}}
+
+**You are done when:** the agent says the check passed and shows you the playbook. Nothing on the box changed yet. If the check finds mistakes, the agent fixes them and checks again by itself.
 
 ## 2. Publish
 
 Give your agent this prompt:
 
 ```text
-Looks good - publish the "Tag Agent Lab Alerts" playbook in the "Agent Lab"
-collection you just compiled to the box, then confirm it exists and is active.
+That looks right. Put it on the box and check that it is switched on.
 ```
 
 <!-- step: fsa08-02-publish-playbook -->
@@ -108,7 +112,7 @@ Send the second prompt in the same FortiAgent chat. FortiAgent asks with an appr
 {{% /tab %}}
 {{% /tabs %}}
 
-**Verify in the UI:** open **Playbooks** in the left navigation. Open the "Agent Lab" collection, then "Tag Agent Lab Alerts". The canvas shows three steps, starting with the on-create trigger.
+**Check it in FortiSOAR:** open **Playbooks** in the left navigation. Open the "Agent Lab" collection, then "Tag Agent Lab Alerts". The canvas shows three steps, starting with the on-create trigger.
 
 <!-- capture: fsa08-02-publish-playbook-canvas -->
 ![fsa08-02-publish-playbook-canvas](fsa08-02-publish-playbook-canvas.png?height=600px)

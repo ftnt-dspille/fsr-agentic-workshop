@@ -105,11 +105,14 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   // and kill it when its last consumer step is done (a run that stops earlier is swept
   // by the kit's process-exit hooks).
   let agent: Awaited<ReturnType<typeof laptopAgentReal>> | undefined;
-  const freshAgent = () => laptopAgentReal(null, { cols: 100, rows: 40 });
+  const freshAgent = () => laptopAgentReal(null, { cols: 100, rows: 90 });
 
   if (shouldRunStep('fsa08-01-compile-yaml')) await test.step('fsa08-01-compile-yaml', async () => {
     if (AGENT) {
-      agent = await freshAgent();
+      // Arrange: no earlier copy on the box, or the agent offers to keep it and page 1 never publishes its own.
+      labSeed('delete-records', 'workflows', 'name', TAG_PLAYBOOK);
+      // Page 1's two prompts share this session and its picture (the playbook YAML is long): start it tall enough.
+      agent = await laptopAgentReal(null, { cols: 100, rows: 200 });
       const screen = await agent.turn(promptFor(CHAPTER, '01-author-and-publish', 1));
       await capture.agent('fsa08-01-compile-yaml', agent.real);   // carried into fsa08-02 (its "you just compiled" prompt)
     }
@@ -142,7 +145,11 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     // direct /playbooks/<uuid> deep-link does not load the designer on 8.0.
     await openPlaybook(soar, { collectionName: COLLECTION, playbookName: TAG_PLAYBOOK });
     // openPlaybook already waits for the canvas; this waits for the step itself.
-    await waitCanvasStep(soar, 'Tag Alert');
+    // The student does not name the steps, so wait for the update step the agent named.
+    const yamlText = String(toolkit('get_playbook_yaml', { playbook: TAG_PLAYBOOK, collection: COLLECTION }).yaml_text ?? '');
+    const updateStep = /- type: update_record\n\s+name: (.+)/.exec(yamlText)?.[1]?.trim().replace(/^'|'$/g, '');
+    expect(updateStep, 'the published playbook has no update step').toBeTruthy();
+    await waitCanvasStep(soar, updateStep!);
     await capture.shot(soar, 'fsa08-02-publish-playbook-canvas', SKIP_RECORD);
   });
 
@@ -200,18 +207,20 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
 
   if (shouldRunStep('fsa08-04-diagnose-run')) await test.step('fsa08-04-diagnose-run', async () => {
     const lead = 'collection: Agent Lab\nvisible: true\nplaybooks:\n  - name: Agent Lab Diagnose Practice';
-    const practice = promptYaml('03-diagnose-a-failed-run', 'collection: Agent Lab\nvisible: true', '\n\nThen create an alert');
+    const practice = promptYaml('03-diagnose-a-failed-run', 'collection: Agent Lab\nvisible: true', '\n```');
     expect(practice.startsWith(lead)).toBe(true);
     const fixedRef = "{{ vars.input.records[0]['@id'] }}";
     const brokenRef = '/api/3/alerts/00000000-0000-0000-0000-000000000000';
     expect(practice).toContain(brokenRef);
 
     if (AGENT) {
-      // The agent does the whole break-fix loop from one prompt.
+      // Arrange (the page's first prompt, done here directly): the colleague's broken playbook on the box. A fresh agent then
+      // gets only the job prompt, so it has to find the fault from the failed run, not from YAML it was shown.
+      expect(toolkit('publish_playbook', { yaml_text: practice }).published).toBe(true);
       const a = await freshAgent();
       let screen = '';
       try {
-        screen = await a.turn(promptFor(CHAPTER, '03-diagnose-a-failed-run', 1), { timeoutMs: 10 * 60 * 1000 });
+        screen = await a.turn(promptFor(CHAPTER, '03-diagnose-a-failed-run', 2), { timeoutMs: 15 * 60 * 1000 });
         await capture.agent('fsa08-04-diagnose-run', a.real);
       } finally {
         a.kill();
@@ -221,6 +230,9 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
       // is the agent's own, so the seeded diagnosis below is skipped here.
       expect(screen).toMatch(/Tag Alert/);
       const wf = playbookRows(PRACTICE_PLAYBOOK)[0];
+      // The fix landed: the published playbook no longer points at the missing record.
+      const fixedYaml = String(toolkit('get_playbook_yaml', { playbook: PRACTICE_PLAYBOOK, collection: COLLECTION }).yaml_text ?? '');
+      expect(fixedYaml, 'the published playbook still updates the missing record').not.toContain('00000000-0000-0000-0000-000000000000');
       expect(wf, `${PRACTICE_PLAYBOOK} not found on the box`).toBeTruthy();
       expect(wfActive(wf.uuid)).toBe(true);
       return;
@@ -242,7 +254,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   if (shouldRunStep('fsa08-05-run-in-one-call')) await test.step('fsa08-05-run-in-one-call', async () => {
     if (AGENT) {
       // This turn's transcript needs about 48 rows: start the session tall enough that the picture never stretches the window.
-      const a = await laptopAgentReal(null, { cols: 100, rows: 60 });
+      const a = await laptopAgentReal(null, { cols: 100, rows: 90 });
       try {
         const screen = await a.turn(promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1));
         await capture.agent('fsa08-05-run-in-one-call', a.real);
@@ -254,7 +266,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     // Start without a probe playbook (the agent's turn above may leave its own),
     // so the check proves this call's cleanup, not an earlier run's.
     labSeed('delete-records', 'workflows', 'name', PROBE_PLAYBOOK);
-    const probe = promptYaml('04-run-a-playbook-in-one-call', 'collection: Agent Lab Probe', '\n\nTell me the status');
+    const probe = promptYaml('04-run-a-playbook-in-one-call', 'collection: Agent Lab Probe', '\n\nTell me how it went');
     const out = toolkit('run_playbook_yaml', { yaml_text: probe, cleanup: true });
     const text = JSON.stringify(out);
     expect(text).toContain('answered');

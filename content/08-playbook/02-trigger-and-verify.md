@@ -5,18 +5,17 @@ weight: 20
 description: "Create an alert that fires the playbook, then prove the run happened and did the right thing."
 ---
 
-A playbook is not proven until it runs on a real record. This page creates an alert that triggers the playbook. Then it checks two things: the run finished, and the alert changed.
+A playbook is not proven until it runs on a real alert. Here the agent creates a test alert, waits for your playbook to pick it up, and shows you the result. You then check the same alert in FortiSOAR.
 
 ## 1. Ask the agent
 
 Give your agent this prompt:
 
 ```text
-Create an alert named "Agent Lab - suspicious login on jump-host-01" with
-severity High and source "Agent Lab Workshop". Then wait for the
-"Tag Agent Lab Alerts" playbook run that it triggers, tell me whether the
-run finished cleanly (diagnose it if not), and finally fetch the alert
-again to prove its description was updated by the playbook.
+Let's test it. Create a High alert named "Agent Lab - suspicious login on
+jump-host-01" with source "Agent Lab Workshop", wait for the playbook to run
+on it, and show me that the alert's description now has the new line. If the
+run failed, tell me why.
 ```
 
 <!-- step: fsa08-03-trigger-and-verify -->
@@ -44,7 +43,7 @@ The agent creates the alert, waits for the playbook run, and reads the alert bac
 - The run reaches **finished** within a few seconds.
 - The alert's description has changed. Check the alert itself, not only the run status.
 
-**Verify in the UI:** open the alert. Its description shows the playbook's text. Then open the **Playbook Logs** panel from the header bar and select the **Tag Agent Lab Alerts** run.
+**Check it in FortiSOAR:** open the alert. Its description shows the playbook's text. Then open the **Playbook Logs** panel from the header bar and select the **Tag Agent Lab Alerts** run.
 
 <!-- capture: fsa08-03-trigger-and-verify-alert -->
 ![fsa08-03-trigger-and-verify-alert](fsa08-03-trigger-and-verify-alert.png?height=600px)

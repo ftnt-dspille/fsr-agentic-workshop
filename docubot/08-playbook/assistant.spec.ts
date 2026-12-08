@@ -155,7 +155,7 @@ test('chapter 8 - diagnose with the assistant', async ({ gui, capture }) => {
   // The page's practice YAML is deliberately broken; the restore publishes it
   // with the fixed record reference, the same replace section 1 asks the agent for.
   const practice = promptYaml('08-playbook', '03-diagnose-a-failed-run',
-    'collection: Agent Lab\nvisible: true', '\n\nThen create an alert');
+    'collection: Agent Lab\nvisible: true', '\n```');
   expect(practice, 'the page no longer carries the broken practice YAML').toContain(BROKEN_REF);
 
   // Seed also runs for a diagnose-only selection: the diagnose turn needs the

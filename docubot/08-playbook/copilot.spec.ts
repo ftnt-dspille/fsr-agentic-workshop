@@ -23,11 +23,17 @@ export default chapter('08-playbook', {
         labSeed('delete-records', 'workflows', 'name', PROBE_PLAYBOOK);
         const t = await startCopilotReal(null, { rows: 60 });
         try {
-          const allow = (tool: string, box: string) => tool === 'run_playbook_yaml' && box.includes(PROBE_PLAYBOOK);
+          // The page asks to try the playbook once and remove it: the one-call run (with or without its own cleanup), then
+          // deleting what that run made. The check after the turn proves nothing else went (the Agent Lab playbooks stay).
+          const allow = (tool: string, box: string) => (tool === 'run_playbook_yaml' && box.includes(PROBE_PLAYBOOK))
+            || (tool === 'delete_record' && /workflows|workflow_collections/.test(box));
+          const others = () => queryRows('workflows', [{ field: 'name', operator: 'like', value: 'Agent Lab%' }]).filter((r) => r.name !== PROBE_PLAYBOOK).length;
+          const othersBefore = others();
           const left = await copilotTurn(t, promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1), 12 * 60_000, allow);
           expect(left, 'Copilot asked for a write the step does not allow').toBeNull();
           expect(t.term.plainScreen()).toMatch(/agent-lab-ok|succe|finished|complete/i);
           expect(queryRows('workflows', [{ field: 'name', operator: 'eq', value: PROBE_PLAYBOOK }]), 'the probe playbook was left on the box').toHaveLength(0);
+          expect(others(), 'a playbook other than the probe was deleted').toBe(othersBefore);
           await shot(ctx, 'fsa08-05-run-in-one-call-copilot', t);
         } finally {
           labSeed('delete-records', 'workflows', 'name', PROBE_PLAYBOOK);
