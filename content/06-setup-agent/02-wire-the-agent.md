@@ -45,7 +45,7 @@ fsr-agentic-toolkit install
 <!-- capture: fsa06-05-install -->
 ![fsa06-05-install](fsa06-05-install.png)
 
-It finds every supported agent on this machine. For each one, it adds FortiSOAR to that agent's own settings and installs the toolkit's skills: short guides that steer the agent through the right tools in the right order. There's nothing to copy or edit. No URL, login or key goes into any agent's settings, because the toolkit reads your box from pyfsr. Settings you already have are kept, and a file it changes is first copied to `<file>.bak`.
+It finds every supported agent on this machine. For each one, it adds FortiSOAR to that agent's own settings and installs the toolkit's skills ([the full list](../13-reference/03-tools-and-skills.html)): short guides that steer the agent through the right tools in the right order. There's nothing to copy or edit. No URL, login or key goes into any agent's settings, because the toolkit reads your box from pyfsr. Settings you already have are kept, and a file it changes is first copied to `<file>.bak`.
 
 To set up just one agent, name it, for example `fsr-agentic-toolkit install --client copilot`. Run the command again after a toolkit upgrade: anything already right is reported as **unchanged**.
 

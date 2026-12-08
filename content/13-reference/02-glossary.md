@@ -109,10 +109,12 @@ investigate_alert. Each returns a **WorkflowResult**: findings with evidence,
 unknowns, and next steps with their tier. You chain them: provision a module,
 build a playbook on it, then verify the result.
 
-**Skill (Part 2).** A Claude Code concept: a packaged set of instructions for a
-kind of task. Unrelated to a Part 1 "skill". When an agent run shows
-`Skill {"skill": "fsr-playbooks"}`, that is Claude Code loading playbook-authoring
-instructions.
+**Skill (Part 2).** A short guide for one kind of task, which the toolkit installs
+into your agent (Claude Code, Codex, GitHub Copilot CLI, OpenCode or FortiAgent).
+The agent loads one by itself when a task fits: when a run shows
+`Skill(debug-and-repair)`, the agent is reading the toolkit's guide for fixing a
+failed playbook. Unrelated to a Part 1 "skill". Every skill and every tool is listed
+in [Tools and Skills](03-tools-and-skills.html).
 
 ## Overloaded words (same word, different things)
 
