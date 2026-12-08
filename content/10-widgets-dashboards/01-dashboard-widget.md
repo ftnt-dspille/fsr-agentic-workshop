@@ -93,7 +93,7 @@ The prompt says what "open" means for incidents, because incidents have no **Clo
 {{% /tab %}}
 {{% /tabs %}}
 
-The agent counts the open alerts and incidents through the API before it writes any code, so it knows the number the widget must show. It then builds the widget, runs its tests, installs it and places it on the dashboard. Last, it opens the dashboard in a browser and reads back the number on the tile, the widget's settings form, and any error the widget caused on the page.
+The agent counts the open alerts and incidents through the API before it writes any code, so it knows the number the widget must show. It then builds the widget, runs its tests, installs it and places it on the dashboard. If the box already has a widget that does the job (a module chooser with its own filter per module), the agent may use that one instead and say so; that is a right answer too. Last, it opens the dashboard in a browser and reads back the number on the tile, the widget's settings form, and any error the widget caused on the page.
 
 The dashboard the agent built, in FortiSOAR:
 

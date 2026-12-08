@@ -35,7 +35,7 @@ const termPage = async (ctx: StepCtx) => (await open(ctx)).page;
 // included, so nothing is guessed from a filter. A mapping run counted it exactly this way.
 const OPEN_WORK = soc.OPEN_WORK;
 // The widget's own unit tests, run in the lab folder (the mapping run used npm install and npx jest).
-const WIDGET_DEC = String.raw`(?: 2>&1)?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
+const WIDGET_DEC = String.raw`(?: 2>(?:&1|/dev/null))?(?: \| (?:tail|head)(?: -n \d+| -\d+)?(?: \d+)?)?`;
 // Claude Code tells every session to keep temporary files in its own scratchpad, so a widget build writes a
 // check script there; the policy refuses it (lab writes stay in the lab folder) and the agent carries on.
 // The lab box's own name: an agent that checks where it deployed may print it in its answer.
@@ -64,6 +64,8 @@ const WIDGET_SHELL = { segments: [
   // Into the lab folder or a folder inside it: a relative name, or the lab folder's own temp path (both spellings).
   String.raw`cd (?:(?!\.\.?(?:/|$))[\w.-]+(?:/(?!\.\.?(?:/|$))[\w.-]+)*|(?:/private)?/var/folders/[\w/-]+(?:\.[\w-]+)*/agent-lab(?:/(?!\.\.?(?:/|$))[\w.-]+)*)/?`,
   String.raw`date(?: [+%\w:-]+)*${WIDGET_DEC}`,
+  // Harmless fillers agents chain onto a listing: `ls x || echo none`, `pwd`.
+  String.raw`pwd`, String.raw`true`, String.raw`echo(?: [\w"' ./:=-]*)?`,
   String.raw`npm (?:install|i|test)(?: [\w@./=-]+)*${WIDGET_DEC}`,
   String.raw`npx (?:--yes )?jest(?: [\w@./=-]+| \{\})*${WIDGET_DEC}`,
   String.raw`node [\w./-]+(?: [\w./=-]+)*${WIDGET_DEC}`,
@@ -148,7 +150,9 @@ export default chapter('10-widgets-dashboards', {
           // agent's own folder (scaffold, bump) or the one dashboard the page names.
           { tool: 'scaffold_widget', args: {}, anyTarget: true },
           { tool: 'bump_widget', args: {}, anyTarget: true },
-          { tool: 'deploy_widget', args: { confirm: true }, anyTarget: true, required: 'widget' },
+          // Not required: on a box that already has a widget that fits (a module chooser with per-module filters) the agent may
+          // reuse it, which is a right answer. Required would nudge "go ahead" after a finished answer and read as approval.
+          { tool: 'deploy_widget', args: { confirm: true }, anyTarget: true },
           // The dashboard is made either way: place_widget creates it, or create_dashboard with the tile in its rows.
           { tool: 'place_widget', args: { dashboard: OPEN_WORK }, required: 'dashboard' },
           { tool: 'create_dashboard', args: { name: OPEN_WORK }, required: 'dashboard' },
