@@ -61,8 +61,11 @@ const WIDGET_READ = [
   String.raw`find \.(?: -maxdepth \d+| -name [\w.*-]+| -type [fd])*${WIDGET_DEC}`,
 ];
 const WIDGET_SHELL = { segments: [
+  // Into the lab folder or a folder inside it: a relative name, or the lab folder's own temp path (both spellings).
+  String.raw`cd (?:(?!\.\.?(?:/|$))[\w.-]+(?:/(?!\.\.?(?:/|$))[\w.-]+)*|(?:/private)?/var/folders/[\w/-]+(?:\.[\w-]+)*/agent-lab(?:/(?!\.\.?(?:/|$))[\w.-]+)*)/?`,
+  String.raw`date(?: [+%\w:-]+)*${WIDGET_DEC}`,
   String.raw`npm (?:install|i|test)(?: [\w@./=-]+)*${WIDGET_DEC}`,
-  String.raw`npx (?:--yes )?jest(?: [\w@./=-]+)*${WIDGET_DEC}`,
+  String.raw`npx (?:--yes )?jest(?: [\w@./=-]+| \{\})*${WIDGET_DEC}`,
   String.raw`node [\w./-]+(?: [\w./=-]+)*${WIDGET_DEC}`,
   String.raw`ls(?: -[a-zA-Z]+)?(?: [\w./*-]+)*${WIDGET_DEC}`,
   ...WIDGET_READ,

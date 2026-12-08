@@ -91,13 +91,16 @@ export async function startClaude(page: Page, o: { bash?: string | Array<string 
   // way -- the kit's segment mode; a bare object is one shape), and Write/Edit only on a path inside the lab folder (both
   // spellings of a temp path).
   const dirs = [...new Set([cwd, fs.realpathSync(cwd)])];
+  // Claude Code tells every session to keep its temporary files in its own scratchpad (/tmp/claude-<uid>/...): a write there is
+  // the agent's own scratch, never the box or the student's files, so it is allowed with the lab folder.
+  const scratch = typeof process.getuid === 'function' ? [`/tmp/claude-${process.getuid()}`, `/private/tmp/claude-${process.getuid()}`] : [];
   const bashShapes = o.bash === undefined ? [] : Array.isArray(o.bash) ? o.bash : [o.bash];
   const builtinRules = [
     // Observe mode (DOCUBOT_OBSERVE=1, for building a step by hand): any shell command fits, so the trial shows what the
     // agent does instead of where the step's rule stops it. Never set in a capture run.
     ...(OBSERVE ? [{ tool: 'Bash', key: 'command', matches: '[\\s\\S]*' }] : []),
     ...bashShapes.map((b) => (typeof b === 'string' ? { tool: 'Bash', key: 'command', matches: b } : { tool: 'Bash', key: 'command', ...b })),
-    ...(o.writeFiles ? ['Write', 'Edit'].map((tool) => ({ tool, key: 'file_path', under: dirs })) : []),
+    ...(o.writeFiles ? ['Write', 'Edit'].map((tool) => ({ tool, key: 'file_path', under: [...dirs, ...scratch] })) : []),
   ];
   if (OBSERVE) console.log('[docubot observe] startClaude: launching');
   const run = await startClaudeApproval(page, {
