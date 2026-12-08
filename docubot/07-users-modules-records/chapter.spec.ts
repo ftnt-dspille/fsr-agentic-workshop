@@ -34,7 +34,7 @@
 // FSR_MCP_READONLY); the chapter 2 "Agent Lab" alerts exist and are Open for
 // fsa07-01 (the spec resets the Agent Lab alerts to the seeded demo set first).
 import { env, expect, test, SCRUB } from 'docubot';
-import { clearGridFilter, filterGridRow, goToModuleList } from 'docubot/products/fortisoar';
+import { clearGridFilter, filterGridRow, goToModuleList, openRecord } from 'docubot/products/fortisoar';
 import { laptopAgentReal } from '../lib/agentlab';
 import { approvedTurn, snapFrom, startClaude } from '../lib/approve';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
@@ -69,7 +69,14 @@ const SEEDS = [
   { hostname: 'db-server-01', ip_address: '203.0.113.10', owner: 'dba-team', criticality: 'Critical' },
   { hostname: 'web-server-01', ip_address: '203.0.113.20', owner: 'web-team', criticality: 'Medium' },
   { hostname: 'jump-host-01', ip_address: '203.0.113.30', owner: 'secops', criticality: 'High' },
+  { hostname: 'core-switch-01', ip_address: '203.0.113.1', owner: 'network-team', criticality: 'Critical' },
+  { hostname: 'branch2-firewall', ip_address: '203.0.113.2', owner: 'network-team', criticality: 'High' },
 ];
+// The two the page's prompt adds new (the network devices); the arrange removes them so the agent adds them.
+const NEW_SEEDS = ['core-switch-01', 'branch2-firewall'];
+// The two demo alerts page 1 asks the agent to take: the C2 beacons. Every other demo alert stays Open.
+const BEACONS = [/beaconing from web-server-01/, /Outbound beacon to known C2 range/];
+const FALSE_POSITIVE = /Impossible-travel sign-in for j\.okafor/;
 
 test('chapter 7 - users, modules and records', async ({ gui, capture, page }) => {
   test.setTimeout(30 * 60 * 1000);
@@ -106,16 +113,56 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       }
     } else {
       // Same mechanism without the agent: one update per matching alert.
-      for (const r of openBefore) {
+      for (const r of openBefore.filter((x) => BEACONS.some((re) => re.test(String(x.name))))) {
         toolkit('update_record', { module: 'alerts', ref: r['@id'] || `/api/3/alerts/${r.uuid}`, data: { status: 'Investigating' } });
       }
     }
 
-    // Effect: nothing named "Agent Lab..." is still Open; the batch is Investigating.
+    // Effect: the two beacon alerts are Investigating, and every other demo alert is still Open.
     const after = lab();
-    expect(after.filter(isOpen), 'Open Agent Lab alerts remain').toHaveLength(0);
-    expect(after.filter(isInvestigating).length).toBeGreaterThanOrEqual(openBefore.length);
+    for (const re of BEACONS) {
+      const hit = after.filter((r) => re.test(String(r.name)));
+      expect(hit.length, `no alert matching ${re}`).toBeGreaterThan(0);
+      for (const r of hit) expect(isInvestigating(r), `${r.name} is not Investigating`).toBe(true);
+    }
+    const others = after.filter((r) => !BEACONS.some((re) => re.test(String(r.name))));
+    for (const r of others) expect(isOpen(r), `${r.name} changed, but the prompt names only the two beacons`).toBe(true);
 
+    // UI: the alerts grid searched for the beacons, showing their new status.
+    const soar = await gui('soar');
+    await goToModuleList(soar, 'alerts');
+    await filterGridRow(soar, 'beacon');
+    await capture.shot(soar, 'fsa07-01-bulk-triage-grid', SKIP_RECORD);
+  });
+
+  if (shouldRunStep('fsa07-01b-close-false-positive')) await test.step('fsa07-01b-close-false-positive', async () => {
+    // Arrange: the j.okafor alert Open (the demo reset reopens every demo alert).
+    const find = () => query('alerts', [{ field: 'name', operator: 'like', value: '%j.okafor%' }], { fields: ['name', 'status', 'uuid'] })
+      .filter((r) => FALSE_POSITIVE.test(String(r.name)));
+    if (!find().some((r) => /\bOpen\b/.test(text(r.status)))) labSeed('reset-alerts');
+    const target = find()[0];
+    expect(target, 'the j.okafor demo alert is missing: run lab_setup.py prepare').toBeTruthy();
+    if (RUN_AGENT) {
+      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+      try {
+        await agent.turn(promptFor(CHAPTER, '01-bulk-triage', 2));
+        await capture.agent('fsa07-01b-close-false-positive', agent.real);
+      } finally {
+        agent.kill();
+      }
+    } else {
+      toolkit('update_record', { module: 'alerts', ref: target.uuid, data: { status: 'Closed', closureReason: 'False Positive', closureNotes: 'User at a conference in Lisbon; sign-in from the hotel.' } });
+      toolkit('add_comment', { module: 'alerts', ref: target.uuid, text: 'False positive: j.okafor is at a conference in Lisbon this week and signed in from the hotel.' });
+    }
+    // Effect: Closed, with a comment that gives the reason.
+    const now = find().find((r) => r.uuid === target.uuid) ?? find()[0];
+    expect(text(now.status), 'the j.okafor alert is not Closed').toMatch(/Closed/);
+    const notes = text(toolkit('record_timeline', { ref: target.uuid, module: 'alerts', source: 'comments' }));
+    expect(notes, 'no comment that gives the reason').toMatch(/Lisbon|conference/i);
+
+    const soar = await gui('soar');
+    await openRecord(soar, 'alerts', target.uuid, { tab: 'Alert Details' });
+    await capture.shot(soar, 'fsa07-01b-close-false-positive-alert', SKIP_RECORD);
   });
 
   if (shouldRunStep('fsa07-02-create-module')) await test.step('fsa07-02-create-module', async () => {
@@ -183,6 +230,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
 
   if (shouldRunStep('fsa07-03-seed-records')) await test.step('fsa07-03-seed-records', async () => {
     expect(moduleExists(MODULE), 'agentlab_assets missing: run fsa07-02 first').toBe(true);
+    for (const h of NEW_SEEDS) labSeed('delete-records', MODULE, 'hostname', h);
     const hostnames = () => query(MODULE, [{ field: 'hostname', operator: 'like', value: '%-%' }], { fields: ['hostname'] }).map((r) => r.hostname);
     if (RUN_AGENT) {
       const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
@@ -209,7 +257,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       ],
       { logic: 'OR', sort: [{ field: 'hostname', direction: 'ASC' }], fields: ['hostname', 'criticality'] },
     ).map((r) => r.hostname);
-    expect(hi).toEqual(expect.arrayContaining(['db-server-01', 'jump-host-01']));
+    expect(hi).toEqual(expect.arrayContaining(['db-server-01', 'jump-host-01', 'core-switch-01', 'branch2-firewall']));
     expect(hi).not.toContain('web-server-01');
 
     // UI: the grid. IPs are TEST-NET documentation ranges (safe to show).
@@ -221,21 +269,54 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     await capture.shot(soar, 'fsa07-03-seed-records-grid', SKIP_RECORD);
   });
 
+  const asset = (h: string) => query(MODULE, [{ field: 'hostname', operator: 'eq', value: h }], { fields: ['hostname', 'owner', 'notes', 'uuid'] })[0];
+
+  if (shouldRunStep('fsa07-03b-handover')) await test.step('fsa07-03b-handover', async () => {
+    // Arrange: core-switch-01 owned by network-team with no note, as step 03 leaves it.
+    const before = asset('core-switch-01')
+      ?? toolkit('get_or_create_record', { module: MODULE, data: SEEDS[3], key: 'hostname' });
+    const uuid = (before.uuid || String(before['@id'] || '').split('/').pop()) as string;
+    // Reset only what a rerun changed: a needless write shows up in the history the next step reads.
+    if (before.owner !== 'network-team' || before.notes) {
+      toolkit('update_record', { module: MODULE, ref: uuid, data: { owner: 'network-team', notes: null } });
+    }
+    if (RUN_AGENT) {
+      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+      try {
+        await agent.turn(promptFor(CHAPTER, '03-work-with-records', 2));
+        await capture.agent('fsa07-03b-handover', agent.real);
+      } finally {
+        agent.kill();
+      }
+    } else {
+      toolkit('update_record', { module: MODULE, ref: uuid, data: { owner: 'net-ops', notes: 'Handed over to net-ops in the change window.' } });
+    }
+    // Effect: the owner is net-ops and the note names the handover.
+    const now = asset('core-switch-01');
+    expect(String(now.owner), 'core-switch-01 is not owned by net-ops').toBe('net-ops');
+    expect(text(now.notes), 'no handover note').toMatch(/hand|change window|net-ops/i);
+
+    const soar = await gui('soar');
+    await openRecord(soar, MODULE, uuid, { tab: null });
+    await capture.shot(soar, 'fsa07-03b-handover-record', SKIP_RECORD);
+  });
+
   if (shouldRunStep('fsa07-04-record-lifecycle')) await test.step('fsa07-04-record-lifecycle', async () => {
     if (RUN_AGENT) {
       const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
       try {
-        const screen = await agent.turn(promptFor(CHAPTER, '03-work-with-records', 2));
+        await agent.turn(promptFor(CHAPTER, '03-work-with-records', 3));
         await capture.agent('fsa07-04-record-lifecycle', agent.real);
       } finally {
         agent.kill();
       }
     }
 
-    // Effect: the lifecycle of db-server-01 has a create event.
-    const rec = query(MODULE, [{ field: 'hostname', operator: 'eq', value: 'db-server-01' }])[0];
-    expect(rec, 'db-server-01 not found').toBeTruthy();
-    const life = toolkit('get_record_history', { entity_uuid: rec.uuid || String(rec['@id']).split('/').pop(), entity_type: MODULE });
-    expect(text(life)).toMatch(/creat/i);
+    // Effect: the history of core-switch-01 has its create and the handover's owner change.
+    const rec = asset('core-switch-01');
+    expect(rec, 'core-switch-01 not found: run fsa07-03 first').toBeTruthy();
+    const life = text(toolkit('record_timeline', { ref: rec.uuid, module: MODULE, source: 'history' }));
+    expect(life).toMatch(/Create/);
+    expect(life, 'no owner change in the history: run fsa07-03b first').toMatch(/Owner/);
   });
 });

@@ -5,7 +5,9 @@ weight: 20
 description: "Have the agent design and publish a custom module with fields, a picklist and permissions."
 ---
 
-Now the agent changes the schema. It creates a custom module called agentlab_assets. This changes the schema for the whole box, so your coding agent asks you to approve the call that publishes it. A new module without role permissions looks created, but it rejects every record write. So the agent also grants permissions and checks the result.
+When an alert names a host, the first questions are: whose is it, and how much does it matter? FortiSOAR can hold that list for you as a **custom module**, a new kind of record with the fields you choose. Here the agent builds an asset list called **Agent Lab Assets**. Later chapters check alerts against it.
+
+A new module changes the box for everyone, so your agent asks you before it publishes it. It also gives your login permission to use the module and checks that it can add a record.
 
 {{% notice info %}}
 **On FortiSOC:** publishing a module restarts the tenant's application for everyone signed in to it, for a few minutes. On a shared tenant, agree a time first, or skip this page and page 3, which adds records to the module this page creates. Page 1 works without it.
@@ -20,11 +22,11 @@ Read the approval prompt before you approve it. It names the tool, provision_mod
 Give your agent this prompt:
 
 ```text
-Create a custom module named agentlab_assets (label "Agent Lab Assets") with
-these fields: hostname (text, required), ip_address (text), owner (text),
-criticality (picklist using the Severity picklist), and notes (rich text).
-Then prove it works: create a record with hostname build-server-01,
-criticality High, and show me that record.
+I want to keep a list of our servers and network devices in FortiSOAR, so
+we can check alerts against it. Make a new module called "Agent Lab Assets"
+(agentlab_assets) with these fields: hostname (required), ip_address, owner,
+criticality (Critical, High, Medium or Low, from the Severity picklist) and
+notes. Then add build-server-01 with criticality High, so I can see it works.
 ```
 
 <!-- step: fsa07-02-create-module -->
@@ -36,10 +38,12 @@ FortiAgent loads its **module-building** skill, shows you the plan, then asks wi
 <!-- step: fsa07-02-create-module-fortiagent -->
 <!-- capture: fsa07-02-create-module-fortiagent -->
 ![fsa07-02-create-module-fortiagent](fsa07-02-create-module-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa07-02-create-module -->
 ![fsa07-02-create-module](fsa07-02-create-module.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -63,7 +67,7 @@ The publish ships all staged schema changes on the box, not only yours. On a sha
 - describe_module lists the five fields with the right types. The test record has hostname **build-server-01** and criticality **High**.
 - The login can read agentlab_assets after the role grant.
 
-**Verify in the UI:** the new module appears in the left navigation. Open it. The test record is there.
+**Check it in FortiSOAR:** the new module appears in the left navigation. Open it. The test record is there.
 
 <!-- capture: fsa07-02-create-module-ui -->
 ![fsa07-02-create-module-ui](fsa07-02-create-module-ui.png?height=600px)

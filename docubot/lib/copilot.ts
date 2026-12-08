@@ -107,10 +107,13 @@ export async function copilotTurn(t: RealTerminal, prompt: string | null, timeou
     if (COPILOT_ASK.test(s)) {
       idleSince = 0;
       // The open box's text (tool + arguments): what a step's allow rule judges a write by.
-      const box = s.slice(Math.max(0, s.lastIndexOf('╭', s.search(COPILOT_ASK))));
+      const boxOf = (x: string) => x.slice(Math.max(0, x.lastIndexOf('╭', x.search(COPILOT_ASK))));
+      const box = boxOf(s);
       if (!tool || !(COPILOT_READS.has(tool) || allow(tool, box))) return tool ?? 'unknown';
       t.term.enter();   // 1. Yes (highlighted); never row 2
-      await t.waitFor(`${tool} answered`, (x) => askedTool(x) !== tool || !COPILOT_ASK.test(x), 30_000);
+      // Answered once this box is gone. Copilot often asks for the same tool again at once (two searches in a
+      // row), so a tool-name test would wait on the next ask forever; the box's arguments tell the two apart.
+      await t.waitFor(`${tool} answered`, (x) => !COPILOT_ASK.test(x) || boxOf(x) !== box, 30_000);
       continue;
     }
     if (!RUNNING.test(s)) {

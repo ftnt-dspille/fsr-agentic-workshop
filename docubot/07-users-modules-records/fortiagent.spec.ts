@@ -21,8 +21,9 @@ import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text,
 
 const CHAPTER = '07-users-modules-records';
 const MODULE = 'agentlab_assets';
-const IDS = ['fsa07-01-bulk-triage-fortiagent', 'fsa07-02-create-module-fortiagent', 'fsa07-03-seed-records-fortiagent', 'fsa07-04-record-lifecycle-fortiagent'];
-const SEEDS = ['db-server-01', 'web-server-01', 'jump-host-01'];
+const IDS = ['fsa07-01-bulk-triage-fortiagent', 'fsa07-01b-close-false-positive-fortiagent', 'fsa07-02-create-module-fortiagent', 'fsa07-03-seed-records-fortiagent', 'fsa07-03b-handover-fortiagent', 'fsa07-04-record-lifecycle-fortiagent'];
+const SEEDS = ['db-server-01', 'web-server-01', 'jump-host-01', 'core-switch-01', 'branch2-firewall'];
+const beacon = (n: unknown) => /beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
 const log = stamp('fsa07-fortiagent');
 
 test.describe.configure({ mode: 'serial' });
@@ -55,8 +56,29 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
         });
         log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
         const after = lab();
-        expect(after.filter((x) => /\bOpen\b/.test(text(x.status))), 'Open Agent Lab alerts remain').toHaveLength(0);
+        expect(after.filter((x) => beacon(x.name) && !/Investigating/.test(text(x.status))), 'a beacon alert is not Investigating').toHaveLength(0);
+        expect(after.filter((x) => !beacon(x.name) && !/\bOpen\b/.test(text(x.status))), 'an alert the prompt does not name changed').toHaveLength(0);
         await shot(app, 'fsa07-01-bulk-triage-fortiagent');
+      });
+
+      if (shouldRunStep('fsa07-01b-close-false-positive-fortiagent')) await test.step('fsa07-01b-close-false-positive-fortiagent', async () => {
+        const okafor = () => queryRows('alerts', [{ field: 'name', operator: 'like', value: '%j.okafor%' }], { fields: ['name', 'status', 'uuid'] });
+        if (!okafor().some((r) => /\bOpen\b/.test(text(r.status)))) labSeed('reset-alerts');
+        const target = okafor()[0];
+        expect(target, 'the j.okafor demo alert is missing').toBeTruthy();
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, '01-bulk-triage', 2));
+        await app.runTurn({
+          allow: allowOnly([
+            [/update_record/, (i) => i.module === 'alerts' && /Closed/.test(text(i.data))],
+            [/add_comment/, (i) => i.module === 'alerts'],
+          ]),
+          onSheet: async () => 'approve',
+          onQuestion: recommended,
+        });
+        expect(text(okafor().find((r) => r.uuid === target.uuid)?.status), 'the j.okafor alert is not Closed').toMatch(/Closed/);
+        expect(text(toolkit('record_timeline', { ref: target.uuid, module: 'alerts', source: 'comments' })), 'no comment with the reason').toMatch(/Lisbon|conference/i);
+        await shot(app, 'fsa07-01b-close-false-positive-fortiagent');
       });
 
       if (shouldRunStep('fsa07-02-create-module-fortiagent')) await test.step('fsa07-02-create-module-fortiagent', async () => {
@@ -96,15 +118,31 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
         const reply = await app.lastReply();
         expect(reply).toMatch(/db-server-01/);
         expect(reply).toMatch(/jump-host-01/);
+        expect(reply).toMatch(/core-switch-01/);
         await shot(app, 'fsa07-03-seed-records-fortiagent');
+      });
+
+      if (shouldRunStep('fsa07-03b-handover-fortiagent')) await test.step('fsa07-03b-handover-fortiagent', async () => {
+        const sw = () => queryRows(MODULE, [{ field: 'hostname', operator: 'eq', value: 'core-switch-01' }], { fields: ['owner', 'notes', 'uuid'] })[0];
+        expect(sw(), 'core-switch-01 missing: run fsa07-03 first').toBeTruthy();
+        toolkit('update_record', { module: MODULE, ref: sw().uuid, data: { owner: 'network-team', notes: '' } });
+        await app.newChat();
+        await app.send(promptFor(CHAPTER, '03-work-with-records', 2));
+        await app.runTurn({
+          allow: allowOnly([[/update_record/, (i) => i.module === MODULE && /net-ops/.test(text(i.data))]]),
+          onSheet: async () => 'approve',
+          onQuestion: recommended,
+        });
+        expect(String(sw().owner), 'core-switch-01 is not owned by net-ops').toBe('net-ops');
+        await shot(app, 'fsa07-03b-handover-fortiagent');
       });
 
       if (shouldRunStep('fsa07-04-record-lifecycle-fortiagent')) await test.step('fsa07-04-record-lifecycle-fortiagent', async () => {
         await app.newChat();
-        await app.send(promptFor(CHAPTER, '03-work-with-records', 2));
+        await app.send(promptFor(CHAPTER, '03-work-with-records', 3));
         const r = await app.runTurn({ allow: () => false });
         expect(r.sheets, 'a read asks nothing').toHaveLength(0);
-        expect(await app.lastReply(), 'the answer reports the create').toMatch(/creat/i);
+        expect(await app.lastReply(), 'the answer reports the owner change').toMatch(/owner|net-ops/i);
         await shot(app, 'fsa07-04-record-lifecycle-fortiagent');
       });
     } finally {

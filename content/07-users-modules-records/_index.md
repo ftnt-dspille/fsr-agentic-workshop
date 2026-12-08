@@ -5,6 +5,6 @@ weight: 70
 description: "Part 2: have the agent change FortiSOAR data. It updates alerts, creates a custom module and adds records to it."
 ---
 
-In this chapter the agent writes to the box. It updates alerts, creates a custom module called agentlab_assets, adds records to that module, and shows you the history of a record.
+In this chapter the agent writes to the box, the way you would on a shift: it picks up the alerts that matter, closes a false positive, builds an asset list for servers and network devices, records a handover from the network team, and tells you who changed what.
 
 {{% children %}}

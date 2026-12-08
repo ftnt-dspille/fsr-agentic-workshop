@@ -1,100 +1,137 @@
 ---
-title: Work with Records
-linkTitle: Records
+title: Fill and Use the Asset List
+linkTitle: Asset List
 weight: 30
 tags: ["copilot"]
-description: "Add several records, query them back, and read the history of one record."
-fsa07_03_seed_records:
-  - image: fsa07-03-seed-records-part1.png
-    caption: "Part 1 of 2"
-  - image: fsa07-03-seed-records-part2.png
-    caption: "Part 2 of 2"
+description: "Add servers and network devices to the asset list, record a handover from the network team, and ask who changed what."
 ---
 
-The module is live. Now the agent adds several assets, queries them, and shows the history of one record.
+The asset list is live. Now you fill it, keep it up to date when the network team changes something, and ask who changed a record. These are three everyday jobs: one for the SOC, one for the NOC, and one for an audit.
 
-## 1. Add the records
+## 1. Add the servers and network devices
 
 Give your agent this prompt:
 
 ```text
-In agentlab_assets, create these records (skip any that already exist,
-matching on hostname):
-- db-server-01, 203.0.113.10, owner dba-team, criticality Critical
-- web-server-01, 203.0.113.20, owner web-team, criticality Medium
-- jump-host-01, 203.0.113.30, owner secops, criticality High
-Then query the module for criticality High or Critical, sorted by hostname,
-and show me a table of what you found.
+Add these to the Agent Lab Assets list. Some may already be there: do not
+add anything twice.
+- db-server-01, 203.0.113.10, owned by dba-team, Critical
+- web-server-01, 203.0.113.20, owned by web-team, Medium
+- jump-host-01, 203.0.113.30, owned by secops, High
+- core-switch-01, 203.0.113.1, owned by network-team, Critical
+- branch2-firewall, 203.0.113.2, owned by network-team, High
+Then show me which assets are Critical or High, as a table.
 ```
 
 <!-- step: fsa07-03-seed-records -->
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-FortiAgent checks which hosts already exist, asks before each record it creates, and answers with the High and Critical hosts.
+FortiAgent checks which assets are already there, asks before each one it adds, and answers with the Critical and High assets.
 
 <!-- step: fsa07-03-seed-records-fortiagent -->
 <!-- capture: fsa07-03-seed-records-fortiagent -->
 ![fsa07-03-seed-records-fortiagent](fsa07-03-seed-records-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
-<!-- capture: fsa07-03-seed-records-part1 -->
-<!-- capture: fsa07-03-seed-records-part2 -->
-{{< carousel name="fsa07_03_seed_records" autoplay="false" height="600px" >}}
+<!-- capture: fsa07-03-seed-records -->
+![fsa07-03-seed-records](fsa07-03-seed-records.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
-The agent should match on hostname before it adds a record. An upsert or get-or-create call does that, so a re-run does not add duplicates. A plain create call adds a new copy each time. The IP addresses are documentation examples, not real hosts.
+The agent looks each asset up by its hostname before it adds it, so a second run adds nothing. The addresses are documentation examples, not real hosts.
 
-## 2. You are done when
-
-- The first run creates three records. A re-run creates none, and the agent reports that they already exist.
-- The query returns **db-server-01** and **jump-host-01**, and also **build-server-01** from the previous page, because it is also High. It does not return `web-server-01`.
-
-**Verify in the UI:** open the **Agent Lab Assets** module and check the grid.
+**Check it in FortiSOAR:** open **Agent Lab Assets**. The grid lists every asset with its owner and criticality.
 
 <!-- capture: fsa07-03-seed-records-grid -->
 ![fsa07-03-seed-records-grid](fsa07-03-seed-records-grid.png?height=600px)
 
-## 3. Read the history
+## 2. Record a handover from the network team
 
-Give your agent this prompt:
+Last night the network operations team took over the core switch. Keep the list right, so the next alert on that switch goes to the right people. Give your agent this prompt:
 
 ```text
-Take the db-server-01 record in the agentlab_assets module and show me its
-full lifecycle: every create/update event, who did it, and when. Use the
-record's uuid.
+The network operations team (net-ops) took over core-switch-01 last night.
+Change its owner in Agent Lab Assets to net-ops, and add a note that the
+handover happened in last night's change window.
+```
+
+<!-- step: fsa07-03b-handover -->
+
+{{% tabs groupid="agent" %}}
+{{% tab title="FortiAgent" %}}
+FortiAgent asks once before it changes the record. Allow it once.
+
+<!-- step: fsa07-03b-handover-fortiagent -->
+<!-- capture: fsa07-03b-handover-fortiagent -->
+![fsa07-03b-handover-fortiagent](fsa07-03b-handover-fortiagent.png?height=600px)
+
+{{% /tab %}}
+{{% tab title="Claude Code" %}}
+<!-- capture: fsa07-03b-handover -->
+![fsa07-03b-handover](fsa07-03b-handover.png?height=600px)
+
+{{% /tab %}}
+{{% /tabs %}}
+
+The agent changes the owner, writes the note with the real date instead of "last night", and reads the record back to check that both saved. If the record already has a note, it adds the new one below it rather than replacing it.
+
+**Check it in FortiSOAR:** open core-switch-01. The owner is **net-ops** and the note is there.
+
+<!-- capture: fsa07-03b-handover-record -->
+![fsa07-03b-handover-record](fsa07-03b-handover-record.png?height=600px)
+
+## 3. Ask who changed it
+
+An auditor, or the next shift, wants to know who touched a record and when. Give your agent this prompt:
+
+```text
+Who has changed core-switch-01 in Agent Lab Assets, and when?
 ```
 
 <!-- step: fsa07-04-record-lifecycle -->
 
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
-This only reads, so FortiAgent shows no approval card. It answers from the record's history and audit log.
+This only reads, so FortiAgent shows no approval card. It answers from the record's audit log.
 
 <!-- step: fsa07-04-record-lifecycle-fortiagent -->
 <!-- capture: fsa07-04-record-lifecycle-fortiagent -->
 ![fsa07-04-record-lifecycle-fortiagent](fsa07-04-record-lifecycle-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa07-04-record-lifecycle -->
 ![fsa07-04-record-lifecycle](fsa07-04-record-lifecycle.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Copilot" %}}
-Every call here only reads, but Copilot still asks before each one. Approve them with **1. Yes**. It answers from the record's timeline.
+Every call here only reads, but Copilot still asks before each one. Approve them with **1. Yes**.
 
 <!-- step: fsa07-04-record-lifecycle-copilot -->
 <!-- capture: fsa07-04-record-lifecycle-copilot -->
 ![fsa07-04-record-lifecycle-copilot](fsa07-04-record-lifecycle-copilot.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
-**You are done when:** the timeline shows a create event for `db-server-01`, and the login that made it is your agent's login.
+The agent lists each change: when it happened, who made it, and what changed. Your agent's own changes from step 2 are in the list, made by the login the agent uses.
+
+**Check it in FortiSOAR:** a custom module's record page shows only its last change (**Last Modified** under the title, as in the picture in step 2). The full list is in **Settings** > **Log Management** > **Audit Log**: set **Record Type** to **Agent Lab Assets**, and the same changes are listed there.
+
+## 4. You are done when
+
+- The list has the five assets once each, and the agent's table shows the four Critical and High ones.
+- core-switch-01 is owned by **net-ops** and carries the handover note.
+- The agent's list of changes matches the **Audit Log** in FortiSOAR.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Picklist error that lists valid values | The value has the wrong case, such as `critical` | The error lists the valid values. The agent should retry with the exact one. |
-| Query returns every record | The filter used the display text, not the item value | Ask the agent to filter on criticality.itemValue |
-| Duplicate records after re-runs | The agent used create, not upsert | Delete the extra records. The agent asks you to approve each delete. Then ask it to redo the seed step with "skip any that already exist". |
+| The agent looks in the **Assets** module and finds nothing | It took "asset list" to mean FortiSOAR's own Assets module | Say "Agent Lab Assets", as the prompts do |
+| Picklist error that lists valid values | The value has the wrong case, such as `critical` | The agent should retry with a value from the error |
+| An asset appears twice | The agent added it without looking it up first | Ask it to remove the extra copy. Then give the first prompt again: it adds nothing |
+| The agent says a value saved differently than it sent | FortiSOAR kept the old value without an error | Change it in the record form, and tell your instructor |
