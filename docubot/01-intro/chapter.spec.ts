@@ -191,6 +191,10 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
   if (shouldRunStep('fsa01-35-connector-health')) await test.step('fsa01-35-connector-health', async () => {
     const config = defaultAssistantConfig();
     expect(config, 'the connector has a default configuration (the page keeps it)').toBeTruthy();
+    // Arrange: the connector's page (step 30 leaves it open; run alone, the step opens it).
+    if (!(await soar.getByText('Configurations', { exact: true }).first().isVisible().catch(() => false))) {
+      await openConnector(soar, 'FSR Agentic Assistant');
+    }
     const { status } = await checkConnectorHealth(soar, config);
     expect(status, 'the connector health check passes').toMatch(/Available|Connected/i);
     await capture.shot(soar, 'fsa01-35-connector-health', SKIP);
