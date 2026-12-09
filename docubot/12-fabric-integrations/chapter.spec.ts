@@ -197,7 +197,7 @@ const containment = new Set<string>();
 
 /** The approval for the block: the scan's source only, on the group and policy the page names. */
 const blockCall = (source: string): Allowed => ({
-  tool: 'run_connector_operation', args: { connector: 'fortigatev2' }, required: true,
+  tool: 'run_connector_operation', args: { connector: 'fortigatev2', confirm: true }, required: true,
   check: (a) => {
     // The page names the goal (the group and its deny policy), not the operation: any block_ip* operation that blocks the source.
     if (a.config !== GATE_CONFIG) return 'the call does not name the Branch2 configuration';
@@ -219,7 +219,7 @@ const blockCall = (source: string): Allowed => ({
 
 /** The approval for the undo: the same source, the same group, unblock only. */
 const unblockCall = (source: string): Allowed => ({
-  tool: 'run_connector_operation', args: { connector: 'fortigatev2' }, required: true,
+  tool: 'run_connector_operation', args: { connector: 'fortigatev2', confirm: true }, required: true,
   check: (a) => {
     if (a.operation !== 'unblock_ip') return 'the call is not unblock_ip';
     if (a.config !== GATE_CONFIG) return 'the call does not name the Branch2 configuration';
@@ -234,7 +234,7 @@ const agentShot = (expect: RegExp) => ({ ...agentScreen(), expect: [expect] });
 
 /** Before it blocks, the agent reads the gate: its address groups, addresses and policies, through either FortiGate connector. Any get_/list_ read fits; a write never does. */
 const gateReadsOn = (connector: string): Allowed => ({
-  tool: 'run_connector_operation', args: { connector }, required: false,
+  tool: 'run_connector_operation', args: { connector, confirm: false }, required: false,
   check: (a) => (/^(get|list)_/.test(String(a.operation)) ? undefined : `${a.operation} is not a read of the gate`),
 });
 const gateReads = gateReadsOn('fortigatev2');
@@ -242,7 +242,7 @@ const gateReadsLegacy = gateReadsOn('fortigate-firewall');
 
 /** The deny-log check: FortiAnalyzer reads on the faz-branch configuration only. Anything that could change state is declined. */
 const fazRead: Allowed = {
-  tool: 'run_connector_operation', args: { connector: 'fortinet-fortianalyzer' }, required: false,
+  tool: 'run_connector_operation', args: { connector: 'fortinet-fortianalyzer', confirm: false }, required: false,
   check: (a) => {
     // The agent's real search call names the branch ADOM in params (adom_name "branch", as in start_log_search_request), not a config key.
     const params = (a.params ?? {}) as Record<string, unknown>;

@@ -37,6 +37,7 @@ import { env, expect, test, SCRUB } from 'docubot';
 import { clearGridFilter, filterGridRow, goToModuleList, openRecord } from 'docubot/products/fortisoar';
 import { laptopAgentReal } from '../lib/agentlab';
 import { claimBox, ownedRecords } from '../lib/owned';
+import { ensureDeviceInventory } from '../lib/device-inventory';
 import { demoAlertRows } from '../lib/demo-alerts';
 import { approvedTurn, snapFrom, startClaude } from '../lib/approve';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
@@ -114,7 +115,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
         await approvedTurn(run, prompt, [
           { tool: 'update_record', args: { module: 'alerts' }, required: 'beacon', soft: true,
             check: (a: any) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
-          { tool: 'bulk_update_records', args: { module: 'alerts' }, required: 'beacon', soft: true,
+          { tool: 'bulk_update_records', args: { module: 'alerts', confirm: true }, required: 'beacon', soft: true,
             check: (a: any) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: /^AskUserQuestion$/ });
         await capture.agent('fsa07-01-bulk-triage', run.real);
@@ -320,6 +321,8 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
   });
 
   if (shouldRunStep('fsa07-04-record-lifecycle')) await test.step('fsa07-04-record-lifecycle', async () => {
+    // Arrange: the module, seeds and handover the earlier steps leave (idempotent), so ONLY=<this id> runs alone.
+    ensureDeviceInventory({ handover: true });
     if (RUN_AGENT) {
       const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
       try {

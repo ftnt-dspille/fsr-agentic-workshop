@@ -67,7 +67,17 @@ export function prepareFortiagent(log: (m: string) => void): string {
     expect(engineHealthy(runtime), 'FortiAgent engine did not answer within 120 s of launching the app').toBe(true);
   });
   // Idempotent: a skill already filed by this toolkit version costs one read (0.1 s live); a full install is about 5 s.
-  const sk = phase(log, 'skills install', 30_000, () => spawnSync(bin, ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8', timeout: 120_000 }));
+  // The engine can be slow to answer right after launch ("engine GET /skills: TimeoutError after 20.0s; retrying"): a timed-out
+  // install is not a refusal, so it is tried again (twice more at most). Any other failure stays fatal at once.
+  const sk = phase(log, 'skills install', 30_000, () => {
+    const install = () => spawnSync(bin, ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8', timeout: 120_000 });
+    let r = install();
+    for (let i = 0; i < 2 && r.status !== 0 && /TimeoutError/.test(`${r.stdout}${r.stderr}`); i++) {
+      log(`skills install timed out at the engine; trying again (${i + 1} of 2)`);
+      r = install();
+    }
+    return r;
+  });
   expect(sk.status, `skills --install --client fortiagent: ${sk.stdout}${sk.stderr}`).toBe(0);
   const id = phase(log, 'lab server ready', 60_000, () => {
     type Row = { id: string; enabled?: boolean; status?: string; userConfig?: { command?: string } };

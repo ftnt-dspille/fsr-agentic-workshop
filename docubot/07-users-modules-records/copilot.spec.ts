@@ -7,6 +7,7 @@ import { chapter, expect, promptFor, type Capture, type StepCtx } from 'docubot'
 import { boxHost, fortisoarPolicy, labSeed, queryRows } from 'docubot/products/fortisoar';
 import { copilotTurn, startCopilotReal } from '../lib/copilot';
 import { demoAlertRows } from '../lib/demo-alerts';
+import { ensureDeviceInventory } from '../lib/device-inventory';
 
 const CHAPTER = '07-users-modules-records';
 const MODULE = 'device_inventory';
@@ -49,8 +50,10 @@ export default chapter('07-users-modules-records', {
     'fsa07-04-record-lifecycle-copilot': {
       spend: 'subscription',
       run: async (ctx) => {
+        // Arrange: the module, its seed records and the 03b handover (what the earlier steps leave), so ONLY=<this id> runs alone.
+        ensureDeviceInventory({ handover: true });
         const rec = queryRows(MODULE, [{ field: 'hostname', operator: 'eq', value: 'core-switch-01' }])[0];
-        expect(rec, 'core-switch-01 not found: run page 03 first').toBeTruthy();
+        expect(rec, 'core-switch-01 not found after the arrange').toBeTruthy();
         const t = await startCopilotReal(null, { rows: 50 });
         try {
           const allowHistory = (tool: string) => /^(get_record_history|record_timeline)$/.test(tool);

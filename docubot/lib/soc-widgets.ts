@@ -8,6 +8,7 @@ import type { Page } from '@playwright/test';
 import { env, pollUntil } from 'docubot';
 import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
 import type { Allowed } from './approve';
+import { claim as claimOwned, owned } from './owned';
 
 // The toolkit's widget and dashboard tools are off unless this group is on (the page tells students the same line for their MCP config).
 // The spec's own toolkit() calls read it from the environment, so set it once here, before the first call.
@@ -286,18 +287,32 @@ const DASH_LEDGER = path.resolve(__dirname, '..', '..', '.docubot', 'owned-dashb
 // Keyed by the box the toolkit calls reach (pyfsrEnv: the lab env file), not the spec's own environment, which may not carry it.
 const boxKey = (): string => (pyfsrEnv().FSR_BASE_URL || env.value('FSR_BASE_URL', '') || 'default').replace(/\/+$/, '').toLowerCase();
 const readLedger = (): Record<string, string[]> => { try { return JSON.parse(fs.readFileSync(DASH_LEDGER, 'utf8')); } catch { return {}; } };
+/** The uuid of the named dashboard on the box; null only when no dashboard has that name. Any other failure (the tool group
+ * off, the box unreachable) is thrown: a claim that swallows it leaves the run's dashboard unrecorded, and the next run refuses it. */
 function dashboardUuid(dashboard: string): string | null {
   try {
     const d = toolkit('get_dashboard', { dashboard }) as Record<string, any>;
     const u = d?.uuid ?? d?.dashboard?.uuid ?? String(d?.['@id'] ?? '').split('/').pop();
     return u ? String(u) : null;
-  } catch { return null; }
+  } catch (err: any) {
+    if (/no dashboard named/i.test(String(err?.message ?? err))) return null;
+    throw err;
+  }
+}
+/** Every dashboard uuid a run claimed on this box: the chapter 10 file (read by name-less uuid) and the shared ownership ledger. */
+function runMadeUuids(): Set<string> {
+  return new Set([...(readLedger()[boxKey()] ?? []), ...owned('dashboard').map((r) => r.id)]);
 }
 /** Record the named dashboards as created by this run (call after the step that made them). */
 export function claimDashboards(dashboards: string[]): void {
   const led = readLedger();
   const mine = new Set(led[boxKey()] ?? []);
-  for (const d of dashboards) { const u = dashboardUuid(d); if (u) mine.add(u); }
+  for (const d of dashboards) {
+    const u = dashboardUuid(d);
+    if (!u) continue;
+    mine.add(u);
+    claimOwned('dashboard', u, d);   // the shared ledger too: owned.ts and lab_setup.py adopt read it
+  }
   led[boxKey()] = [...mine];
   fs.mkdirSync(path.dirname(DASH_LEDGER), { recursive: true });
   fs.writeFileSync(DASH_LEDGER, JSON.stringify(led, null, 1));
@@ -312,7 +327,7 @@ export async function claimAfter<T>(dashboards: string[], turn: () => Promise<T>
 }
 
 export function clearForStep(dashboards: string[], widgetNames: string[]): void {
-  const mine = new Set(readLedger()[boxKey()] ?? []);
+  const mine = runMadeUuids();
   for (const dashboard of dashboards) {
     const uuid = dashboardUuid(dashboard);
     if (!uuid) continue;

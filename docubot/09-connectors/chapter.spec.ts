@@ -330,7 +330,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // check_only, write and install-if-missing calls each ask. Any other tool that writes a configuration is denied.
     const { held, plain: screen } = await approvedTurnOnce(page, prompt, [
       {
-        tool: 'setup_connector', args: { connector: 'virustotal' }, required: true,
+        tool: 'setup_connector', args: { connector: 'virustotal' }, anyTarget: true, confirmGatesOtherAction: true, required: true,
         check: (a) => (JSON.stringify(a).includes(key) ? 'the call carries the key itself, not an env reference' : undefined),
       },
       { tool: 'install_connector', args: { confirm: true }, anyTarget: true, check: (a) => (a.name === 'virustotal' ? undefined : 'the install is not virustotal') },

@@ -17,6 +17,7 @@
 import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
+import { ensureDeviceInventory } from '../lib/device-inventory';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 import { claimBox, ownedRecords } from '../lib/owned';
 import { demoAlertRows } from '../lib/demo-alerts';
@@ -145,6 +146,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
       });
 
       if (shouldRunStep('fsa07-04-record-lifecycle-fortiagent')) await test.step('fsa07-04-record-lifecycle-fortiagent', async () => {
+        ensureDeviceInventory({ handover: true });   // arrange: the module and the 03b handover, so ONLY=<this id> runs alone
         await app.newChat();
         await app.send(promptFor(CHAPTER, '03-work-with-records', 3));
         const r = await app.runTurn({ allow: () => false });

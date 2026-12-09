@@ -12,7 +12,7 @@
 // Verify on a box with
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=playwright.config.ts 01-intro/chapter
 import '../lib/pageToolkit';  // refuse a run whose DOCUBOT_PYTHON is not the pages' pinned install
-import { expect, pollUntil, test } from 'docubot';
+import { env, expect, pollUntil, test } from 'docubot';
 import { runReal } from 'docubot/agents';
 import {
   apiViaApp, findAlert, gotoDashboards, importFromFile, ngGo, openConnector, openImportWizard, openManage, openRecord,
@@ -46,6 +46,14 @@ const STEPS = [
 // The pack the page tells students to download; the spec imports exactly that file.
 const PACK = path.resolve(process.env.DOCUBOT_TARGET || '.', 'static/downloads/agentic-assistant-pack-1.2.2.zip');
 const CONNECTOR = 'connector-fsr-agentic-assistant';
+// The configuration the page keeps: the connector's default one (the page says keep an existing default, create one only when
+// none exists). Its name is the box's, not the page's example, so ask pyfsr (read-only) rather than hard-code a name.
+const DEFAULT_CONFIG_PY = `from pyfsr import FortiSOAR
+cfgs = FortiSOAR.from_env().connectors.list_configurations(connector='${CONNECTOR}')
+d = next((c for c in cfgs if getattr(c, 'default', False)), None)
+print(d.name if d else '')
+`;
+const defaultAssistantConfig = (): string => execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-I', '-c', DEFAULT_CONFIG_PY], { encoding: 'utf8', env: pyfsrEnv(), timeout: 60_000 }).trim();
 
 // The connector version the pack carries, read from the pack itself (connectors/data.json inside the zip), so the
 // poll follows a re-cut pack instead of a version typed into the spec. The pack was re-cut from 0.6.1 to 0.6.50
@@ -181,7 +189,9 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
   });
 
   if (shouldRunStep('fsa01-35-connector-health')) await test.step('fsa01-35-connector-health', async () => {
-    const { status } = await checkConnectorHealth(soar, 'agentic-assistant');
+    const config = defaultAssistantConfig();
+    expect(config, 'the connector has a default configuration (the page keeps it)').toBeTruthy();
+    const { status } = await checkConnectorHealth(soar, config);
     expect(status, 'the connector health check passes').toMatch(/Available|Connected/i);
     await capture.shot(soar, 'fsa01-35-connector-health', SKIP);
   });

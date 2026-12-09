@@ -273,9 +273,11 @@ export default chapter('11-agent-led-investigation', {
       }
       // Effect-check: the alert exists, and the chapter 8 playbook picked it up.
       expect(stagedAlerts().length, 'the investigation alert was not staged').toBeGreaterThan(0);
-      // Only a freshly staged alert triggers the ch08 playbook; a reused alert has
-      // no new run to wait for, so that check is reported as not run.
-      if (staged) {
+      // Only a freshly staged alert triggers the ch08 playbook, and only one whose name starts with its trigger's prefix: Tag New
+      // Alerts is built on "Suspicious login%" (chapter 8), so the beaconing alert this page stages is never tagged by it. A
+      // reused alert has no new run to wait for either; both are reported as not run rather than failed.
+      const TAG_TRIGGER_PREFIX = 'Suspicious login';
+      if (staged && ALERT_NAME.startsWith(TAG_TRIGGER_PREFIX)) {
         let run: any;
         try {
           run = toolkit('wait_for_playbook_run', { playbook: TAG_PLAYBOOK, since, timeout: 120 });
@@ -284,7 +286,9 @@ export default chapter('11-agent-led-investigation', {
         }
         expect(JSON.stringify(run)).toContain('finished');
       } else {
-        ctx.log('fsa10-01-stage-alert: alert already staged; playbook-pickup check NOT run');
+        ctx.log(staged
+          ? `fsa10-01-stage-alert: "${ALERT_NAME}" does not match the ch08 trigger ("${TAG_PLAYBOOK}" fires on names starting "Suspicious login"); playbook-pickup check NOT run`
+          : 'fsa10-01-stage-alert: alert already staged; playbook-pickup check NOT run');
       }
     },
 
@@ -953,8 +957,6 @@ export default chapter('11-agent-led-investigation', {
         const recordIn = (tool: string): Allowed => ({ tool, args: { module: LOST_MODULE }, required: 'record' });
         const { held, plain: screen } = await claimAfter(async () => approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 14), [
           { tool: 'provision_module', args: { module: LOST_MODULE, confirm: true }, required: 'module' },
-          { tool: 'create_module', args: { module: LOST_MODULE }, required: 'module' },
-          { tool: 'publish_module_changes', args: { confirm: true }, anyTarget: true },
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(LOST_PLAYBOOK) },
           recordIn('create_record'), recordIn('upsert_record'), recordIn('get_or_create_record'),
         ], { tolerateDeny: SHELL_POKES, timeoutMs: 30 * 60 * 1000, rows: 160 }), () => {

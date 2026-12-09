@@ -707,6 +707,9 @@ def _live(client, kind: str, name: str, prefix: bool) -> list[dict]:
         rows = [{"id": item["@id"], "name": f"{p.get('name')}/{item.get('itemValue')}", "created": None}
                 for p in client.get("/api/3/picklist_names", params={"$limit": 500}).get("hydra:member") or []
                 for item in p.get("picklists") or []]
+    elif kind == "dashboard":   # pyfsr's dashboards API, as the toolkit's list_dashboards reads it; name = the display name
+        rows = [{"id": str(d.uuid), "name": d.displayName or "", "created": None}
+                for d in client.dashboards.list({"$limit": 500})]
     elif kind == "record":
         raise SystemExit("records are claimed per module: use claim-record and owned-delete-records")
     else:
@@ -1027,7 +1030,9 @@ def cmd_autonomy_policy(client) -> int:
     if not conn:
         print("autonomy-policy: agentic assistant connector not found (install it first)")
         return 1
-    rec = cfgs[0].model_dump()
+    # The configuration the chapter's calls run on: the connector's default (run_connector_operation without a config name).
+    # The first listed one is not it: a rerun that set reviewer_roles on the first would leave the default refusing the policy.
+    rec = next((c for c in cfgs if getattr(c, "default", False)), cfgs[0]).model_dump()
     cfg = dict(rec.get("config") or {})
     if not (cfg.get("reviewer_roles") or "").strip():
         cfg["reviewer_roles"] = "Full App Permissions"
@@ -1152,10 +1157,11 @@ def main(argv: list[str] | None = None) -> int:
     odr = sub.add_parser("owned-delete-records", help="delete the claimed records of MODULE matching FIELD/VALUE; refuses unclaimed matches")
     odr.add_argument("module"); odr.add_argument("field"); odr.add_argument("value"); odr.add_argument("--prefix", action="store_true")
     od = sub.add_parser("owned-delete", help="delete the claimed objects of a kind named (or prefixed) NAME; refuses unclaimed matches")
-    od.add_argument("kind", choices=[k for k in owned_ledger.KINDS if k != "record"]); od.add_argument("name")
+    # owned-delete never takes a dashboard: pyfsr has no dashboard delete, and the chapter 10 run removes its own by uuid.
+    od.add_argument("kind", choices=[k for k in owned_ledger.KINDS if k not in ("record", "dashboard")]); od.add_argument("name")
     od.add_argument("--prefix", action="store_true")
     ad = sub.add_parser("adopt", help="record unclaimed objects named (or prefixed) NAME as made by a run; lists them unless --confirm (a person must confirm)")
-    ad.add_argument("kind", choices=[k for k in owned_ledger.KINDS if k not in ("record", "dashboard")]); ad.add_argument("name")
+    ad.add_argument("kind", choices=[k for k in owned_ledger.KINDS if k != "record"]); ad.add_argument("name")
     ad.add_argument("--prefix", action="store_true"); ad.add_argument("--since")
     ad.add_argument("--confirm", action="store_true", help="record them; without it nothing is written")
     orc = sub.add_parser("owned-records", help="delete records of a module a run claimed (exact field value)")

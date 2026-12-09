@@ -30,7 +30,8 @@
 // fsa08-02 share one agent session (02's prompt says "you just compiled") --
 // run both ids together via DOCUBOT_ONLY_STEPS; 03/04/05 each start fresh.
 import { env, expect, skipStep, test, SCRUB } from 'docubot';
-import { openPlaybook, openPlaybookLogs, openRecord, waitCanvasStep, playbookLogsSideNav } from 'docubot/products/fortisoar';
+import { openPlaybookLogs, openRecord, waitCanvasStep, playbookLogsSideNav } from 'docubot/products/fortisoar';
+import { openPlaybookInCollection } from '../lib/playbook-open';
 import { laptopAgentReal } from '../lib/agentlab';
 import { approvedTurnOnce, type Allowed } from '../lib/approve';
 import { alertNamed, FELL_BACK_TO_HANDS, yamlNames } from '../lib/fsr-lab';
@@ -151,8 +152,8 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
 
     // UI: open the playbook's designer canvas in-app (collection -> playbook); a
     // direct /playbooks/<uuid> deep-link does not load the designer on 8.0.
-    await openPlaybook(soar, { collectionName: COLLECTION, playbookName: TAG_PLAYBOOK });
-    // openPlaybook already waits for the canvas; this waits for the step itself.
+    await openPlaybookInCollection(soar, COLLECTION, TAG_PLAYBOOK);   // through the collection page, not the virtualized tree
+    // The open waits for the canvas; this waits for the step itself.
     // The student does not name the steps, so wait for the update step the agent named.
     const yamlText = String(toolkit('get_playbook_yaml', { playbook: TAG_PLAYBOOK, collection: COLLECTION }).yaml_text ?? '');
     const updateStep = /- type: update_record\n\s+name: (.+)/.exec(yamlText)?.[1]?.trim().replace(/^'|'$/g, '');

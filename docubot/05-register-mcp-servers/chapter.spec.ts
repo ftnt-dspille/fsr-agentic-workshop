@@ -334,7 +334,9 @@ test('chapter 5 - curl handshake', async ({ capture }) => {
       // The capture-only zsh colors JSON responses through jq; the typed commands stay verbatim page text.
       const chunks = handshake.split('\n\n');
       if (chunks.length !== 4) throw new Error(`the page's handshake fence has ${chunks.length} commands, expected 4`);
-      await runReal(null, capture, 'fsa05-06-handshake-curl', {
+      // The kit's runReal removes its zsh ZDOTDIR right after it kills the shell (docubot/src/agents/real-shell.ts, the finally);
+      // zsh can still write into that folder then, and rmSync fails with ENOTEMPTY. The error is the cleanup's, after the run.
+      const handshakeRun = () => runReal(null, capture, 'fsa05-06-handshake-curl', {
         cwd: dir,
         rows: 140,
         zshRc: CURL_JSON_ZSHRC,
@@ -352,6 +354,10 @@ test('chapter 5 - curl handshake', async ({ capture }) => {
         expect: [/mcp-session-id/i, /"name":\s*"get_forecast"/, /Sunny, 24 C/],
         timeoutMs: 3 * 60 * 1000,
       });
+      try { await handshakeRun(); } catch (err) {
+        if (!/ENOTEMPTY[^\n]*docubot-zsh-/.test(String(err))) throw err;
+        await handshakeRun();   // the same run once more: only the cleanup raced
+      }
     } finally {
       try { process.kill(-server.pid!, 'SIGTERM'); } catch { /* already stopped */ }
       fs.closeSync(log);

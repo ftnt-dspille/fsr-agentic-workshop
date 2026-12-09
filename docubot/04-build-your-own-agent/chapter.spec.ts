@@ -216,7 +216,8 @@ test('chapter 4 - build your own agent', async ({ gui, capture }) => {
     }
     expect(trace.length).toBeGreaterThan(0);
     // The capture is proof only if the trace shows the custom agent answering.
-    expect(reached(trace), `the trace never reached ${AGENT}: tighten the TOOL_LIST row`).toBe(true);
+    // The message carries what the trace did show, so a live failure says which questions the row produced (or none).
+    expect(reached(trace), `the trace never reached ${AGENT}: tighten the TOOL_LIST row. Trace: ${JSON.stringify(trace).slice(0, 600)}`).toBe(true);
     // Open the agent's own step so the capture shows it, not just the top of the list.
     const step = await selectTraceStep(soar, 'Workshop Hello Agent');
     await capture.shot(soar, 'fsa04-03-route-check-trace', { ...SKIP_RECORD, highlight: step });

@@ -12,6 +12,7 @@ import {
   cancelPolicyEditor, declinePersonaOffer, fortisoar, hideAgenticYaml, monitorRoot, newAgenticConversation, openAgentic, openAgenticAssistant, openPlaybook, openPolicyEditor, teachPersona, trimMonitorRows, waitForHunts, waitForMonitorOverview, waitForMonitorQueue, waitForPlaybookQuickActions, waitForQuickActions, waitForShiftSummary, agenticWidget, waitForPersonaResolved, type FortisoarSession,
 } from 'docubot/products/fortisoar';
 import { labAlertId, monitorAt, openChatOn, shownShot } from '../lib/assistantChapter';
+import { openPlaybookInCollection } from '../lib/playbook-open';
 
 const origin = (s: FortisoarSession): string => s.base();
 
@@ -44,7 +45,7 @@ export default chapter('03-assistants-retake', {
 
     'fsa03-65-designer-quick-actions': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');
-      await soar.ui.designer.openPlaybook({ collectionName: 'SOC Automation', playbookName: 'Diagnose Practice' });
+      await openPlaybookInCollection(soar.page, 'SOC Automation', 'Diagnose Practice');
       await soar.ui.agenticAssistant.openAgentic();
       await soar.ui.agenticAssistant.hideAgenticYaml();
       await soar.ui.agenticAssistant.waitForPlaybookQuickActions();

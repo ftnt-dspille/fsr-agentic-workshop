@@ -53,7 +53,9 @@ export default chapter('03-assistants', {
         // Grounded, not generic: the answer talks about THIS alert's beaconing / C2 and its severity.
         expect(String(answer), 'the answer is about this alert').toMatch(/beacon|command.and.control|C2/i);
         expect(String(answer), 'the answer states the severity').toMatch(/high/i);
-        await soar.ui.modules.waitForRecordSettled();
+        // The alert panel can keep redrawing after the assistant's reply; the default 30 s quiet window then never opens.
+        // 90 s is the window the chapter's own record wait uses.
+        await waitForRecordSettled(soar.page, { timeoutMs: 90_000 });
         await shownShot(soar, 'fsa03-21-ai-assistant-answer');
       },
     },
