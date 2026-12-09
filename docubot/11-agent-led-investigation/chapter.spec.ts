@@ -479,9 +479,9 @@ export default chapter('11-agent-led-investigation', {
       spend: 'subscription',
       run: async (ctx): Promise<Screen> => {
         seed();
-        // Precondition: chapter 5's registration. Fail as setup, not content.
+        // Arrange: seed() registers DeepWiki (the lab mcp-server seed), so the step runs alone. Fail as setup, not content.
         const listed = toolkit('list_registered_mcp_tools', { server: 'DeepWiki' });
-        expect(listed.tools?.length, 'deepwiki is not registered: run chapter 5 page 2 first').toBeGreaterThan(0);
+        expect(listed.tools?.length, 'DeepWiki is not registered after the mcp-server seed: check the seed output above').toBeGreaterThan(0);
         // The page: calling a registered tool needs the student's go-ahead. Claude's own prompt asks before call_registered_mcp_tool,
         // for this server and its question tool only.
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 1), [
