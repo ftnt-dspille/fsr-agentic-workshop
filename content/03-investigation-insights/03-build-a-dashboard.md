@@ -15,7 +15,7 @@ Some vendor material promotes an AI ROI dashboard, or an "automatically investig
 
 Open the Dashboard page and use the dashboard menu at the top right: choose **New Dashboard**, and give it a name you will recognize, such as `Workshop Verdicts`. Add rows and widgets with the widget builder. Do not hand-write HTML.
 
-Each widget reads the alert records. Set every widget's **Record Assignment** to **All**. The default, **Only Me**, hides alerts nobody is assigned to, and the seed alerts are not assigned to anyone. Set a filter **Name contains `Agent Lab - `** on every widget too, so only the workshop alerts count.
+Each widget reads the alert records. Set every widget's **Record Assignment** to **All**. The default, **Only Me**, hides alerts nobody is assigned to, and the seed alerts are not assigned to anyone. Set a filter **Source IP contains `203.0.113.`** on every widget too, so only the workshop alerts count.
 
 Build the three widgets:
 

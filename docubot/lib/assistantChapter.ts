@@ -276,7 +276,7 @@ export function seedConnectorConfig(ctx: StepCtx, baseName: string): string {
 /** A playbook whose second step raises on purpose: the run it makes is the failed run the diagnosis beat asks about. */
 function failingPlaybookYaml(token: string): string {
   return [
-    `collection: Agent Lab Gap ${token}`,
+    `collection: Coverage gap ${token}`,
     'description: Fails on purpose so the assistant has a failed run to diagnose.',
     'visible: true',
     '',
@@ -317,7 +317,7 @@ export function seedFailingRun(ctx: StepCtx): Promise<{ collection: string; play
   if (!p) {
     p = (async () => {
       const token = runToken();
-      const collection = `Agent Lab Gap ${token}`;
+      const collection = `Coverage gap ${token}`;
       const playbook = `Gap fail ${token}`;
       const pub = toolkit('publish_playbook', { yaml_text: failingPlaybookYaml(token) });
       expect(pub?.published, 'the failing scratch playbook is published').toBeTruthy();

@@ -10,6 +10,7 @@
 // is the scratch target, deleted before and after); "Always" and "Allow for this thread" are never pressed.
 //
 // Spends FortiAI turns: rides SPEND_AI=1 like the other agent turns.
+import { ownedDelete } from '../lib/owned';
 import { finishFortiagent } from '../lib/fortiagent-page';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -215,7 +216,7 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
 
   // Phase 2: the write, declined. The rule is Ask and Auto mode off for the turn, both restored after.
   if (!shouldRunStep('fsa06-18-fortiagent-approval') && !shouldRunStep('fsa06-19-fortiagent-declined')) return;
-  labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);
+  ownedDelete('alert', APPROVAL_NAME);
   try {
     await waitForFortiagentLock(() => withFortiagentApp(SERVER_ID, 'prompt', async (app, proof) => {
       try {
@@ -248,7 +249,7 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
       }
     }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
   } finally {
-    labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);
+    ownedDelete('alert', APPROVAL_NAME);
     await finishFortiagent();
   }
 });

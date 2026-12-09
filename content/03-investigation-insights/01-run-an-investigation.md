@@ -147,7 +147,7 @@ Now give the agent the missing fact:
 3. In its content, replace the placeholder text with the text below. Save the record.
 
    ```text
-   Backup System Name: Agent Lab nightly backup
+   Backup System Name: Nightly backup
 
    Backup Server(s): file-srv-02 (203.0.113.80)
 

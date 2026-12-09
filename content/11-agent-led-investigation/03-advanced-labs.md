@@ -66,10 +66,10 @@ Labs 3, 9 and 10 only read. Lab 3 needs the `dad-joke` folder from chapter 9. La
 **On FortiSOC:** this lab needs an MCP server registered in FortiSOAR (chapter 5), which needs 8.0.1. Skip to lab 2; the rest of this page works on FortiSOC.
 {{% /notice %}}
 
-In chapter 5 you registered agentlab-deepwiki with FortiSOAR. Your coding agent can use the same registration. The toolkit reads the server's URL and login from FortiSOAR and calls the tool.
+In chapter 5 you registered deepwiki with FortiSOAR. Your coding agent can use the same registration. The toolkit reads the server's URL and login from FortiSOAR and calls the tool.
 
 {{% notice note %}}
-This lab needs the agentlab-deepwiki registration from chapter 5, page 2. If you skipped it, point the prompt at a built-in server instead, for example **Utility Tools** and its get_current_datetime tool.
+This lab needs the deepwiki registration from chapter 5, page 2. If you skipped it, point the prompt at a built-in server instead, for example **Utility Tools** and its get_current_datetime tool.
 {{% /notice %}}
 
 Give your agent this prompt:
@@ -100,7 +100,7 @@ FortiAgent asks before it calls the registered server's tool. Click **Allow once
 
 The agent lists the registrations, lists the server's tools, and then calls the question tool. The call is a write, with `confirm: true`, so your coding agent's approval prompt asks you first. A registered tool can do anything on its server, so read the server and tool in the prompt before you approve.
 
-**You are done when:** the agent reports an answer from agentlab-deepwiki and names the tool it called (ask_wiki_question).
+**You are done when:** the agent reports an answer from deepwiki and names the tool it called (ask_wiki_question).
 
 ## 2. Let the agent repair a playbook on its own
 

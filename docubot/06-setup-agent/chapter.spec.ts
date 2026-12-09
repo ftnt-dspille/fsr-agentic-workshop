@@ -31,6 +31,7 @@
 //
 // Scratch: the alert the Codex write-approval step creates goes on the run's ledger as soon as the box
 // shows it. Teardown deletes it and reads back that it is gone; a crashed run's leftover is swept by the next run.
+import { claimBox, ownedDelete } from '../lib/owned';
 import { chapter, env, expect, promptFor, skipStep, type Capture, type StepCtx } from 'docubot';
 import { buildExpect, startOpencodeTui, type Expect } from 'docubot/agents';
 import { openRecord, openPeopleList, openPersonByLogin, expectRolesAssigned, fortisoar, fortisoarPolicy, alertsNamed, boxHost, boxIdentity, escapeRe, writeClaudeMcpJson, labSeed, pyfsrEnv, queryRows } from 'docubot/products/fortisoar';
@@ -477,7 +478,7 @@ export default chapter('06-setup-agent', {
         // The page's prompt, sent as the student types it. The model may answer in prose before calling; a go-ahead is sent then.
         // Codex runs in a real terminal (ttyd + Playwright); the picture is the browser's own screenshot, with only secrets and
         // machine paths boxed over. Approvals are still decided and answered by CodexApproval's hooks and adapter.
-        labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);   // a stale copy from an earlier run would fail the count below
+        ownedDelete('alert', APPROVAL_NAME);   // a stale copy from an earlier run would fail the count below
         const page = (await ctx.open(fortisoar, 'soar')).page;
         const run = await startCodexApproval(page);
         try {
@@ -498,6 +499,7 @@ export default chapter('06-setup-agent', {
         } finally {
           // On the ledger as soon as the box shows it, even when the turn or its capture failed.
           for (const uuid of alertUuidsNamed(APPROVAL_NAME)) ctx.scratch.track({ kind: 'alerts', id: uuid, label: APPROVAL_NAME });
+          claimBox('alert', APPROVAL_NAME);
           run.session.kill();
         }
       },
@@ -507,7 +509,7 @@ export default chapter('06-setup-agent', {
       spend: 'subscription',
       run: async (ctx) => {
         const prompt = promptFor('06-setup-agent', '03-approve-every-write');
-        labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);   // a stale copy from an earlier run would fail the count below
+        ownedDelete('alert', APPROVAL_NAME);   // a stale copy from an earlier run would fail the count below
         const page = (await ctx.open(fortisoar, 'soar')).page;
         const run = await startCodexApproval(page);
         try {
@@ -523,6 +525,7 @@ export default chapter('06-setup-agent', {
         } finally {
           // A declined write that landed anyway is still on the ledger, so teardown removes it.
           for (const uuid of alertUuidsNamed(APPROVAL_NAME)) ctx.scratch.track({ kind: 'alerts', id: uuid, label: APPROVAL_NAME });
+          claimBox('alert', APPROVAL_NAME);
           run.session.kill();
         }
       },
@@ -562,7 +565,7 @@ export default chapter('06-setup-agent', {
     'fsa06-22-copilot-approval': {
       spend: 'subscription',
       run: async (ctx) => {
-        labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);
+        ownedDelete('alert', APPROVAL_NAME);
         const t = await startCopilotReal(null);
         try {
           let tool = await copilotTurn(t, prompt());
@@ -577,6 +580,7 @@ export default chapter('06-setup-agent', {
           await cap(ctx).agent('fsa06-22-copilot-approval', dialog);
         } finally {
           for (const uuid of alertUuidsNamed(APPROVAL_NAME)) ctx.scratch.track({ kind: 'alerts', id: uuid, label: APPROVAL_NAME });
+          claimBox('alert', APPROVAL_NAME);
           t.kill();
         }
       },
@@ -585,7 +589,7 @@ export default chapter('06-setup-agent', {
     'fsa06-23-copilot-declined': {
       spend: 'subscription',
       run: async (ctx) => {
-        labSeed('delete-records', 'alerts', 'name', APPROVAL_NAME);
+        ownedDelete('alert', APPROVAL_NAME);
         const t = await startCopilotReal(null);
         try {
           let tool = await copilotTurn(t, prompt());
@@ -598,6 +602,7 @@ export default chapter('06-setup-agent', {
           await cap(ctx).agent('fsa06-23-copilot-declined', t);
         } finally {
           for (const uuid of alertUuidsNamed(APPROVAL_NAME)) ctx.scratch.track({ kind: 'alerts', id: uuid, label: APPROVAL_NAME });
+          claimBox('alert', APPROVAL_NAME);
           t.kill();
         }
       },

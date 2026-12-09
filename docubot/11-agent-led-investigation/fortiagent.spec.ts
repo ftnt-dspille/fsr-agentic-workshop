@@ -16,7 +16,7 @@ import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { claimBox, ownedDelete } from '../lib/owned';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
 import { ensureJoke, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_PROBE, JOKE_SERVER, JOKE_TEST_2, jokeConfig, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
-import { aboutReviews, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, removeReviewModule, removeReviewPlaybook, replaceStatus, restoreStatus, reviewModuleExists, reviewRecords, TRIAGED } from '../lib/reviews';
+import { aboutReviews, claimReviewPicklist, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, removeReviewModule, removeReviewPlaybook, replaceStatus, restoreStatus, reviewModuleExists, reviewRecords, TRIAGED } from '../lib/reviews';
 import { yamlNames } from '../lib/fsr-lab';
 import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX, TRIGGER_TEST_2 } from '../lib/trigger';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, finishFortiagent } from '../lib/fortiagent-page';
@@ -139,12 +139,12 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       });
 
       if (shouldRunStep('fsa10-04-registered-mcp-tool-fortiagent')) await test.step('fsa10-04-registered-mcp-tool-fortiagent', async () => {
-        labSeed('mcp-server');   // agentlab-deepwiki, as chapter.spec.ts seeds it (chapter 5 removes its own copy)
-        const listed = toolkit('list_registered_mcp_tools', { server: 'agentlab-deepwiki' });
-        expect(listed.tools?.length, 'agentlab-deepwiki is not registered: run chapter 5 page 2 first').toBeGreaterThan(0);
+        labSeed('mcp-server');   // deepwiki, as chapter.spec.ts seeds it (chapter 5 removes its own copy)
+        const listed = toolkit('list_registered_mcp_tools', { server: 'deepwiki' });
+        expect(listed.tools?.length, 'deepwiki is not registered: run chapter 5 page 2 first').toBeGreaterThan(0);
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 1));
-        await turn(allowOnly([[/call_registered_mcp_tool/, (i) => i.server === 'agentlab-deepwiki' && i.tool === 'ask_wiki_question']]));
+        await turn(allowOnly([[/call_registered_mcp_tool/, (i) => i.server === 'deepwiki' && i.tool === 'ask_wiki_question']]));
         const reply = await app.lastReply();
         expect(reply, 'the answer does not name SSE').toMatch(/SSE|Server-Sent/i);
         await shot(app, 'fsa10-04-registered-mcp-tool-fortiagent');
@@ -332,6 +332,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
           [/create_record/, passes(aboutReviews)],
         ]));
         claimBox('module', REVIEW_MODULE);
+        claimReviewPicklist();
         claimBox('workflow', REVIEW_PLAYBOOK);
         expect(reviewRecords().some((r) => r.status === TRIAGED), 'no Review item is at Triaged on the box').toBe(true);
         expect(await app.lastReply(), 'the answer does not show the status Triaged').toMatch(/Triaged/);

@@ -35,7 +35,7 @@ export default chapter('07-users-modules-records', {
           const left = await copilotTurn(t, promptFor(CHAPTER, '01-bulk-triage', 1), 15 * 60_000, allow);
           expect(left, 'Copilot asked for a write the step does not allow').toBeNull();
           const after = lab();
-          const beacon = (n: unknown) => /Beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
+          const beacon = (n: unknown) => /beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
           expect(after.filter((x) => beacon(x.name) && !/Investigating/.test(text(x.status))), 'a beacon alert is not Investigating').toHaveLength(0);
           expect(after.filter((x) => !beacon(x.name) && !/\bOpen\b/.test(text(x.status))), 'an alert the prompt does not name changed').toHaveLength(0);
           await shot(ctx, 'fsa07-01-bulk-triage-copilot', t);

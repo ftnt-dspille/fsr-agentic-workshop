@@ -44,9 +44,10 @@ python3 tools/reset_lab.py --instance lab --check-only
 - modules a run created, with their records
 - alerts a run created, the demo alerts included
 - playbook collections and schedules a run created
-- the lab connectors, if installed
+- the connectors a run installed
+- the dashboards a run created (chapter 10)
 
-It also deactivates the workshop users (their email starts with `agentlab_`). Run the tool yourself, not through the agent.
+It also deactivates the workshop users a run claimed. A workshop user that no run claimed is listed and left alone. Run the tool yourself, not through the agent.
 
 ## Where to go next
 

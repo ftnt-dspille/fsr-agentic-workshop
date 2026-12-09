@@ -31,6 +31,7 @@ Requires the pyfsr package.
 from __future__ import annotations
 
 import argparse
+import time
 import json
 import os
 import sys
@@ -433,7 +434,7 @@ BACKUP_PLACEHOLDER = "\n\n".join(f"{f}: No Information Available" for f in (
     "Authorized Service Account(s)", "Additional Notes"))
 # Matches the chapter 3 "nightly backup push to backup-01" alert field for field.
 BACKUP_APPROVED = "\n\n".join((
-    "Backup System Name: Agent Lab nightly backup",
+    "Backup System Name: Nightly backup",
     "Backup Server(s): file-srv-02 (203.0.113.80)",
     "Backup Destination(s): backup-01.corp.example (203.0.113.81), HTTPS",
     "Backup Schedule: daily 01:30 UTC, about 45 GB per run",
@@ -674,75 +675,6 @@ def cmd_reset_alerts(client) -> int:
 
 
 # ---------------------------------------------------------------------------
-# delete-records (a page that has the agent create a record starts without it)
-
-def cmd_delete_records(client, module: str, field: str, value: str) -> int:
-    """Delete every record in `module` whose `field` equals `value` (exact).
-
-    TODO(ledger): name-based. Chapters 1-6, 9 and 10 still call it; chapters 7, 8, 11 and 12 use owned-records and
-    owned-delete instead. Move the remaining callers to the ledger before relying on this in a shared box.
-
-    A page that asks the agent to create a named record would otherwise add a
-    duplicate on every rerun. A no-op when none match. Hard delete: a soft-deleted
-    playbook sits in the recycle bin and the agent's next publish restores it, so
-    the run reports an existing playbook overwritten instead of a new one.
-    """
-    recs = client.records(module)
-    hits = [r for r in matching(recs, field, "=", value) if r.get(field) == value]
-    for r in hits:
-        recs.delete(r["uuid"], hard=True)
-    print(f"delete-records: {len(hits)} {module} with {field}={value} removed")
-    return 0
-
-
-def cmd_delete_prefix(client, module: str, field: str, prefix: str) -> int:
-    """Delete every record in `module` whose `field` starts with `prefix`.
-
-    TODO(ledger): name-based, like delete-records. Chapter 10's incident pre-clean still calls it; chapters 7, 8, 11 and
-    12 use owned-delete. Do not use it for a new step.
-
-    For pages where the agent names its own test records under a prefix. Hard
-    delete, as in cmd_delete_records.
-    """
-    recs = client.records(module)
-    hits = [r for r in matching(recs, field, "~", prefix) if str(r.get(field) or "").startswith(prefix)]
-    for r in hits:
-        recs.delete(r["uuid"], hard=True)
-    print(f"delete-prefix: {len(hits)} {module} with {field} starting {prefix!r} removed")
-    return 0
-
-
-# ---------------------------------------------------------------------------
-# reset-connector (ch9: a hub-install page starts from "not installed yet")
-
-def cmd_reset_connector(client, name: str) -> int:
-    """Uninstall every installed version of a connector, then wait until it is gone.
-
-    The ch9 Content Hub page has the agent install a connector the box does not
-    have, so a rerun first returns the box to that state. A no-op when absent.
-    """
-    import time
-
-    def installed():
-        return [c for c in client.connectors.list_configured(refresh=True) if c.name == name]
-
-    for c in installed():
-        try:
-            client.connectors.uninstall(name, version=c.version)
-            print(f"uninstalled: {name} {c.version}")
-        except Exception as exc:
-            print(f"reset-connector FAILED: {name} {c.version}: {exc}")
-            return 1
-    for _ in range(90):
-        if not installed():
-            print(f"reset-connector: {name} not installed")
-            return 0
-        time.sleep(2)
-    print(f"reset-connector FAILED: {name} still listed after 180s")
-    return 1
-
-
-# ---------------------------------------------------------------------------
 # ownership ledger verbs (chapters 7, 8, 11, 12): claim what a run created, delete only what is claimed
 
 def _live(client, kind: str, name: str, prefix: bool) -> list[dict]:
@@ -759,9 +691,29 @@ def _live(client, kind: str, name: str, prefix: bool) -> list[dict]:
                 for t in client.schedules.list()]
     elif kind == "module":
         rows = [{"id": m.get("plural") or "", "name": m.get("plural") or "", "created": None} for m in client.modules.list()]
+    elif kind == "user":   # name = the login email; an exact email is the only key a claim or a teardown uses
+        rows = [{"id": str(p.get("uuid")), "name": (p.get("email") or "").strip(), "created": None}
+                for p in client.records("people").iterate(raw=True)]
+    elif kind == "connector":   # id "name@version": each installed version is its own object
+        rows = [{"id": f"{c.name}@{c.version}", "name": c.name, "created": None}
+                for c in client.connectors.list_configured(refresh=True)]
+    elif kind == "picklist":
+        rows = [{"id": p["@id"], "name": p.get("name") or "", "created": None}
+                for p in client.get("/api/3/picklist_names", params={"$limit": 500}).get("hydra:member") or []]
+    elif kind == "picklist_value":   # name "<list>/<value>", so a value is named unambiguously
+        rows = [{"id": item["@id"], "name": f"{p.get('name')}/{item.get('itemValue')}", "created": None}
+                for p in client.get("/api/3/picklist_names", params={"$limit": 500}).get("hydra:member") or []
+                for item in p.get("picklists") or []]
+    elif kind == "record":
+        raise SystemExit("records are claimed per module: use claim-record and owned-delete-records")
     else:
         raise SystemExit(f"unknown kind {kind!r}")
     return [r for r in rows if r["name"] and (r["name"].startswith(name) if prefix else r["name"] == name)]
+
+
+def delete_module(client, module: str) -> None:
+    """Delete a module the way the old toolkit call did: drop its orphaned tables, publish, and remove its nav entry."""
+    client.modules_admin.delete_module(module, drop_orphan_tables=True, publish=True, remove_from_nav=True)
 
 
 def _delete_one(client, kind: str, obj_id: str) -> None:
@@ -778,7 +730,20 @@ def _delete_one(client, kind: str, obj_id: str) -> None:
         uuids = [r.get("uuid") for r in recs.iterate(raw=True) if r.get("uuid")]
         if uuids:
             recs.delete_many(uuids, hard=True)
-        client.modules_admin.delete_module(obj_id)
+        # The flags the old toolkit delete passed: drop the module's orphaned tables and publish the removal.
+        delete_module(client, obj_id)
+    elif kind == "user":   # a person is deactivated, not removed (the old reset did the same)
+        client.users.deactivate(obj_id)
+    elif kind == "connector":
+        name, version = obj_id.rsplit("@", 1)
+        client.connectors.uninstall(name, version=version)
+        for _ in range(90):   # the uninstall answers before the box stops listing it
+            if not any(c.name == name and c.version == version for c in client.connectors.list_configured(refresh=True)):
+                return
+            time.sleep(2)
+        raise RuntimeError(f"{name} {version} still listed 180s after the uninstall")
+    elif kind in ("picklist", "picklist_value"):
+        client.delete(obj_id)
 
 
 def cmd_claim(client, kind: str, name: str, prefix: bool, since: str | None) -> int:
@@ -840,7 +805,59 @@ def cmd_owned_records(client, module: str, field: str, value: str) -> int:
     if not any(r["id"] == module for r in owned_ledger.owned(BOX, "module")):
         print(f"REFUSED: module {module!r} was not created by a run (not in the ledger); its records are not touched.")
         return 1
-    return cmd_delete_records(client, module, field, value)
+    recs = client.records(module)
+    hits = [r for r in matching(recs, field, "=", value) if r.get(field) == value]
+    for r in hits:
+        recs.delete(r["uuid"], hard=True)
+    print(f"owned-records: {len(hits)} {module} with {field}={value} removed")
+    return 0
+
+
+def _record_rows(client, module: str, field: str, value: str, prefix: bool) -> list[dict]:
+    """The records of `module` whose `field` equals `value` (or starts with it): id and the field's value."""
+    recs = client.records(module)
+    op = "~" if prefix else "="
+    hits = [r for r in matching(recs, field, op, value)]
+    rows = [{"id": str(r.get("uuid")), "name": str(r.get(field) or "")} for r in hits]
+    return [r for r in rows if (r["name"].startswith(value) if prefix else r["name"] == value)]
+
+
+def cmd_claim_record(client, module: str, field: str, value: str, prefix: bool) -> int:
+    """Claim the records of `module` that match (run right after the step created them)."""
+    new = 0
+    for row in _record_rows(client, module, field, value, prefix):
+        if owned_ledger.claim(BOX, "record", row["id"], row["name"], module=module):
+            new += 1
+            print(f"claimed record: {module} {row['name']} ({row['id']})")
+    print(f"claim-record {module} {field}: {new} new")
+    return 0
+
+
+def cmd_owned_delete_records(client, module: str, field: str, value: str, prefix: bool) -> int:
+    """Delete the claimed records of `module` that match. An unclaimed match is refused and nothing is deleted."""
+    claimed = {r["id"] for r in owned_ledger.owned(BOX, "record") if r.get("module") == module}
+    live = _record_rows(client, module, field, value, prefix)
+    foreign = [r for r in live if r["id"] not in claimed]
+    if foreign:
+        for r in foreign:
+            print(f"REFUSED: {module} record {r['name']!r} is on the box and no run claimed it. Nothing was deleted; remove it by hand.")
+        return 1
+    recs = client.records(module)
+    failed = 0
+    for r in live:
+        try:
+            recs.delete(r["id"], hard=True)
+            owned_ledger.forget(BOX, "record", r["id"])
+            print(f"deleted record: {module} {r['name']}")
+        except Exception as exc:
+            print(f"FAILED delete {module} {r['name']}: {exc}")
+            failed += 1
+    left = _record_rows(client, module, field, value, prefix)
+    if left or failed:
+        print(f"owned-delete-records {module}: still present: {[r['name'] for r in left]}, {failed} failed")
+        return 1
+    print(f"owned-delete-records {module}: {len(live)} removed")
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -1037,10 +1054,14 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("grant", help="union workshop rights onto the key's role (needs admin creds)")
     sub.add_parser("reset-alerts", help="return the demo alerts to the seeded set, all Open (deletes only claimed alerts)")
     cl = sub.add_parser("claim", help="claim the objects a step created (ledger); --prefix for a name prefix, --since for createDate >= ISO time")
-    cl.add_argument("kind", choices=owned_ledger.KINDS); cl.add_argument("name")
+    cl.add_argument("kind", choices=[k for k in owned_ledger.KINDS if k != "record"]); cl.add_argument("name")
     cl.add_argument("--prefix", action="store_true"); cl.add_argument("--since")
+    cr = sub.add_parser("claim-record", help="claim the records of MODULE whose FIELD equals VALUE (or starts with it, --prefix) (ledger)")
+    cr.add_argument("module"); cr.add_argument("field"); cr.add_argument("value"); cr.add_argument("--prefix", action="store_true")
+    odr = sub.add_parser("owned-delete-records", help="delete the claimed records of MODULE matching FIELD/VALUE; refuses unclaimed matches")
+    odr.add_argument("module"); odr.add_argument("field"); odr.add_argument("value"); odr.add_argument("--prefix", action="store_true")
     od = sub.add_parser("owned-delete", help="delete the claimed objects of a kind named (or prefixed) NAME; refuses unclaimed matches")
-    od.add_argument("kind", choices=owned_ledger.KINDS); od.add_argument("name")
+    od.add_argument("kind", choices=[k for k in owned_ledger.KINDS if k != "record"]); od.add_argument("name")
     od.add_argument("--prefix", action="store_true")
     orc = sub.add_parser("owned-records", help="delete records of a module a run claimed (exact field value)")
     orc.add_argument("module"); orc.add_argument("field"); orc.add_argument("value")
@@ -1048,12 +1069,6 @@ def main(argv: list[str] | None = None) -> int:
     ab.add_argument("--clear", action="store_true", help="put the shipped placeholder back")
     sub.add_parser("start-investigations", help="start AI investigations on the chapter 3 alerts that have none, without waiting (spends AI tokens)")
     sub.add_parser("investigation-alerts", help="create the chapter 3 alerts: benign backup, source-data and no-source-data pair (idempotent)")
-    dr = sub.add_parser("delete-records", help="delete records whose field equals a value")
-    dr.add_argument("module"); dr.add_argument("field"); dr.add_argument("value")
-    dp = sub.add_parser("delete-prefix", help="delete records whose field starts with a prefix")
-    dp.add_argument("module"); dp.add_argument("field"); dp.add_argument("prefix")
-    rc = sub.add_parser("reset-connector", help="uninstall a connector so a hub-install lab starts clean")
-    rc.add_argument("name")
     args = ap.parse_args(argv)
 
     env = resolve_env(args)
@@ -1077,16 +1092,16 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_mcp_server(client)
     if args.cmd == "records":
         return cmd_lab_records(client)
-    if args.cmd == "delete-records":
-        return cmd_delete_records(client, args.module, args.field, args.value)
+    if args.cmd == "claim-record":
+        return cmd_claim_record(client, args.module, args.field, args.value, args.prefix)
+    if args.cmd == "owned-delete-records":
+        return cmd_owned_delete_records(client, args.module, args.field, args.value, args.prefix)
     if args.cmd == "claim":
         return cmd_claim(client, args.kind, args.name, args.prefix, args.since)
     if args.cmd == "owned-delete":
         return cmd_owned_delete(client, args.kind, args.name, args.prefix)
     if args.cmd == "owned-records":
         return cmd_owned_records(client, args.module, args.field, args.value)
-    if args.cmd == "delete-prefix":
-        return cmd_delete_prefix(client, args.module, args.field, args.prefix)
     if args.cmd == "reset-alerts":
         return cmd_reset_alerts(client)
     if args.cmd == "approved-backup":
@@ -1099,8 +1114,6 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_code_snippet(client)
     if args.cmd == "autonomy-policy":
         return cmd_autonomy_policy(client)
-    if args.cmd == "reset-connector":
-        return cmd_reset_connector(client, args.name)
     return cmd_check(client)
 
 

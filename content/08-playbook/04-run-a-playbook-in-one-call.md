@@ -30,7 +30,7 @@ playbooks:
       - name: Capture
         type: set_variable
         vars:
-          probe_marker: "probe-ok"
+          probe_marker: "agent-lab-ok"
         next: Done
       - name: Done
         type: end

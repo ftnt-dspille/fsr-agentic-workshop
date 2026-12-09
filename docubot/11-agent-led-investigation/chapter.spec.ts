@@ -44,7 +44,7 @@ import { alertNamed, alertsNamed, FELL_BACK_TO_HANDS, onConnector, yamlNames } f
 import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX, TRIGGER_TEST, TRIGGER_TEST_2, type TriggerState } from '../lib/trigger';
 import { claimBox, ownedDelete } from '../lib/owned';
 import { ensureJoke, jokeConfig, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_PROBE, JOKE_SERVER, JOKE_TEST, JOKE_TEST_2, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
-import { aboutReviews, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, replaceStatus, removeReviewModule, removeReviewPlaybook, restoreStatus, reviewModuleExists, reviewRecords, statusPicklist, TRIAGED } from '../lib/reviews';
+import { aboutReviews, claimReviewPicklist, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, replaceStatus, removeReviewModule, removeReviewPlaybook, restoreStatus, reviewModuleExists, reviewRecords, statusPicklist, TRIAGED } from '../lib/reviews';
 
 const ALERT_NAME = 'Beaconing from web-server-01';
 const ALERT_RE = /Beaconing from web-server-01/i;
@@ -210,7 +210,7 @@ function seed(): void {
   if (!env.flag('DOCUBOT_SEED')) return;
   labSeed('seed');         // demo alerts, incl. an outbound-beacon alert ("Beaconing from web-server-01")
   labSeed('org-context');  // TOOL_LIST routing record the investigation reads
-  labSeed('mcp-server');   // agentlab-deepwiki for fsa10-04 (chapter 5's spec removes its own copy)
+  labSeed('mcp-server');   // deepwiki for fsa10-04 (chapter 5's spec removes its own copy)
 }
 
 
@@ -474,12 +474,12 @@ export default chapter('11-agent-led-investigation', {
       run: async (ctx): Promise<Screen> => {
         seed();
         // Precondition: chapter 5's registration. Fail as setup, not content.
-        const listed = toolkit('list_registered_mcp_tools', { server: 'agentlab-deepwiki' });
-        expect(listed.tools?.length, 'agentlab-deepwiki is not registered: run chapter 5 page 2 first').toBeGreaterThan(0);
+        const listed = toolkit('list_registered_mcp_tools', { server: 'deepwiki' });
+        expect(listed.tools?.length, 'deepwiki is not registered: run chapter 5 page 2 first').toBeGreaterThan(0);
         // The page: calling a registered tool needs the student's go-ahead. Claude's own prompt asks before call_registered_mcp_tool,
         // for this server and its question tool only.
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 1), [
-          { tool: 'call_registered_mcp_tool', args: { server: 'agentlab-deepwiki', tool: 'ask_wiki_question', confirm: true }, required: true },
+          { tool: 'call_registered_mcp_tool', args: { server: 'deepwiki', tool: 'ask_wiki_question', confirm: true }, required: true },
         ], { nudge: 'Yes, go ahead and call it.', tolerateDeny: SHELL_POKES, timeoutMs: 10 * 60 * 1000, rows: 160 });
         await cap(ctx).agent('fsa10-04-registered-mcp-tool', held);
         return { screen };
@@ -881,6 +881,7 @@ export default chapter('11-agent-led-investigation', {
         } finally {
           run.session.kill();
           claimBox('module', REVIEW_MODULE);
+          claimReviewPicklist();
           claimBox('workflow', REVIEW_PLAYBOOK);
         }
         const records = reviewRecords();
@@ -922,6 +923,7 @@ export default chapter('11-agent-led-investigation', {
         } finally {
           run.session.kill();
           claimBox('module', REVIEW_MODULE);
+          claimReviewPicklist();
           claimBox('workflow', REVIEW_PLAYBOOK);
         }
         const fresh = reviewRecords().filter((r) => !before.has(r.title));

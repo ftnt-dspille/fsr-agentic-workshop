@@ -8,6 +8,7 @@
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa09-01-discover-connectors-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/09-connectors/fortiagent.spec.ts
+import { claimBox, ownedDelete } from '../lib/owned';
 import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -147,7 +148,7 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
 
       // The Content Hub page's two prompts share one chat: the second says "this connector".
       if (shouldRunStep('fsa09-06-install-from-hub-fortiagent')) await test.step('fsa09-06-install-from-hub-fortiagent', async () => {
-        labSeed('reset-connector', HUB);
+        ownedDelete('connector', HUB);
         expect(hubLine(), `${HUB} is still installed after the reset`).toBeUndefined();
         await app.newChat();
         await app.send(promptFor(CHAPTER, '01b-install-from-content-hub', 1));
@@ -164,6 +165,7 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
           await turn(allowOnly([[/install_connector/, (i) => i.name === HUB]]));
         }
         await pollUntil(`${HUB} installs`, () => (hubLine() ? true : null), { timeoutMs: 100_000, intervalMs: 5_000 });
+        claimBox('connector', HUB);   // installed by this step (the reset above refused any unclaimed copy)
         await shot(app, 'fsa09-06-install-from-hub-fortiagent');
       });
 
@@ -181,7 +183,7 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
       // The build page's three prompts: scaffold, package + deploy, run. One chat (its scratch folder holds the connector).
       let buildDir: string | undefined;
       if (shouldRunStep('fsa09-03-scaffold-connector-fortiagent')) await test.step('fsa09-03-scaffold-connector-fortiagent', async () => {
-        labSeed('reset-connector', DADJOKE);   // the page's premise: a fresh build, no copy on the box
+        ownedDelete('connector', DADJOKE);   // the page's premise: a fresh build, no copy on the box
         expect(connectorLines().find((l) => String(l).startsWith(`${DADJOKE} `)), `${DADJOKE} is still installed after the reset`).toBeUndefined();
         await app.newChat();
         await app.send(promptFor(CHAPTER, '02-build-a-connector', 1));
@@ -207,7 +209,7 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
         if (!buildDir) {
           // fsa09-03 is not in this selection: the deploy chat gets the committed build (fixtures/dad-joke, a copy of a
           // known-good scaffold) in its own scratch folder. The build is not rerun; the deploy is still the agent's own install.
-          labSeed('reset-connector', DADJOKE);
+          ownedDelete('connector', DADJOKE);
           await app.newChat();
           let chat = await newestChat();
           for (let i = 0; i < 30 && !chat?.sessionId; i++) { await new Promise((r) => setTimeout(r, 1000)); chat = await newestChat(); }
@@ -231,6 +233,7 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
           await app.send('Yes, go ahead and install it.');
           await turn(deploy);
         }
+        claimBox('connector', DADJOKE);   // the install this step made (the reset above refused any unclaimed copy)
         // Same-version reinstalls can leave workers on the old code (the page's troubleshooting row): recycle, as chapter.spec.ts does.
         toolkit('republish_connector', { connector: DADJOKE });
         // healthcheck_connector throws while the new configuration links to the republished connector: that is "not yet".

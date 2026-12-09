@@ -55,6 +55,12 @@ from pyfsr import FortiSOAR
 c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
 cmd, name = sys.argv[1], sys.argv[2]
 rows = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20})["hydra:member"] if w.get("name") == name]
+if cmd == "remove":
+    for w in rows:
+        c.records("workflows").delete(w["uuid"], hard=True)
+    left = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20})["hydra:member"] if w.get("name") == name]
+    print(json.dumps({"removed": len(rows), "left": len(left)}))
+    raise SystemExit(0)
 if cmd == "playbook":
     print(json.dumps({"present": len(rows)}))
     raise SystemExit(0)

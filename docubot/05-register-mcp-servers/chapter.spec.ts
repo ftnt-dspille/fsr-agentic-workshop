@@ -13,7 +13,7 @@
 // unless DOCUBOT_KEEP_LAB=1 (keep it to inspect the registration by hand).
 //
 // Seeding (DOCUBOT_SEED=1): the CONFIGURE step runs `lab_setup.py mcp-server`
-// (static/examples/mcp-servers/agentlab-deepwiki.json) ONLY when fsa05-01 is not
+// (static/examples/mcp-servers/deepwiki.json) ONLY when fsa05-01 is not
 // running, so a selective rerun of fsa05-02..05 has the server it reads. When
 // fsa05-01 runs it registers the server itself through the UI (that is the
 // capture), so seeding first would be deleted by the leftover cleanup. The
@@ -61,7 +61,7 @@ test.describe.configure({ mode: 'serial' });
 // sensitive term. On-screen dates are legitimate content (scrubSkip date-or-time).
 const SKIP = SCRUB.dates;
 
-const NAME = 'agentlab-deepwiki';
+const NAME = 'deepwiki';
 const SERVER_URL = 'https://mcp.deepwiki.com/mcp';
 const BUILT_IN = ['FortiSOAR Module Management', 'FortiSOAR Playbook Management', 'SOC Framework', 'Utility Tools'];
 const AGENT = process.env.DOCUBOT_CH05_AGENT || 'Alert Investigation';
@@ -205,7 +205,7 @@ test('chapter 5 - register MCP servers', async ({ gui, capture }) => {
       // A custom configuration REPLACES the default server list: keep the built-in
       // servers selected, or the agent loses SOC Framework and every later
       // investigation silently stops writing its verdict back to the alert.
-      await fillAgentConfig(soar, AGENT, { name: 'Agent Lab DeepWiki', mcpServer: [...BUILT_IN_MCP_SERVERS, NAME] });
+      await fillAgentConfig(soar, AGENT, { name: 'DeepWiki', mcpServer: [...BUILT_IN_MCP_SERVERS, NAME] });
       await capture.shot(soar, 'fsa05-04-grant-allowlist-agent-config', SKIP);
       if (process.env.DOCUBOT_CH05_GRANT !== '1') {
         console.log('[ch05] fsa05-04 not saved: set DOCUBOT_CH05_GRANT=1 to save the grant on the agent');

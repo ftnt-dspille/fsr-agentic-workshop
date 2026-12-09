@@ -17,22 +17,22 @@ You can register a different remote server, such as a FortiSIEM MCP endpoint, th
 
 <!-- step: fsa05-03-register-remote -->
 
-You saved the server on the previous page. Now check the connection a second time, in a dialog with a different name. The name **agentlab-deepwiki** is already taken.
+You saved the server on the previous page. Now check the connection a second time, in a dialog with a different name. The name **deepwiki** is already taken.
 
 1. Click **Connect MCP Server**.
-2. Enter the name `agentlab-deepwiki-validate`. Use the same URL, Transport Type **http** and Authentication > Type **None**.
+2. Enter the name `deepwiki-validate`. Use the same URL, Transport Type **http** and Authentication > Type **None**.
 3. Click **Test Connection**. Wait until **Save** turns on.
 4. Click **Cancel**. Do not click **Save**.
 
 <!-- capture: fsa05-03-register-remote-validate -->
 ![fsa05-03-register-remote-validate](fsa05-03-register-remote-validate.png?height=600px)
 
-Open the MCP Servers list. Find **agentlab-deepwiki**. Its Transport column shows **http**. The validation name does not appear in the list.
+Open the MCP Servers list. Find **deepwiki**. Its Transport column shows **http**. The validation name does not appear in the list.
 
 <!-- capture: fsa05-03-register-remote-saved -->
 ![fsa05-03-register-remote-saved](fsa05-03-register-remote-saved.png?height=600px)
 
-Click **agentlab-deepwiki** to open it. Under **Discovered Capabilities**, the panel lists the tools the server returned. For DeepWiki these include **read_wiki_structure**, **read_wiki_contents** and **ask_wiki_question**. You grant the server to an agent in the next section.
+Click **deepwiki** to open it. Under **Discovered Capabilities**, the panel lists the tools the server returned. For DeepWiki these include **read_wiki_structure**, **read_wiki_contents** and **ask_wiki_question**. You grant the server to an agent in the next section.
 
 <!-- step: fsa05-03-register-remote-tools -->
 <!-- capture: fsa05-03-register-remote-tools -->
@@ -45,9 +45,9 @@ Click **agentlab-deepwiki** to open it. Under **Discovered Capabilities**, the p
 1. Open **Content Hub** > **AI Agents**, then open an agent that calls tools. For example, use **Alert Investigation**.
 2. Open the agent's detail panel and click the **Configurations** tab.
 3. Set **Configuration Type** to **Custom Configuration**. Then set:
-   - **Name:** `Agent Lab DeepWiki`
+   - **Name:** `DeepWiki`
    - **LLM Provider:** the profile that answers for this agent, for example **Low Reasoning**.
-   - **MCP Server:** keep the four built-in servers selected (**FortiSOAR Module Management**, **FortiSOAR Playbook Management**, **Utility Tools** and **SOC Framework**), and add **agentlab-deepwiki**. A custom configuration replaces the agent's default server list, and the agent can use only the servers selected here.
+   - **MCP Server:** keep the four built-in servers selected (**FortiSOAR Module Management**, **FortiSOAR Playbook Management**, **Utility Tools** and **SOC Framework**), and add **deepwiki**. A custom configuration replaces the agent's default server list, and the agent can use only the servers selected here.
    - **Masking Agent** (optional): for example **IOC Masking**, which hides indicators before data goes to the LLM.
 4. Click **Save**.
 

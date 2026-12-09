@@ -8,7 +8,7 @@ File: ``<repo>/.docubot/owned.json`` (gitignored with the rest of ``.docubot/``)
 
     {"<box>": {"<kind>": [{"id": "<uuid or module name>", "name": "<name>", "claimed": "<ISO time>"}, ...]}}
 
-``<box>`` is the FSR_BASE_URL host. Kinds: alert, workflow, collection, schedule, module, dashboard.
+``<box>`` is the FSR_BASE_URL host. Kinds: see KINDS below.
 The TypeScript twin is docubot/lib/owned.ts (chapter 10 dashboards use it); both read and write this same file.
 """
 
@@ -22,7 +22,10 @@ from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LEDGER = Path(os.environ.get("OWNED_LEDGER") or REPO_ROOT / ".docubot" / "owned.json")
-KINDS = ("alert", "workflow", "collection", "schedule", "module", "dashboard")  # dashboard: chapter 10 (owned.ts)
+KINDS = ("alert", "workflow", "collection", "schedule", "module", "dashboard",  # dashboard: chapter 10 (owned.ts)
+         "user", "connector", "picklist", "picklist_value", "record")
+# id per kind: user = person uuid; connector = "name@version"; picklist = the list's @id; picklist_value = the item's @id
+# (name "<list>/<value>"); record = the record uuid (name = its field value, module = its module).
 
 
 def box_key(base_url: str | None) -> str:
@@ -48,15 +51,15 @@ def owned(box: str, kind: str) -> list[dict]:
     return list(load().get(box, {}).get(kind, []))
 
 
-def claim(box: str, kind: str, obj_id: str, name: str) -> bool:
-    """Record one object as created by a run. Returns False when it was already recorded."""
+def claim(box: str, kind: str, obj_id: str, name: str, **extra: str) -> bool:
+    """Record one object as created by a run. Returns False when it was already recorded. `extra` keeps e.g. module=."""
     if kind not in KINDS:
         raise ValueError(f"unknown ledger kind {kind!r}")
     data = load()
     rows = data.setdefault(box, {}).setdefault(kind, [])
     if any(r["id"] == obj_id for r in rows):
         return False
-    rows.append({"id": obj_id, "name": name, "claimed": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    rows.append({"id": obj_id, "name": name, **extra, "claimed": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     _save(data)
     return True
 

@@ -84,21 +84,21 @@ class BehaviorTests(unittest.TestCase):
 
     def test_passing_behavior(self) -> None:
         ev = self.events([("query_records", {}), ("update_record", {}), ("update_record", {})],
-                         "Moved 2 Agent Lab alerts to Investigating")
+                         "Moved 2 beaconing alerts to Investigating")
         self.assertEqual(run.check_behavior(self.pid, ev), [])
 
     def test_wrong_order_fails(self) -> None:
-        ev = self.events([("update_record", {}), ("query_records", {})], "Agent Lab")
+        ev = self.events([("update_record", {}), ("query_records", {})], "Investigating")
         self.assertIn("tool-sequence", run.check_behavior(self.pid, ev))
 
     def test_unexpected_confirm_fails(self) -> None:
         # A tier-2 write carries no confirm; confirm=true here is not in confirm_ok.
-        ev = self.events([("query_records", {}), ("update_record", {"confirm": True})], "Agent Lab")
+        ev = self.events([("query_records", {}), ("update_record", {"confirm": True})], "Investigating")
         self.assertIn("unexpected-confirm:update_record", run.check_behavior(self.pid, ev))
 
     def test_missing_answer_fails(self) -> None:
         ev = self.events([("query_records", {}), ("update_record", {})], "done")
-        self.assertIn("answer-missing:Agent Lab", run.check_behavior(self.pid, ev))
+        self.assertIn("answer-missing:Investigating", run.check_behavior(self.pid, ev))
 
 
 class PreflightTests(unittest.TestCase):
@@ -165,7 +165,7 @@ class BashAndEffectTests(unittest.TestCase):
     scaffold = "09-connectors/02-build-a-connector#1"
     package = "09-connectors/02-build-a-connector#2"
 
-    def bash_ev(self, command: str, answer: str = "greet") -> list[dict]:
+    def bash_ev(self, command: str, answer: str = "get_joke") -> list[dict]:
         return [{"type": "assistant", "message": {"content": [
                     {"type": "tool_use", "name": "Bash", "input": {"command": command}}]}},
                 {"type": "result", "result": answer}]

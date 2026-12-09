@@ -4,11 +4,14 @@
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts <repo>/docubot/10-widgets-dashboards/fortiagent.spec.ts
 // One step at a time: DOCUBOT_ONLY_STEPS=<id>. fsa10-30 and fsa10-40 need the widgets of the steps before them on the box.
+import { claimRecords, ownedDeleteRecords } from '../lib/owned';
 import { anyStepSelected, env, expect, test, shouldRunStep, promptFor } from 'docubot';
 import { withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, finishFortiagent } from '../lib/fortiagent-page';
 import * as soc from '../lib/soc-widgets';
+
+const OPEN_CASE = 'Open case';
 
 const CHAPTER = '10-widgets-dashboards';
 const PAGE = '01-dashboard-widget';
@@ -51,10 +54,11 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
         soc.clearForStep([OPEN_WORK], []);   // only a run-made one is deleted
         soc.clearForStep([soc.OVERVIEW_DASH], []);   // a stale overview from an earlier run is not this step's dashboard
         // As chapter.spec.ts: three cases (two open), so the agent has cases to count and no reason to make its own.
-        labSeed('delete-prefix', 'incidents', 'name', 'Agent Lab open case');
+        ownedDeleteRecords('incidents', 'name', OPEN_CASE, { prefix: true });
         for (const [n, status] of [[1, 'Open'], [2, 'In Progress'], [3, 'Resolved']] as const) {
-          toolkit('create_record', { module: 'incidents', data: { name: `Agent Lab open case ${n}`, status }, confirm: true });
+          toolkit('create_record', { module: 'incidents', data: { name: `${OPEN_CASE} ${n}`, status }, confirm: true });
         }
+        claimRecords('incidents', 'name', OPEN_CASE, { prefix: true });
         const before = soc.installedWidgets();
         await app.newChat();
         await app.send(promptFor(CHAPTER, PAGE, 1));
@@ -140,7 +144,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
         // so no card appeared. One nudge asks it to make the call; the approval rules above still gate it.
         if (!r.sheets.length && /mcp__fortisoar__create_dashboard|"name"\s*:\s*"mcp__/.test(lastText)) {
           log(`no card; the turn wrote the tool call as text. Sending one nudge to call the tool.`);
-          await app.send('Do not write the tool call out as text. Make the change now by calling the create_dashboard tool with the dashboard "Agent Lab SOC Overview" and the two widgets, then open it.');
+          await app.send('Do not write the tool call out as text. Make the change now by calling the create_dashboard tool with the dashboard "SOC Overview" and the two widgets, then open it.');
           const r2 = await app.runTurn({
             allow: allowOnly([
               [/place_widget|update_dashboard|create_dashboard/, (i) => i.dashboard === soc.OVERVIEW_DASH || i.name === soc.OVERVIEW_DASH],

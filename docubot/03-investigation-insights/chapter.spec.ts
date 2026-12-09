@@ -241,7 +241,7 @@ test('chapter 3 - benign verdict', async ({ gui, capture }) => {
     // Checked before the capture: the record holds the filled text, not the placeholder.
     await expect.poll(async () => pageVisibleText(soar), { timeout: 30_000 }).toMatch(/CHG-2041/);
     const body = await pageVisibleText(soar);
-    expect(body, 'the record names the approved backup system').toMatch(/Agent Lab nightly backup/);
+    expect(body, 'the record names the approved backup system').toMatch(/Nightly backup/);
     expect(body, 'the placeholder is gone').not.toMatch(/No Information Available/);
     await capture.shot(soar, 'fsa03-08a-approved-backup-record', SKIP);
   });
@@ -393,10 +393,10 @@ test('chapter 3 - funnel card config', async ({ gui, capture }) => {
 // fsa03-07 builds "Workshop Verdicts" in the widget builder. A rerun opens the
 // existing dashboard and adds only the widgets that are missing. fsa03-11 reads
 // the widgets back as data, queries the lab alerts over the API, and expects the
-// two to agree before it captures. Scope: alerts named "Agent Lab - ...".
+// two to agree before it captures. Scope: the lab's alerts, every one with a Source IP in 203.0.113.x (the documentation range).
 const DASHBOARD = 'Workshop Verdicts';
-const LAB_PREFIX = 'Agent Lab - ';
-const LAB_FILTER = { field: 'Name', operator: 'Contains', value: LAB_PREFIX };
+const LAB_SOURCE_IP = '203.0.113.';
+const LAB_FILTER = { field: 'Source IP', operator: 'Contains', value: LAB_SOURCE_IP };
 // The verdict values the page's third stage counts (anything but "Not Investigated").
 const REAL_VERDICTS = ['Benign', 'Suspicious', 'Malicious', 'Inconclusive'];
 const SEVERITY = 'Verdict by severity';
@@ -409,7 +409,7 @@ const FUNNEL_OPEN_SPEC: CardCountWidgetSpec = { title: FUNNEL[0], dataSource: 'A
 
 /** The lab alerts as the API returns them. */
 async function labAlerts(page: Page): Promise<Array<Record<string, unknown>>> {
-  return (await listRecords(page, 'alerts', '$limit=1000')).filter((a) => String(a.name ?? '').startsWith(LAB_PREFIX));
+  return (await listRecords(page, 'alerts', '$limit=1000')).filter((a) => String(a.sourceIp ?? '').startsWith(LAB_SOURCE_IP));
 }
 
 /** The two dashboard captures want a taller viewport; the session's default is 1500x1100. */

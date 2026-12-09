@@ -23,6 +23,7 @@
 //   DOCUBOT_TARGET=<repo> DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   --tsconfig=<kit>/tsconfig.json <repo>/docubot/02-agentic-foundations/chapter.spec.ts
+import { claimBox, claimRecords, ownedDelete, ownedDeleteRecords } from '../lib/owned';
 import { chapter, env, expect, skipStep, type StepCtx } from 'docubot';
 import { BUILT_IN_MCP_SERVERS, askFortiSOARAssistant, escapeRe, fillRecordForm, findAlert, fortisoar, fortisoarPolicy, goToModuleList, ngGo, openAgentDetail, openAgentDetailTab, openAiFeaturesSetup, openAiPrompts, openDiscover, openMcpServer, openMcpServers, openOrgContextRecord, openRecord, orgContextRow, selectDetailTab, submitForm, waitForAlert, waitForRecordSettled, type FortisoarSession } from 'docubot/products/fortisoar';
 
@@ -52,7 +53,7 @@ export default chapter('02-agentic-foundations', {
       const soar = await open(ctx);
       // Alerts dedupe on Source + Source ID and the page's documented values are fixed: an earlier run's alert is
       // removed by the sweep (ledger entries only) and this run's own by the teardown.
-      const name = `Agent Lab - orientation ${Date.now()}`;
+      const name = `Orientation alert ${Date.now()}`;
       await goToModuleList(soar.page, 'alerts');
       await soar.openNewRecordForm(/Add\s+Alert/i);
       await fillRecordForm(soar.page, {
@@ -73,6 +74,7 @@ export default chapter('02-agentic-foundations', {
         intervalMs: 1_000,
       });
       ctx.scratch.track({ kind: 'alerts', id: created.id, label: name });
+      claimBox('alert', name);
       await ngGo(soar.page, 'viewPanel.modulesDetail', { module: 'alerts', id: created.id });
       await selectDetailTab(soar.page, 'Alert Details');
       await expect(soar.page.getByText(name, { exact: true }).first()).toBeVisible({ timeout: 20_000 });

@@ -8,7 +8,7 @@
 //                          Development "Import/Upload Custom AI Agent" toggle on.
 //   SPEND_AI=1             run a real FortiAI alert investigation (fsa04-03).
 //   DOCUBOT_AGENT_PLAYBOOK  name of a hand-built route-A playbook in the
-//                          "Agent Lab" collection (fsa04-04); defaults below.
+//                          "SOC Automation" collection (fsa04-04); defaults below.
 //
 // Steps that need the hello agent skip (with a log line) when it is not
 // installed, so a read-only run still captures the upload panel and the
@@ -20,6 +20,7 @@
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   --tsconfig=<kit>/tsconfig.json <repo>/docubot/04-build-your-own-agent/chapter.spec.ts
 // The opt-in gates above decide what runs; the default pass is read-only.
+import { ownedDelete } from '../lib/owned';
 import { env, expect, test, skipStep } from 'docubot';
 import { agentInCatalog, agentUploadAvailable, findAlert, openAgentDetail, openAgentUploadPanel, openPlaybookLogs, openRecord, openAlertAiInvestigation, openOrgContextRecord, openPlaybook, openTracePanel, selectTraceStep, triggerAgent, uploadAgentBundle, openConnector, installedConnectorLabels, selectConfig, readFieldAfterLabel, leaveDesigner, openUploadConnector, openSystemConfigSection, openCanvasStep, sectionBarAction, ensureInvestigation, openRunStep, openConnectorTab, playbookLogsSideNav } from 'docubot/products/fortisoar';
 import type { Page } from '@playwright/test';
@@ -206,7 +207,7 @@ test('chapter 4 - build your own agent', async ({ gui, capture }) => {
     if (!reached(trace)) {
       // A finished investigation from before the row existed never reaches the
       // agent: reseed the alert and investigate it fresh.
-      labSeed('delete-records', 'alerts', 'name', BEACON_ALERT);
+      ownedDelete('alert', BEACON_ALERT);
       labSeed('seed');
       trace = await openTrace();
     }

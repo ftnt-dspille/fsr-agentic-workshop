@@ -21,6 +21,7 @@
 // with "shell operators that require approval" on screen and no info.json).
 // fsa09-08 is self-contained: without DOCUBOT_VT_API_KEY a dummy key exercises the
 // env-reference path and the masked key field, and its Lab config is removed after.
+import { claimBox, ownedDelete } from '../lib/owned';
 import { expect, test } from 'docubot';
 import { connectorResultsCount, openConnector, openConnectorTab, removeConnectorConfiguration, selectConfig } from 'docubot/products/fortisoar';
 import * as fs from 'fs';
@@ -129,7 +130,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // copy on the box (a same-version replace-install can leave connector workers
     // running the old code, so the health check reads stale).
     fs.rmSync(conndir, { recursive: true, force: true });
-    labSeed('reset-connector', DADJOKE);
+    ownedDelete('connector', DADJOKE);
     // 220 rows: the long build turn stretches the window past its height and the TUI repaints its transcript (the picture's guard refuses that; 2026-12-06 it stretched 180 to 194).
     // The build works in the shell with pyfsr's connector commands (scaffold, package): pre-approve those, for this session only.
     const allowBefore = process.env.DOCUBOT_CLAUDE_ALLOW;
@@ -189,7 +190,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // in this selection, the folder is laid down from the committed build (fixtures/dad-joke, a copy of a known-good
     // scaffold): the build is not rerun, and the deploy is still the agent's own install.
     if (!fs.existsSync(path.join(conndir, 'info.json'))) {
-      labSeed('reset-connector', DADJOKE);
+      ownedDelete('connector', DADJOKE);
       fs.rmSync(conndir, { recursive: true, force: true });
       fs.cpSync(path.resolve(__dirname, 'fixtures', DADJOKE), conndir, { recursive: true });
     }
@@ -216,6 +217,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // The install answers before the box lists the new connector: wait for it, so the republish below never races the import.
     await pollUntil(`${DADJOKE} is listed as installed`, () => (connectorDisplayLabel(DADJOKE) ? true : null),
       { timeoutMs: 120_000, intervalMs: 5_000, message: `the agent's install finished but ${DADJOKE} never showed as installed on the box` });
+    claimBox('connector', DADJOKE);   // the install this run made (the reset above refused any other copy)
     toolkit('republish_connector', { connector: DADJOKE });
     await pollUntil('the republished connector healthchecks Available', () => (
       JSON.stringify(toolkit('healthcheck_connector', { connector: DADJOKE })).includes('Available') ? true : null
@@ -262,7 +264,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
   if (shouldRunStep('fsa09-06-install-from-hub')) await test.step('fsa09-06-install-from-hub', async () => {
     // The page's premise is that the box does not have this connector yet, so
     // return the box to that state first; otherwise a rerun proves nothing.
-    labSeed('reset-connector', HUB);
+    ownedDelete('connector', HUB);
     expect(hubInstalled(), `${HUB} is still installed after the reset`).toBe(false);
     const prompt = promptFor('09-connectors', '01b-install-from-content-hub', 1);
     // An agent may look around its folder first (ls, which, grep): reading only, so the read-only shapes are allowed.
@@ -279,6 +281,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
       timeoutMs: 100_000, intervalMs: 5_000,
       message: `${HUB} is not installed after the hub install (polled 100s)`,
     });
+    claimBox('connector', HUB);
     await capture.agent('fsa09-06-install-from-hub', held);
     // The next step continues this conversation; without it the session ends here.
     if (!shouldRunStep('fsa09-07-configure-and-health')) { run.session.kill(); hubRun = undefined; }

@@ -85,7 +85,7 @@ MANIFEST: dict[str, dict] = {
     },
     "07-users-modules-records/01-bulk-triage#1": {
         "calls": ["query_records", "update_record"], "confirm_ok": [],
-        "answer": ["Tag New Alerts"],
+        "answer": ["Investigating"],
         "effect": ("07-users-modules-records.spec.js", ["fsa07-01-bulk-triage"]),
     },
     "07-users-modules-records/02-create-a-module#1": {

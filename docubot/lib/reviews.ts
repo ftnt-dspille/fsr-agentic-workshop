@@ -46,18 +46,6 @@ from pyfsr import FortiSOAR
 c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
 cmd, name = sys.argv[1], sys.argv[2]
 rows = [w for w in c.get("/api/3/workflows", params={"name": name, "$limit": 20})["hydra:member"] if w.get("name") == name]
-if cmd == "clear-lists":
-    # The lab's own status picklists (the name the lab gave the module field, and the name the module build may generate).
-    # Deleting the module leaves its picklist lists behind; a build would otherwise reuse one with values from the last run.
-    # TODO(ledger): picklist lists have no ledger kind, so this is still by name. Matched only on the two names this lab's
-    # module can generate; move it to the ledger (kind 'picklist') before relying on it on a shared box.
-    removed = []
-    for p in c.get("/api/3/picklist_names", params={"$limit": 500}).get("hydra:member") or []:
-        if p.get("name") in ("review_queue status", "ReviewQueueStatus"):
-            c.delete(p["@id"])
-            removed.append(p.get("name"))
-    print(json.dumps({"removed": removed}))
-    raise SystemExit(0)
 if cmd == "playbook":
     print(json.dumps({"present": len(rows)}))
     raise SystemExit(0)
@@ -99,14 +87,22 @@ function py(...args: string[]): any {
 /** Start of the lab: the review playbook this run claimed is deleted (an unclaimed copy throws, nothing is deleted). */
 export const removeReviewPlaybook = (): void => ownedDelete('workflow', REVIEW_PLAYBOOK);
 /** Start of the lab: the review module this run claimed is deleted with its records (an unclaimed module throws).
- * TODO(ledger): the old call also passed drop_orphan_tables and publish; ownedDelete does not, so the tables of a
- * deleted module may survive. Check that a rebuild of the same module works on a box before relying on it. */
+ * The ledger verb deletes it the way the old toolkit call did: orphaned tables dropped, the removal published. */
 export const removeReviewModule = (): void => ownedDelete('module', REVIEW_MODULE);
 export const reviewPlaybookPresent = (): boolean => py('playbook', REVIEW_PLAYBOOK).present > 0;
 
-/** Delete the lab's status picklist lists before a build, so the build starts from no values from an earlier run. */
-export function clearReviewPicklists(): string[] {
-  return py('clear-lists', REVIEW_MODULE).removed;
+/** The status picklist lists a build generates. Only a list a run claimed (claimReviewPicklist) is deleted. */
+const REVIEW_PICKLISTS = ['review_queue status', 'ReviewQueueStatus'];
+
+/** Before a build: delete the claimed status lists, so the build starts from no values from an earlier run.
+ * An unclaimed list with one of these names throws (nothing is deleted). */
+export function clearReviewPicklists(): void {
+  for (const name of REVIEW_PICKLISTS) ownedDelete('picklist', name);
+}
+
+/** After a build: claim the status picklist the module field uses, so a later clear may delete it. */
+export function claimReviewPicklist(): void {
+  claimBox('picklist', statusPicklist().picklist_name);
 }
 
 /** Whether the review module is on the box (a fresh box has none; its records cannot be queried before it exists). */
@@ -129,13 +125,17 @@ export function statusPicklist(): { picklist_name: string; picklist_values: stri
 /** The break: the admin deletes the Triaged value and adds Triage Complete (Settings > Picklists). */
 export function replaceStatus(from: string, to: string): { deleted: number } {
   const { picklist_name } = statusPicklist();
-  return py('replace', picklist_name, from, to);
+  const out = py('replace', picklist_name, from, to);
+  claimBox('picklist_value', `${picklist_name}/${to}`);   // the value this run added
+  return out;
 }
 
 /** Back to the start: the replaced value removed, the original value present again. */
 export function restoreStatus(from: string, to: string): void {
   const { picklist_name } = statusPicklist();
+  ownedDelete('picklist_value', `${picklist_name}/${to}`);   // the replacement this run added (an unclaimed one throws)
   py('restore', picklist_name, from, to);
+  claimBox('picklist_value', `${picklist_name}/${from}`);    // the original value, re-added by this run
 }
 
 /** Publish the playbook as the build left it (it names the Triaged value, which the box resolves to the current item). */

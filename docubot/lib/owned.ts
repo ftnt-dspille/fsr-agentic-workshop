@@ -2,7 +2,7 @@
 // objects, by id, never by name alone. A same-named object nobody claimed is someone else's: the run refuses it.
 //
 // One file, two writers: this module (chapter 10's dashboards, through toolkit calls) and tools/owned_ledger.py (the
-// objects chapters 7, 8, 11 and 12 make; lab_setup.py claim / owned-delete / owned-records). Both keep the same JSON:
+// objects the other chapters make; lab_setup.py claim / owned-delete / claim-record / owned-delete-records / owned-records). Both keep the same JSON:
 //   { "<box host>": { "<kind>": [ { "id": "<uuid or module name>", "name": "<name>", "claimed": "<ISO>" } ] } }
 // The file is <repo>/.docubot/owned.json (gitignored with the rest of .docubot/). The chapter 10 file from before this
 // ledger, .docubot/owned-dashboards.json, is imported on first read so an earlier run's dashboards stay claimed.
@@ -11,8 +11,11 @@ import * as path from 'path';
 import { env } from 'docubot';
 import { labSeed } from 'docubot/products/fortisoar';
 
-export type OwnedKind = 'alert' | 'workflow' | 'collection' | 'schedule' | 'module' | 'dashboard';
-export interface Owned { id: string; name: string; claimed: string }
+export type OwnedKind = 'alert' | 'workflow' | 'collection' | 'schedule' | 'module' | 'dashboard'
+  | 'user' | 'connector' | 'picklist' | 'picklist_value' | 'record';
+/** The kinds the box-side verbs claim and delete (dashboards are chapter 10's, by uuid; records need a module). */
+export type BoxKind = Exclude<OwnedKind, 'dashboard' | 'record'>;
+export interface Owned { id: string; name: string; claimed: string; module?: string }
 type Ledger = Record<string, Partial<Record<OwnedKind, Owned[]>>>;
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -37,17 +40,22 @@ function write(led: Ledger): void {
 function read(): Ledger {
   let led: Ledger = {};
   try { led = JSON.parse(fs.readFileSync(LEDGER, 'utf8')) as Ledger; } catch { /* none yet */ }
-  // Import the chapter 10 file once: its uuids are dashboards an earlier run created (that file kept no names).
+  // Fold the chapter 10 file into this ledger: its uuids are dashboards an earlier run created (that file kept no names).
+  // It is read, never removed: chapter 10's own dashboard ledger (soc-widgets.ts) still reads and writes it.
   if (fs.existsSync(LEGACY_DASHBOARDS)) {
     try {
       const old = JSON.parse(fs.readFileSync(LEGACY_DASHBOARDS, 'utf8')) as Record<string, string[]>;
+      let changed = false;
       for (const [key, uuids] of Object.entries(old)) {
         const rows = ((led[key === 'default' ? 'default' : hostOf(key)] ??= {}).dashboard ??= []);
-        for (const id of uuids) if (!rows.some((r) => r.id === id)) rows.push({ id, name: '', claimed: 'imported' });
+        for (const id of uuids) {
+          if (rows.some((r) => r.id === id)) continue;
+          rows.push({ id, name: '', claimed: 'imported' });
+          changed = true;
+        }
       }
-      write(led);
-      fs.rmSync(LEGACY_DASHBOARDS);
-    } catch { /* unreadable legacy file: leave it in place */ }
+      if (changed) write(led);
+    } catch { /* unreadable legacy file: ignore it */ }
   }
   return led;
 }
@@ -58,11 +66,11 @@ export function owned(kind: OwnedKind): Owned[] {
 }
 
 /** Record an object as created by a run (idempotent). */
-export function claim(kind: OwnedKind, id: string, name: string): void {
+export function claim(kind: OwnedKind, id: string, name: string, module?: string): void {
   const led = read();
   const rows = ((led[boxKey()] ??= {})[kind] ??= []);
   if (rows.some((r) => r.id === id)) return;
-  rows.push({ id, name, claimed: new Date().toISOString() });
+  rows.push({ id, name, ...(module ? { module } : {}), claimed: new Date().toISOString() });
   write(led);
 }
 
@@ -80,12 +88,20 @@ export function forget(kind: OwnedKind, id: string): void {
 
 export interface ClaimOpts { prefix?: boolean; since?: Date }
 /** Claim the objects of `kind` named `name` (or prefixed by it, with `prefix`) that this step made, read back from the box. */
-export function claimBox(kind: Exclude<OwnedKind, 'dashboard'>, name: string, o: ClaimOpts = {}): void {
+export function claimBox(kind: BoxKind, name: string, o: ClaimOpts = {}): void {
   labSeed('claim', kind, name, ...(o.prefix ? ['--prefix'] : []), ...(o.since ? ['--since', o.since.toISOString()] : []));
 }
 /** Delete the claimed objects named `name` (or prefixed). An unclaimed match throws and nothing is deleted. */
-export function ownedDelete(kind: Exclude<OwnedKind, 'dashboard'>, name: string, o: { prefix?: boolean } = {}): void {
+export function ownedDelete(kind: BoxKind, name: string, o: { prefix?: boolean } = {}): void {
   labSeed('owned-delete', kind, name, ...(o.prefix ? ['--prefix'] : []));
+}
+/** Claim the records of `module` whose `field` equals `value` (or starts with it, with `prefix`) that this step made. */
+export function claimRecords(module: string, field: string, value: string, o: { prefix?: boolean } = {}): void {
+  labSeed('claim-record', module, field, value, ...(o.prefix ? ['--prefix'] : []));
+}
+/** Delete the claimed records of `module` matching `field`/`value`. An unclaimed match throws and nothing is deleted. */
+export function ownedDeleteRecords(module: string, field: string, value: string, o: { prefix?: boolean } = {}): void {
+  labSeed('owned-delete-records', module, field, value, ...(o.prefix ? ['--prefix'] : []));
 }
 /** Delete the records of a module a run claimed where `field` equals `value`. */
 export function ownedRecords(module: string, field: string, value: string): void {

@@ -16,9 +16,6 @@
 //   * DOCUBOT_SEED=1: CONFIGURE step seeds the page-1 playbook from the shipped
 //     artifact (static/examples/playbooks) when the agent is NOT building it.
 //
-// Cleanup is ledger-backed (lib/owned.ts): a step deletes only the objects a run
-// claimed, and an unclaimed object with the same name makes the step throw.
-//
 // Live-only (needs the box; agent steps also need DOCUBOT_MCP_CONFIG). Verify
 // one spec at a time through Playwright (never `docubot run`, which starts
 // every spec):

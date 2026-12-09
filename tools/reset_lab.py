@@ -9,9 +9,11 @@ left alone and listed as such.
     playbook collections  claimed collections                   -> collection deleted (hard)
     schedules             claimed schedules                     -> deleted
     alerts                claimed alerts (demo set and test alerts) -> deleted (hard)
-    users                 TODO(ledger): still by email prefix "agentlab_" (chapter 6 makes them; not claimed yet)
-    connectors            TODO(ledger): CONNECTORS by name (chapter 9); not claimed yet
-    dashboards            TODO(ledger): DASHBOARD_NAMES by displayName (chapter 3); not claimed yet
+    users                 claimed users                         -> deactivated (never removed)
+    connectors            claimed connector versions            -> uninstalled
+    dashboards            claimed dashboards (chapter 10)       -> deleted (hard)
+    Not reset: picklist lists and values, agent configurations (ch5 DeepWiki: edited back to the default servers, not
+    deleted) and the workshop users no run claimed (listed as "not claimed, left alone")
 
 Modes
 -----
@@ -40,19 +42,11 @@ from pathlib import Path
 from typing import Any
 
 import owned_ledger  # tools/owned_ledger.py
-from lab_setup import _live  # same tools/ directory: the live objects of a kind, by exact name
+from lab_setup import _delete_one, _live, delete_module  # same tools/ directory: live objects, one delete, module delete
 
-# TODO(ledger): users are still matched by this email prefix (chapter 6 creates them and does not claim them yet).
+# Only used to REPORT workshop users that no run claimed (they are left alone); deletion is by ledger id.
 USER_EMAIL_PREFIX = "agentlab_"
-# TODO(ledger): chapter 3 creates this dashboard; it is matched by displayName until chapter 3 claims it.
-DASHBOARD_NAMES = ("Workshop Verdicts",)
 BOX = owned_ledger.box_key(os.environ.get("FSR_BASE_URL"))
-# Connectors the labs install (ch9): the one the student builds+installs, and the
-# one installed from the Content Hub. Uninstalling them lets the build/install
-# chapters run a clean deploy instead of hitting "same name is already active".
-# Override with FSR_LAB_CONNECTORS (comma-separated).
-CONNECTORS = [c.strip() for c in os.environ.get(
-    "FSR_LAB_CONNECTORS", "dad-joke,whois-rdap").split(",") if c.strip()]
 CONFIRM_WORD = "RESET"
 DELETE_CHUNK = 100
 
@@ -107,6 +101,7 @@ class Plan:
     alerts: list[dict[str, Any]] = field(default_factory=list)  # {"uuid", "name"}
     connectors: list[dict[str, Any]] = field(default_factory=list)  # {"name", "version"}
     dashboards: list[dict[str, Any]] = field(default_factory=list)  # {"uuid", "name"}
+    unclaimed_users: list[str] = field(default_factory=list)  # workshop-looking emails no run claimed: reported, not touched
 
     def is_empty(self) -> bool:
         return not (self.users or self.modules or self.collections or self.schedules
@@ -116,12 +111,15 @@ class Plan:
 def collect_plan(client) -> Plan:
     plan = Plan()
 
-    for person in client.records("people").iterate(raw=True):
-        email = (person.get("email") or "").strip()
-        if email.lower().startswith(USER_EMAIL_PREFIX):
-            plan.users.append({"uuid": person.get("uuid"), "email": email})
-
     # The ledger decides: only objects a run claimed are planned. An unclaimed object is never deleted here.
+    people = {str(p.get("uuid")): (p.get("email") or "").strip() for p in client.records("people").iterate(raw=True)}
+    claimed_users = {row["id"] for row in owned_ledger.owned(BOX, "user")}
+    for uuid in claimed_users:
+        if uuid in people:
+            plan.users.append({"uuid": uuid, "email": people[uuid]})
+    plan.unclaimed_users = sorted(e for u, e in people.items()
+                                  if e.lower().startswith(USER_EMAIL_PREFIX) and u not in claimed_users)
+
     for row in owned_ledger.owned(BOX, "module"):
         if any(m.get("plural") == row["id"] for m in client.modules.list()):
             try:
@@ -146,25 +144,16 @@ def collect_plan(client) -> Plan:
         if any(str(r.get("uuid")) == row["id"] for r in _live(client, "alert", row["name"], prefix=False)):
             plan.alerts.append({"uuid": row["id"], "name": row["name"]})
 
-    # TODO(ledger): connectors (chapter 9) are still matched by name; no run claims them yet.
-    for name in CONNECTORS:
-        try:
-            version = client.connectors.resolve_version(name)
-        except Exception:  # resolve can raise on an odd state; treat as not installed
-            version = None
-        if version:
-            plan.connectors.append({"name": name, "version": version})
-    for dash in client.get("/api/3/dashboard", {"$limit": 500}).get("hydra:member", []):
-        if dash.get("displayName") in DASHBOARD_NAMES:
-            plan.dashboards.append({"uuid": dash.get("uuid"), "name": dash.get("displayName")})
+    for row in owned_ledger.owned(BOX, "connector"):
+        name = row["name"]
+        if any(f"{c['id']}" == row["id"] for c in _live(client, "connector", name, prefix=False)):
+            plan.connectors.append({"id": row["id"], "name": name, "version": row["id"].rsplit("@", 1)[1]})
 
-    for name in CONNECTORS:
-        try:
-            version = client.connectors.resolve_version(name)
-        except Exception:  # resolve can raise on an odd state; treat as not installed
-            version = None
-        if version:
-            plan.connectors.append({"name": name, "version": version})
+    dash_names = {str(d.get("uuid")): d.get("displayName") or "" for d in
+                  client.get("/api/3/dashboard", {"$limit": 500}).get("hydra:member", [])}
+    for row in owned_ledger.owned(BOX, "dashboard"):
+        if row["id"] in dash_names:
+            plan.dashboards.append({"uuid": row["id"], "name": dash_names[row["id"]] or row["name"]})
     return plan
 
 
@@ -174,18 +163,16 @@ def print_plan(plan: Plan) -> None:
         for row in rows:
             print(f"  - {row}")
 
-    section("users (deactivate)", [u["email"] for u in plan.users])
+    section("users (deactivate, claimed by a run)", [u["email"] for u in plan.users])
+    section("workshop users no run claimed (left alone)", plan.unclaimed_users)
     section("modules (purge records, then delete)",
             [f"{m['name']} ({len(m['records'])} record(s))" for m in plan.modules])
     section("playbook collections (delete)", [c["name"] for c in plan.collections])
     section("schedules (delete)", plan.schedules)
     section("dashboards (delete)", [d["name"] for d in plan.dashboards])
     section("demo alerts (delete)", [a["name"] for a in plan.alerts])
-    if plan.connectors:
-        section("connectors (uninstall)",
-                [f"{c['name']} {c['version']}" for c in plan.connectors])
-    else:
-        print(f"connectors ({', '.join(CONNECTORS)}): none installed")
+    section("connectors (uninstall, claimed by a run)",
+            [f"{c['name']} {c['version']}" for c in plan.connectors])
 
 
 def chunks(items: list[str], size: int):
@@ -289,6 +276,7 @@ def execute(client, plan: Plan) -> int:
     for user in plan.users:
         try:
             client.users.deactivate(user["uuid"])
+            owned_ledger.forget(BOX, "user", user["uuid"])
             print(f"deactivated user {user['email']}")
         except Exception as exc:  # keep going; report at the end
             failures += 1
@@ -298,7 +286,7 @@ def execute(client, plan: Plan) -> int:
         try:
             for batch in chunks(mod["records"], DELETE_CHUNK):
                 client.records(mod["name"]).delete_many(batch, hard=True)
-            client.modules_admin.delete_module(mod["name"])
+            delete_module(client, mod["name"])   # drops orphaned tables, publishes (as the old reset did)
             owned_ledger.forget(BOX, "module", mod["name"])
             print(f"deleted module {mod['name']}")
         except Exception as exc:
@@ -336,6 +324,7 @@ def execute(client, plan: Plan) -> int:
     for dash in plan.dashboards:
         try:
             client.delete(f"/api/3/dashboard/{dash['uuid']}")
+            owned_ledger.forget(BOX, "dashboard", dash["uuid"])
             print(f"deleted dashboard {dash['name']}")
         except Exception as exc:
             failures += 1
@@ -343,7 +332,8 @@ def execute(client, plan: Plan) -> int:
 
     for conn in plan.connectors:
         try:
-            client.connectors.uninstall(conn["name"], version=conn["version"])
+            _delete_one(client, "connector", conn["id"])
+            owned_ledger.forget(BOX, "connector", conn["id"])
             print(f"uninstalled connector {conn['name']} {conn['version']}")
         except Exception as exc:
             failures += 1
@@ -354,10 +344,10 @@ def execute(client, plan: Plan) -> int:
 
 
 def restore_agent_mcp_servers(client) -> None:
-    """Give every "Agent Lab..." agent configuration the default MCP servers back.
+    """Give every "DeepWiki..." agent configuration the default MCP servers back.
 
-    TODO(ledger): this matches agent configurations by the name prefix "Agent Lab" (chapter 5 saves them and claims nothing).
-    It changes settings and deletes nothing; move it to the ledger when chapter 5 claims its configuration.
+    TODO(ledger): matched by the configuration's name prefix (chapter 5 saves it and claims nothing). It edits settings
+    and deletes nothing, so it is not a cleanup risk; move it to the ledger when chapter 5 claims its configuration.
 
     Chapter 5 saves a custom configuration on Alert Investigation. A custom
     configuration replaces the default server list, so a grant that drops SOC
@@ -380,7 +370,7 @@ def restore_agent_mcp_servers(client) -> None:
         except Exception:  # noqa: BLE001 - agent without a readable config
             continue
         cfg = dict(cur.get("config") or {})
-        if not str(cfg.get("name") or "").startswith("Agent Lab"):
+        if not str(cfg.get("name") or "").startswith("DeepWiki"):
             continue
         servers = [u for u in dict.fromkeys(default + list(cfg.get("mcp_server") or [])) if u in live]
         if servers == list(cfg.get("mcp_server") or []):

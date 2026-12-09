@@ -11,9 +11,14 @@ instance (`--instance NAME`, resolved from `~/.pyfsr/instances.toml`), or from
 # 1. Tear down the previous run's objects (DESTRUCTIVE; owner-run, asks for RESET).
 #    Removes what the workshop's runs claimed in the ownership ledger
 #    (.docubot/owned.json): modules (dropping their tables), playbook collections,
-#    schedules and alerts, including the demo alerts. Unclaimed objects are left
-#    alone. Workshop users (agentlab_ emails, still matched by prefix: TODO) and the
-#    APPROVED_BACKUP_SYSTEM org-context placeholder are handled as before.
+#    schedules, alerts, connector versions and dashboards. Unclaimed objects are
+#    left alone and listed. Users are deactivated only when claimed. The
+#    APPROVED_BACKUP_SYSTEM org-context placeholder is handled as before.
+#
+#    Users are created by hand in chapter 6, so no run claims them. After you make a
+#    workshop user, claim it so the reset may deactivate it:
+#      python3 tools/lab_setup.py --instance soar143 claim user <login email>
+#    Users made before the ledger have no claim; the reset lists them and leaves them.
 python3 tools/reset_lab.py --instance soar143            # or --check-only first
 
 # 2. Re-seed the demo alerts the labs investigate (idempotent).
@@ -97,5 +102,6 @@ $B cache:clear --env=prod && sudo systemctl reload php-fpm
 
 Verify nothing is left: `doctrine:query:sql "SELECT tablename FROM pg_tables
 WHERE tablename LIKE '%deviceinventory%'"` should return no rows.
-- Seed and the runs claim the alerts they create in the ownership ledger, so reset
+- Seed and the runs claim what they create in the ownership ledger (alerts, modules, collections,
+  schedules, connector installs, picklist values, dashboards, and records via claim-record), so reset
   deletes exactly those and nothing else.

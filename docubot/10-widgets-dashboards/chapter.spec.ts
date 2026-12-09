@@ -9,6 +9,7 @@
 // Needs a toolkit release with place_widget and verify_widget render (the page's note).
 // Run one spec through Playwright (never `docubot run`):
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 10-widgets-dashboards/chapter
+import { claimRecords, ownedDeleteRecords } from '../lib/owned';
 import { chapter, env, promptFor, type Capture, type StepCtx } from 'docubot';
 import { closeModals, discardDashboardEdits, enterEditMode, escapeRe, gotoDashboards, selectDashboard, fortisoar, fortisoarPolicy, fsrRecordKind, pyfsrEnv, labSeed, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
@@ -84,7 +85,7 @@ function openWorkTile(): { type: string; wid: string } | null {
 }
 // The lab box starts with no cases, and an agent with none to count makes its own test records unasked
 // (seen in a mapping run). Seed three, two of them open, so the number has something to add.
-// The open-work tile the seed copies: the page-01 widget (openWorkCount 1.0.1) on Agent Lab Open Work, counting alerts and
+// The open-work tile the seed copies: the page-01 widget (openWorkCount 1.0.1) on Open Work, counting alerts and
 // incidents that are not Closed. Installed from the committed build when the box has none, placed when the dashboard lacks one.
 const OPEN_WORK_FIXTURE = path.resolve(__dirname, 'fixtures', 'openWorkCount');
 // Incidents have no Closed status (Open, In Progress, Awaiting, Resolved, Inactive), so "not closed" for incidents is
@@ -101,12 +102,13 @@ function ensureOpenWorkTile(): void {
   toolkit('place_widget', { dashboard: OPEN_WORK, widget: 'openWorkCount', version: '1.0.1', title: 'Open Work', config: OPEN_WORK_CONFIG, confirm: true });
   soc.claimDashboards([OPEN_WORK]);
 }
-const OPEN_CASE = 'Agent Lab open case';
+const OPEN_CASE = 'Open case';
 function seedOpenCases(): void {
-  labSeed('delete-prefix', 'incidents', 'name', OPEN_CASE);
+  ownedDeleteRecords('incidents', 'name', OPEN_CASE, { prefix: true });
   for (const [n, status] of [[1, 'Open'], [2, 'In Progress'], [3, 'Resolved']] as const) {
     toolkit('create_record', { module: 'incidents', data: { name: `${OPEN_CASE} ${n}`, status }, confirm: true });
   }
+  claimRecords('incidents', 'name', OPEN_CASE, { prefix: true });
 }
 type OpenWork = { type: string; sources: string[]; expected: number; low: number; high: number };
 function openWorkRecount(): OpenWork {

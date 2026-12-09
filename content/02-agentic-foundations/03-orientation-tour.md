@@ -12,7 +12,7 @@ This tour creates one practice alert and asks the AI Assistant one read-only que
 <!-- step: fsa02-00-create-alert -->
 
 1. Open the **Alerts** module and choose **Add**.
-2. In **Name**, enter a name you will recognize. Use `Agent Lab - orientation` and add a unique number at the end.
+2. In **Name**, enter a name you will recognize. Use `Orientation alert` and add a unique number at the end.
 3. In **Source**, enter `edr-sensor-01`. In **Source ID**, enter `203.0.113.42`.
 4. In **Description**, paste the JSON below. Chapter 3 reads the raw event from the alert. An alert with no event data gets only the generic DEFAULT SOP.
 
