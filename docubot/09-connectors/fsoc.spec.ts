@@ -13,6 +13,7 @@
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //     --tsconfig=<kit>/tsconfig.json <repo>/docubot/09-connectors/fsoc.spec.ts
 import { chapter } from 'docubot';
+import { gateFortisoc } from '../lib/fortisoc-gate';
 import { fortisoc, fortisoarPolicy, fsrPages } from 'docubot/products/fortisoc';
 
 /** A full page load: an Edit or Upload panel survives ui-router navigation and would photobomb the next shot. */
@@ -23,7 +24,7 @@ const freshApp = async (page: import('@playwright/test').Page): Promise<void> =>
 export default chapter('09-connectors', {
   devices: ['fsoc'],
   policy: fortisoarPolicy,
-  steps: {
+  steps: gateFortisoc({
     // Chapter 9, Install from the Content Hub, FortiSOC note: the student installs in the UI. Discover, searched.
     'fsa09-30-fsoc-hub-search': async (ctx) => {
       const fsoc = await ctx.open(fortisoc, 'fsoc');
@@ -45,5 +46,5 @@ export default chapter('09-connectors', {
       await fsoc.shot('fsa09-31-fsoc-upload');
       await freshApp(fsoc.page);
     },
-  },
+  }),
 });

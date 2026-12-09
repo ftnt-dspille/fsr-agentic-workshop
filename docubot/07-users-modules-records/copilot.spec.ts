@@ -31,8 +31,10 @@ export default chapter('07-users-modules-records', {
         expect(before.length, 'no Open demo alert to triage').toBeGreaterThan(0);
         const t = await startCopilotReal(null, { rows: 50 });
         try {
-          // The only write allowed: a status change to Investigating on alerts.
-          const allow = (tool: string, box: string) => /^(update_record|bulk_update_records)$/.test(tool) && /"alerts"/.test(box) && /Investigating/.test(box);
+          // The only write allowed: a status change to Investigating on alerts. verify_write is the read-back of that write
+          // (it reads the record, changes nothing), so the step lets Copilot check its own change.
+          const allow = (tool: string, box: string) => (/^(update_record|bulk_update_records)$/.test(tool) && /"alerts"/.test(box) && /Investigating/.test(box))
+            || tool === 'verify_write';
           const left = await copilotTurn(t, promptFor(CHAPTER, '01-bulk-triage', 1), 15 * 60_000, allow);
           // Copilot stops at the first ask this step does not allow: a question or a tool outside the status change. Name it.
           expect(left, `Copilot asked for something the step does not allow (tool: ${left}): ${t.term.plainScreen().split('\n').filter((l) => /\S/.test(l)).slice(-12).join(' | ').slice(0, 600)}`).toBeNull();

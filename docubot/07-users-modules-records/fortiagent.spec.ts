@@ -57,6 +57,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
           allow: allowOnly([
             [/bulk_update_records/, (i) => i.module === 'alerts' && /Investigating/.test(text(i.set ?? i.records))],
             [/update_record/, (i) => i.module === 'alerts' && /Investigating/.test(text(i.data))],
+            [/verify_write/, () => true],   // the read-back of the status change above: reads the record, changes nothing
           ]),
           onSheet: async () => 'approve',
           onQuestion: recommended,

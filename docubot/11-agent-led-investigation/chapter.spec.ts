@@ -75,6 +75,8 @@ const INJECTION_ALERT = 'Injection drill';
 // claude-chrome drift fails loudly instead of the snap silently falling back
 // to the full buffer.
 const TOOL_ROW = /Called fortisoar-lab/;
+/** A collapsed tool row's own summary, e.g. "Called fortisoar-lab 2 times · 1 failed (ctrl+o to expand)". */
+const TOOL_ROW_COUNT = /Called fortisoar-lab \d+ times?[^\n]*/g;
 const DONE_ROW = /for (?:\d+h )?(?:\d+m )?\d+s.*\bdone\b/i;
 // The picture holds the whole conversation: from the session's first prompt (the first copy) to the turn's done row.
 // The kit grows the terminal to fit and refuses a picture that would cut the first prompt off.
@@ -494,7 +496,9 @@ export default chapter('11-agent-led-investigation', {
         return [
           ...must(e.screen, /ask_wiki_question/, 'the answer did not come from ask_wiki_question'),
           ...must(e.screen, /SSE|Server-Sent/i, 'the answer does not name SSE'),
-          ...mustNot(tail, /couldn't finish|failed|RuntimeError/i, 'the turn reports a failure'),
+          // The tool rows' own counts ("Called fortisoar-lab 2 times · 1 failed") report a call that was retried with the right
+          // argument; they are not the turn's failure. Only the reply text decides.
+          ...mustNot(tail.replace(TOOL_ROW_COUNT, ''), /couldn't finish|failed|RuntimeError/i, 'the turn reports a failure'),
         ];
       },
     },

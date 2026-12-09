@@ -216,8 +216,11 @@ test('chapter 3 - benign verdict', async ({ gui, capture }) => {
   if (env.flag('DOCUBOT_SEED')) await test.step('configure: seed prerequisites', async () => { labSeed('investigation-alerts'); });
   if (!anyStepSelected(['fsa03-08-benign-rerun', 'fsa03-08a-approved-backup-record', 'fsa03-08b-approved-rerun'])) return;
   const soar = await gui('soar');
-  const alert = await findAlert(soar, BENIGN_RE, { search: 'nightly backup push', oldest: true });
-  expect(alert, 'stage the chapter 3 alerts first: tools/lab_setup.py prepare').toBeTruthy();
+  let alert = await findAlert(soar, BENIGN_RE, { search: 'nightly backup push', oldest: true });
+  // The chapter 3 seed is idempotent (it claims what it creates and skips what is there): stage it when the benign alert
+  // is gone, rather than stopping the step on a leftover-cleanup that removed it.
+  if (!alert) { labSeed('investigation-alerts'); alert = await findAlert(soar, BENIGN_RE, { search: 'nightly backup push', oldest: true }); }
+  expect(alert, 'stage the chapter 3 alerts first: tools/lab_setup.py investigation-alerts').toBeTruthy();
 
   // 08: the "before" shot. Reuses the alert's finished run unless that run is an
   // after-result (it cites the approved backup); then it skips instead of spending.

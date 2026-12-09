@@ -60,7 +60,11 @@ const RUN_AGENT = env.flag('SPEND_AI');
 const READ_SHELL = { segments: [
   String.raw`ls(?: -[a-zA-Z]+)?(?: (?!/|~|\.\.)[\w./*-]+)*(?: 2>/dev/null)?(?: \| head(?: -\d+)?)?`,
   String.raw`pwd`,
-  String.raw`cat (?!/|~|\.\.)[\w./*-]+(?: 2>/dev/null)?(?: \| head(?: -\d+)?)?`,
+  // cat takes one or more folder-relative names (cat README* CLAUDE* reads both; a glob stays inside the folder).
+  String.raw`cat (?!/|~|\.\.)[\w./*-]+(?: (?!/|~|\.\.)[\w./*-]+)*(?: 2>/dev/null)?(?: \| head(?: -\d+)?)?`,
+  // A wait and a label: harmless, no redirect or substitution (the agent's own pauses while it checks a result).
+  String.raw`sleep \d+(?:\.\d+)?`,
+  String.raw`echo [\w ,.:-]*`,
   // find, read-only: only its listing options (no -exec, -delete or -print0 shapes).
   String.raw`find \.(?: -maxdepth \d+| -not -path '[^'&|;]*'| -name '[^'&|;]*'| -type [fd])*(?: \| head(?: -\d+)?)?`,
 ] };

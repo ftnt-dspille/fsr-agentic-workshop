@@ -13,6 +13,7 @@
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //     --tsconfig=<kit>/tsconfig.json <repo>/docubot/06-setup-agent/fsoc.spec.ts
 import { chapter } from 'docubot';
+import { gateFortisoc } from '../lib/fortisoc-gate';
 import { fortisoc, fortisoarPolicy, fsrPages } from 'docubot/products/fortisoc';
 
 /** The key name the FortiSOC tab tells the student to type. */
@@ -26,7 +27,7 @@ const freshApp = async (page: import('@playwright/test').Page): Promise<void> =>
 export default chapter('06-setup-agent', {
   devices: ['fsoc'],
   policy: fortisoarPolicy,
-  steps: {
+  steps: gateFortisoc({
     // Chapter 6, Create a Login, FortiSOC tab: the agent's own API key, filled the way the page says. Discarded.
     'fsa06-30-fsoc-api-key': async (ctx) => {
       const fsoc = await ctx.open(fortisoc, 'fsoc');
@@ -39,5 +40,5 @@ export default chapter('06-setup-agent', {
       await form.discard();
     },
 
-  },
+  }),
 });
