@@ -2,17 +2,36 @@
 // these, so DOCUBOT_ONLY_STEPS=<id> runs one beat alone: a beat that depends on earlier state arranges it here first
 // instead of assuming the earlier step ran. Selectors and waits live in the kit's fsr-ui driver, not in this file.
 import { randomBytes } from 'crypto';
+import { spawnSync } from 'child_process';
 import { env, expect, type StepCtx } from 'docubot';
 import {
   askAgenticAssistant, askUntilStaged, decideAgenticCard, fillStagedCardBlanks, findAlert, fortigateBanState, waitForFortigateBan, labSeed, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, pendingActionCard, pendingDecisions, chatComposerOpen, waitForChatIdle, waitForPlaybookOffer, pressBuildFromTriage, playbookOfferAccept, undoableDecisions, cannotUndoRows, waitForIndicatorsExtracted, tapChatFeed, type ChatFeed, type MonitorTab, FSR_WORKFLOW_KIND, type FortisoarSession,
-  AGENTIC_ASSISTANT_CONNECTOR, FSR_AUTONOMY_POLICY_KIND, FSR_FORTIGATE_BLOCK_KIND, FSR_COLLECTION_KIND, FSR_CONNECTOR_CONFIG_KIND, FSR_HUNT_KIND, fsrRecordKind, toolkit,
+  AGENTIC_ASSISTANT_CONNECTOR, FSR_AUTONOMY_POLICY_KIND, FSR_FORTIGATE_BLOCK_KIND, FSR_COLLECTION_KIND, FSR_CONNECTOR_CONFIG_KIND, FSR_HUNT_KIND, fsrRecordKind, toolkit, pyfsrEnv,
 } from 'docubot/products/fortisoar';
 
 /** The FortiGate block the approve lab stages: a documentation-range address, so it may appear on a picture. */
 const AGENTIC_ASSISTANT_CONNECTOR_NAME = 'connector-fsr-agentic-assistant';
 export const CONTAINMENT_IP = '203.0.113.99';
 /** The FortiGate connector configuration the block runs on (the lab's; override with DOCUBOT_FGT_CONFIG). */
-export const FGT_CONFIG = env.value('DOCUBOT_FGT_CONFIG', 'Enterprise_Core');
+// The block runs on the fortigate-firewall connector's DEFAULT configuration (the autonomy rule names no configuration),
+// so the check reads that one: resolved from the box on first use, not at import (offline spec loading stays offline).
+let fgtConfigName: string | undefined;
+export function fgtConfig(): string {
+  if (fgtConfigName) return fgtConfigName;
+  const set = env.optional('DOCUBOT_FGT_CONFIG');
+  if (set) return (fgtConfigName = set);
+  const py = env.value('DOCUBOT_PYTHON', 'python3');
+  const r = spawnSync(py, ['-c', [
+    'from pyfsr import FortiSOAR',
+    'f = FortiSOAR.from_env()',
+    "c = [x for x in f.connectors.list_configured(refresh=True) if x.name == 'fortigate-firewall']",
+    "cfg = [d if isinstance(d, dict) else d.model_dump() for x in c for d in (x.configurations or [])]",
+    "print(next((d['name'] for d in cfg if d.get('default')), ''))",
+  ].join('\n')], { encoding: 'utf8', env: pyfsrEnv(), timeout: 60_000 });
+  const name = (r.stdout || '').trim();
+  if (!name) throw new Error(`no default fortigate-firewall configuration on the box (set DOCUBOT_FGT_CONFIG): ${(r.stderr || '').slice(-300)}`);
+  return (fgtConfigName = name);
+}
 /** The lab alert every chat beat opens on (the lab's beaconing demo). */
 // Anchored: an older look-alike ("Agent Lab - beaconing from web-server-01", left by an earlier run) also contains the words,
 // and `oldest` would open it, the one with no AI investigation on it.
@@ -70,7 +89,7 @@ export async function openAutonomyTab(soar: FortisoarSession, origin: string): P
 export async function approveContainment(soar: FortisoarSession, feed: ChatFeed, origin: string, alertId: string,
   { onCard }: { onCard?: () => Promise<unknown> } = {}): Promise<'approved' | 'not-staged' | 'busy'> {
   // A leftover block from a run that died between approve and undo is lifted first (the self-heal).
-  if (fortigateBanState(CONTAINMENT_IP, { config: FGT_CONFIG, mode: 'clear' }) === 'present') return 'busy';
+  if (fortigateBanState(CONTAINMENT_IP, { config: fgtConfig(), mode: 'clear' }) === 'present') return 'busy';
   await openChatOn(soar, origin, alertId);
   await soar.ui.agenticAssistantRecord.newAgenticConversation();
   await soar.ui.agenticAssistantRecord.askAgenticAssistant(feed, TRIAGE_PROMPT);
@@ -80,7 +99,7 @@ export async function approveContainment(soar: FortisoarSession, feed: ChatFeed,
   const card = await soar.ui.agenticAssistantRecord.pendingActionCard();
   expect(card?.operation, 'the staged action is the FortiGate block').toBe('fortigate-firewall.block_ip_new');
   await soar.ui.agenticAssistantRecord.decideAgenticCard(feed, 'approve', { onCard });
-  expect(await waitForFortigateBan(CONTAINMENT_IP, 'present', { config: FGT_CONFIG }), 'the approved block reached the FortiGate ban list').toBeTruthy();
+  expect(await waitForFortigateBan(CONTAINMENT_IP, 'present', { config: fgtConfig() }), 'the approved block reached the FortiGate ban list').toBeTruthy();
   return 'approved';
 }
 
@@ -404,8 +423,8 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
         description: `Hourly HTTPS beacons from web-server-01 to ${AUTONOMY_IP} since 02:00 UTC. Regular interval, low data volume, destination in a feed-flagged command-and-control range.`,
       });
       toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: alertId } });
-      trackOnce(ctx, FSR_FORTIGATE_BLOCK_KIND, `${FGT_CONFIG}|${AUTONOMY_IP}`, AUTONOMY_IP);
-      expect(await waitForFortigateBan(AUTONOMY_IP, 'present', { config: FGT_CONFIG, seconds: 300 }), 'the enforced rule blocked the address on the FortiGate').toBeTruthy();
+      trackOnce(ctx, FSR_FORTIGATE_BLOCK_KIND, `${fgtConfig()}|${AUTONOMY_IP}`, AUTONOMY_IP);
+      expect(await waitForFortigateBan(AUTONOMY_IP, 'present', { config: fgtConfig(), seconds: 300 }), 'the enforced rule blocked the address on the FortiGate').toBeTruthy();
       return alertId;
     })();
     seededOnce.set('autonomy-block', p);

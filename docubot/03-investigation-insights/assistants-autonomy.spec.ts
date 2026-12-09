@@ -16,7 +16,7 @@ import {
   autonomyDecisionRow, autonomyPolicyState, autonomyReadiness, approvedInChatTable, cannotUndoRows, fortigateBanState, fortisoar, hideApprovedInChat, monitorRoot, policyRulesPanel, revealAutonomyReadiness, scrollAgenticTranscript, showOnlyMonitorRows, agenticWidget, undoableDecisions, undoEnforcedAction, type FortisoarSession,
 } from 'docubot/products/fortisoar';
 import {
-  AUTONOMY_IP, FGT_CONFIG, arrangeEnforcedBlock, ensureTicketApproved, feedOf, hasCannotUndoRow, labAlertId, monitorAt, openAutonomyTab, shownShot,
+  AUTONOMY_IP, fgtConfig, arrangeEnforcedBlock, ensureTicketApproved, feedOf, hasCannotUndoRow, labAlertId, monitorAt, openAutonomyTab, shownShot,
 } from '../lib/assistantChapter';
 
 const ipRe = (): RegExp => new RegExp(AUTONOMY_IP.replace(/\./g, '\\.'));
@@ -51,10 +51,10 @@ export default chapter('03-assistants-autonomy', {
         const soar = await ctx.open(fortisoar, 'soar');
         await arrangeEnforcedBlock(ctx);
         await monitorAt(soar, origin(soar), 'autonomy', 2000);
-        expect(fortigateBanState(AUTONOMY_IP, { config: FGT_CONFIG }), 'the ban is on the FortiGate before Undo').toBe('present');
+        expect(fortigateBanState(AUTONOMY_IP, { config: fgtConfig() }), 'the ban is on the FortiGate before Undo').toBe('present');
         await expect(soar.ui.agenticAssistantMonitor.undoableDecisions(ipRe()).first(), 'an undoable row for the address').toBeVisible({ timeout: 30_000 });
         console.log('[autonomy] undone line: ' + (await soar.ui.agenticAssistantMonitor.undoEnforcedAction(soar.ui.agenticAssistantMonitor.undoableDecisions(ipRe()))));
-        console.log('[autonomy] read-back after undo: ' + fortigateBanState(AUTONOMY_IP, { config: FGT_CONFIG }) + ' on the FortiGate');
+        console.log('[autonomy] read-back after undo: ' + fortigateBanState(AUTONOMY_IP, { config: fgtConfig() }) + ' on the FortiGate');
         await soar.ui.agenticAssistantMonitor.showOnlyMonitorRows('sm-autonomy-decision', { keep: 0, match: ipRe() });
         await soar.ui.agenticAssistantMonitor.hideApprovedInChat();
         await shownShot(soar, 'fsj06-02-autonomy-undone', soar.ui.agenticAssistantMonitor.monitorRoot());

@@ -21,7 +21,7 @@ import {
   ASSISTANTS, askAgenticAssistant, askFortiSOARAssistant, askUntilStaged, assistantLauncher, closeAgenticAssistant, decideAgenticCard, fortisoar, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, openRecord, scrollAgenticTranscript, undoableDecisions, undoEnforcedAction, verdictCards, waitForAssistantLaunchers, waitForFortigateBan, waitForRecordSettled, agenticWidget, type FortisoarSession,
 } from 'docubot/products/fortisoar';
 import {
-  CONTAINMENT_IP, FGT_CONFIG, CONTAIN_PROMPT_BLOCK_LIST, approveContainment, ensureExecutedBlock, feedOf, labAlertId,
+  CONTAINMENT_IP, fgtConfig, CONTAIN_PROMPT_BLOCK_LIST, approveContainment, ensureExecutedBlock, feedOf, labAlertId,
   newestThreatFeed, openChatOn, shownShot, TRIAGE_PROMPT,
 } from '../lib/assistantChapter';
 
@@ -147,7 +147,7 @@ export default chapter('03-assistants', {
         }
         // The reverse is one click: the Undo on the executed action runs the paired unblock, and the row reads Undone.
         await soar.ui.agenticAssistantMonitor.undoEnforcedAction(soar.ui.agenticAssistantMonitor.undoableDecisions(/block_ip_new|203\.0\.113\.99/i));
-        expect(await waitForFortigateBan(CONTAINMENT_IP, 'absent', { config: FGT_CONFIG }), 'the undo lifted the block on the FortiGate').toBeTruthy();
+        expect(await waitForFortigateBan(CONTAINMENT_IP, 'absent', { config: fgtConfig() }), 'the undo lifted the block on the FortiGate').toBeTruthy();
         await shownShot(soar, 'fsa03-27-agentic-assistant-undo');
       },
     },
