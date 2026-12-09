@@ -97,16 +97,16 @@ const OPEN_WORK_CONFIG = { sources: [
 function ensureOpenWorkTile(): void {
   if (soc.tilesOf(OPEN_WORK).some((t) => t.type.startsWith('openWorkCount') && Array.isArray(t.settings.sources))) return;
   if (!soc.installedWidgets().some((w) => w.name === 'openWorkCount' && w.version === '1.0.1')) {
-    toolkit('deploy_widget', { path: OPEN_WORK_FIXTURE, confirm: true });
+    toolkit('deploy_widget', { path: OPEN_WORK_FIXTURE });
   }
-  toolkit('place_widget', { dashboard: OPEN_WORK, widget: 'openWorkCount', version: '1.0.1', title: 'Open Work', config: OPEN_WORK_CONFIG, confirm: true });
+  toolkit('place_widget', { dashboard: OPEN_WORK, widget: 'openWorkCount', version: '1.0.1', title: 'Open Work', config: OPEN_WORK_CONFIG });
   soc.claimDashboards([OPEN_WORK]);
 }
 const OPEN_CASE = 'Open case';
 function seedOpenCases(): void {
   ownedDeleteRecords('incidents', 'name', OPEN_CASE, { prefix: true });
   for (const [n, status] of [[1, 'Open'], [2, 'In Progress'], [3, 'Resolved']] as const) {
-    toolkit('create_record', { module: 'incidents', data: { name: `${OPEN_CASE} ${n}`, status }, confirm: true });
+    toolkit('create_record', { module: 'incidents', data: { name: `${OPEN_CASE} ${n}`, status } });
   }
   claimRecords('incidents', 'name', OPEN_CASE, { prefix: true });
 }
@@ -154,7 +154,7 @@ export default chapter('10-widgets-dashboards', {
           { tool: 'bump_widget', args: {}, anyTarget: true },
           // Not required: on a box that already has a widget that fits (a module chooser with per-module filters) the agent may
           // reuse it, which is a right answer. Required would nudge "go ahead" after a finished answer and read as approval.
-          { tool: 'deploy_widget', args: { confirm: true }, anyTarget: true },
+          { tool: 'deploy_widget', args: {}, anyTarget: true },
           // The dashboard is made either way: place_widget creates it, or create_dashboard with the tile in its rows.
           { tool: 'place_widget', args: { dashboard: OPEN_WORK }, required: 'dashboard' },
           { tool: 'create_dashboard', args: { name: OPEN_WORK }, required: 'dashboard' },

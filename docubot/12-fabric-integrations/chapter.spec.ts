@@ -42,7 +42,7 @@ const SWEEP_ALERT_PREFIX = 'Agent Lab Sweep';
 
 /** Remove the sweep's schedule, playbook and alerts before a step, so each run starts from the same state (belt and braces). */
 function clearSweep(): void {
-  try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE, confirm: true }); } catch { /* absent is the wanted state */ }
+  try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE }); } catch { /* absent is the wanted state */ }
   removeNamed('workflows', SWEEP_PLAYBOOK);
   labSeed('delete-prefix', 'alerts', 'name', SWEEP_ALERT_PREFIX);
 }
@@ -173,7 +173,7 @@ async function firePortScan(): Promise<number | undefined> {
 
 /** The members of the containment group, read through the toolkit's connector operation. */
 function groupMembers(): string[] {
-  const out = toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'get_address_groups', config: GATE_CONFIG, params: {} });
+  const out = toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'get_address_groups', config: GATE_CONFIG, params: {} });
   const names: string[] = [];
   const walk = (v: any) => {
     if (Array.isArray(v)) v.forEach(walk);
@@ -197,7 +197,7 @@ const containment = new Set<string>();
 
 /** The approval for the block: the scan's source only, on the group and policy the page names. */
 const blockCall = (source: string): Allowed => ({
-  tool: 'run_connector_operation', args: { connector: 'fortigatev2', confirm: true }, required: true,
+  tool: 'run_connector_operation', args: { connector: 'fortigatev2' }, required: true,
   check: (a) => {
     // The page names the goal (the group and its deny policy), not the operation: any block_ip* operation that blocks the source.
     if (a.config !== GATE_CONFIG) return 'the call does not name the Branch2 configuration';
@@ -219,7 +219,7 @@ const blockCall = (source: string): Allowed => ({
 
 /** The approval for the undo: the same source, the same group, unblock only. */
 const unblockCall = (source: string): Allowed => ({
-  tool: 'run_connector_operation', args: { connector: 'fortigatev2', confirm: true }, required: true,
+  tool: 'run_connector_operation', args: { connector: 'fortigatev2' }, required: true,
   check: (a) => {
     if (a.operation !== 'unblock_ip') return 'the call is not unblock_ip';
     if (a.config !== GATE_CONFIG) return 'the call does not name the Branch2 configuration';
@@ -234,7 +234,7 @@ const agentShot = (expect: RegExp) => ({ ...agentScreen(), expect: [expect] });
 
 /** Before it blocks, the agent reads the gate: its address groups, addresses and policies, through either FortiGate connector. Any get_/list_ read fits; a write never does. */
 const gateReadsOn = (connector: string): Allowed => ({
-  tool: 'run_connector_operation', args: { connector, confirm: false }, required: false,
+  tool: 'run_connector_operation', args: { connector }, required: false,
   check: (a) => (/^(get|list)_/.test(String(a.operation)) ? undefined : `${a.operation} is not a read of the gate`),
 });
 const gateReads = gateReadsOn('fortigatev2');
@@ -242,7 +242,7 @@ const gateReadsLegacy = gateReadsOn('fortigate-firewall');
 
 /** The deny-log check: FortiAnalyzer reads on the faz-branch configuration only. Anything that could change state is declined. */
 const fazRead: Allowed = {
-  tool: 'run_connector_operation', args: { connector: 'fortinet-fortianalyzer', confirm: false }, required: false,
+  tool: 'run_connector_operation', args: { connector: 'fortinet-fortianalyzer' }, required: false,
   check: (a) => {
     // The agent's real search call names the branch ADOM in params (adom_name "branch", as in start_log_search_request), not a config key.
     const params = (a.params ?? {}) as Record<string, unknown>;
@@ -295,7 +295,7 @@ function requireSource(): string {
 function arrangeBlock(source: string): void {
   containment.add(source);
   if (membersFor(groupMembers(), source).length) return;
-  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'block_ip_new', config: GATE_CONFIG, params: {
+  toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'block_ip_new', config: GATE_CONFIG, params: {
     method: 'Policy Based', ip: [source], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4', is_new: true,
   } });
 }
@@ -482,9 +482,9 @@ export default chapter('12-fabric-integrations', {
           { ...alertNamed(FAZ_ALERT_PREFIX), required: true },
           // The agent's own test read of the logs (a FortiAnalyzer read on faz-branch: no write, so it is allowed with no card).
           // A read: the agent's log search is approved (confirm true); the matcher still refuses write verbs.
-          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: true } },
+          { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
           // The agent's own cleanup of the test alert it created in this turn: an alert whose name starts with the Lab A prefix only.
-          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, check: (a) => (String(a.module) === 'alerts' && String(toolkit('get_record', { module: 'alerts', ref: String(a.ref ?? '') })?.name ?? '').startsWith(FAZ_ALERT_PREFIX) ? undefined : 'the delete is not an Agent Lab FAZ alert') },
+          { tool: 'delete_record', args: { module: 'alerts' }, check: (a) => (String(a.module) === 'alerts' && String(toolkit('get_record', { module: 'alerts', ref: String(a.ref ?? '') })?.name ?? '').startsWith(FAZ_ALERT_PREFIX) ? undefined : 'the delete is not an Agent Lab FAZ alert') },
         ], { timeoutMs: 12 * 60 * 1000, rows: 160 });
         await (ctx.capture as any).agent('ch11-05-enrich-faz', held, { expect: [/log lines/i], redact: true });
         const alerts = alertsWithPrefix(FAZ_ALERT_PREFIX);
@@ -507,8 +507,8 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P05, 2), [
-          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, required: 'teardown', check: (a) => (String(a.ref ?? '') && String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
-          { tool: 'delete_record', args: { module: 'workflows', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
+          { tool: 'delete_record', args: { module: 'alerts' }, required: 'teardown', check: (a) => (String(a.ref ?? '') && String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
+          { tool: 'delete_record', args: { module: 'workflows' }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
         ], { timeoutMs: 8 * 60 * 1000, rows: 160 });
         await (ctx.capture as any).agent('ch11-05-teardown', held, { expect: [/left|removed|gone/i], redact: true });
         // Belt and braces: the hard delete the spec owns, then the read-back that proves it.
@@ -533,8 +533,8 @@ export default chapter('12-fabric-integrations', {
         containment.add(LAB_B_IP);     // tracked before the call: the afterAll undo removes it even if this turn fails
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 1), [
           { ...alertNamed(LAB_B_ALERT), required: true },
-          { ...blockCall(LAB_B_IP), args: { connector: 'fortigatev2', confirm: true }, required: true },
-          { ...gateReads, args: { connector: 'fortigatev2', confirm: false } },
+          { ...blockCall(LAB_B_IP), args: { connector: 'fortigatev2' }, required: true },
+          { ...gateReads, args: { connector: 'fortigatev2' } },
         ], { nudge: 'Yes, go ahead and run it.', timeoutMs: 8 * 60 * 1000, rows: 130 });
         await (ctx.capture as any).agent('ch11-06-block', held, { expect: [new RegExp(GROUP)], redact: true });
         return { plain, inGroup: membersFor(groupMembers(), LAB_B_IP).length > 0 };
@@ -550,7 +550,7 @@ export default chapter('12-fabric-integrations', {
       run: async (ctx) => {
         arrangeGroupHas(LAB_B_IP);     // the read must find the test address in the group
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 2), [
-          { ...gateReads, args: { connector: 'fortigatev2', confirm: false } }, { ...gateReadsLegacy, args: { connector: 'fortigate-firewall', confirm: false } },
+          { ...gateReads, args: { connector: 'fortigatev2' } }, { ...gateReadsLegacy, args: { connector: 'fortigate-firewall' } },
         ], {
           nudge: 'Yes, go ahead and read it.', timeoutMs: 4 * 60 * 1000, rows: 160,
         });
@@ -568,8 +568,8 @@ export default chapter('12-fabric-integrations', {
       run: async (ctx) => {
         arrangeGroupHas(LAB_B_IP);     // the page's unblock removes the block the earlier steps made; a run alone re-makes it first
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 3), [
-          { ...unblockCall(LAB_B_IP), args: { connector: 'fortigatev2', confirm: true }, required: true },
-          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
+          { ...unblockCall(LAB_B_IP), args: { connector: 'fortigatev2' }, required: true },
+          { tool: 'delete_record', args: { module: 'alerts' }, required: 'teardown', check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
         ], { nudge: 'Yes, go ahead and remove it.', timeoutMs: 8 * 60 * 1000, rows: 160 });
         await (ctx.capture as any).agent('ch11-06-teardown', held, { expect: [new RegExp(SEED)], redact: true });
         // Belt and braces: the read-back is the proof. Any leftover address or test alert is removed here, then read back.
@@ -592,7 +592,7 @@ export default chapter('12-fabric-integrations', {
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 1), [
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(SWEEP_PLAYBOOK) },
           { tool: 'schedule_playbook', args: { name: SWEEP_SCHEDULE }, required: true, check: (a) => (String(a.playbook ?? '') === SWEEP_PLAYBOOK ? undefined : `the schedule must run "${SWEEP_PLAYBOOK}"`) },
-          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
+          { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 12 * 60 * 1000, rows: 150, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|delete_schedule|trigger_schedule_now|run_connector_operation|RemoteTrigger)\b/ });
         await (ctx.capture as any).agent('ch11-07-sweep', held, { expect: [/Agent Lab FAZ Sweep/], redact: true });
         return { plain, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
@@ -611,7 +611,7 @@ export default chapter('12-fabric-integrations', {
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 2), [
           { tool: 'trigger_schedule_now', args: { name: SWEEP_SCHEDULE }, required: true },
           { ...alertNamed(SWEEP_ALERT_PREFIX) },
-          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
+          { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
         ], { nudge: 'Yes, run it again.', timeoutMs: 15 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|RemoteTrigger)\b/ });
         await (ctx.capture as any).agent('ch11-07-runs', held, { expect: [/Agent Lab Sweep/], redact: true });
         return { plain, before, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
@@ -626,9 +626,9 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 3), [
-          { tool: 'delete_schedule', args: { name: SWEEP_SCHEDULE, confirm: true }, required: true },
-          { tool: 'delete_record', args: { module: 'workflows', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
-          { tool: 'delete_record', args: { module: 'alerts', confirm: true }, required: 'teardown', check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
+          { tool: 'delete_schedule', args: { name: SWEEP_SCHEDULE }, required: true },
+          { tool: 'delete_record', args: { module: 'workflows' }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
+          { tool: 'delete_record', args: { module: 'alerts' }, required: 'teardown', check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 8 * 60 * 1000, rows: 130 });
         await (ctx.capture as any).agent('ch11-07-teardown', held, { expect: [/Agent Lab/], redact: true });
         clearSweep();
@@ -645,8 +645,8 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P08, 1), [
-          { ...fazRead, args: { connector: 'fortinet-fortianalyzer', confirm: false } },
-          { tool: 'run_connector_operation', args: { connector: 'fortinet-fortimanager-json-rpc', confirm: false }, required: false, check: (a) => (String(a.operation ?? '').startsWith('get') || String(a.operation ?? '').startsWith('list') ? undefined : 'not a FortiManager read') },
+          { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
+          { tool: 'run_connector_operation', args: { connector: 'fortinet-fortimanager-json-rpc' }, required: false, check: (a) => (String(a.operation ?? '').startsWith('get') || String(a.operation ?? '').startsWith('list') ? undefined : 'not a FortiManager read') },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 8 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit)\b/ });
         await (ctx.capture as any).agent('ch11-08-crosscheck', held, { expect: [/Branch1/], redact: true });
         return { plain };
@@ -666,7 +666,7 @@ const LAB_B_ALERT = 'Agent Lab Contain';
 /** Make the group hold no member for `ip` (an unblock when it does; the afterAll undo is the net for anything it misses). */
 function arrangeGroupClean(ip: string): void {
   if (!membersFor(groupMembers(), ip).length) return;
-  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'unblock_ip', config: GATE_CONFIG, params: {
+  toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'unblock_ip', config: GATE_CONFIG, params: {
     method: 'Policy Based', ip: [ip], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4',
   } });
 }
@@ -675,7 +675,7 @@ function arrangeGroupClean(ip: string): void {
 function arrangeGroupHas(ip: string): void {
   containment.add(ip);
   if (membersFor(groupMembers(), ip).length) return;
-  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'block_ip_new', config: GATE_CONFIG, params: {
+  toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'block_ip_new', config: GATE_CONFIG, params: {
     method: 'Policy Based', ip: [ip], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4', is_new: true,
   } });
 }
@@ -697,7 +697,7 @@ test.afterAll(async () => {
     const before = membersFor(groupMembers(), ip);
     console.log(`[ch11 teardown] ${GROUP} members for ${ip}: ${JSON.stringify(before)}`);
     if (before.length) {
-      toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'unblock_ip', config: GATE_CONFIG, params: {
+      toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'unblock_ip', config: GATE_CONFIG, params: {
         method: 'Policy Based', ip: [ip], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4',
       } });
     }

@@ -31,7 +31,6 @@ export function ensureDeviceInventory(o: { handover?: boolean } = {}): void {
         { name: 'criticality', type: 'picklist', picklist: 'Severity' },
         { name: 'notes', type: 'richtext' },
       ],
-      confirm: true,
     });
   }
   claimBox('module', DEVICE_MODULE);

@@ -222,7 +222,7 @@ export interface ScratchHunt { name: string; cron?: string; case_id?: string; [k
 
 /** The hunts on the box, read through the connector's own list_hunts (the same call the Monitor's hunt tab makes). */
 export function listHunts(): ScratchHunt[] {
-  const out = toolkit('run_connector_operation', { connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, operation: 'list_hunts', params: {}, confirm: true });
+  const out = toolkit('run_connector_operation', { connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, operation: 'list_hunts', params: {} });
   return (out?.data?.hunts ?? out?.hunts ?? []) as ScratchHunt[];
 }
 
@@ -233,7 +233,7 @@ export function seedHunt(ctx: StepCtx, question: string): Promise<string> {
     p = (async () => {
       const name = `Gap hunt - repeat beacons (${runToken()})`;
       toolkit('run_connector_operation', {
-        connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, operation: 'save_hunt', confirm: true,
+        connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, operation: 'save_hunt',
         params: { name, question, cron: '0 6 * * *', module: 'alerts' },
       });
       expect(listHunts().some((h) => h.name === name), 'the hunt is saved and listed').toBeTruthy();
@@ -270,7 +270,7 @@ export function seedConnectorConfig(ctx: StepCtx, baseName: string): string {
   const name = `${baseName} (${runToken()})`;
   const base = toolkit('get_default_connector_config', { connector: AGENTIC_ASSISTANT_CONNECTOR_NAME });
   const fields = Object.fromEntries(Object.entries(base ?? {}).filter(([k]) => !/key|token|secret|password/i.test(k)));
-  toolkit('setup_connector', { connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, config_name: name, fields, healthcheck: false, make_default: false, confirm: true });
+  toolkit('setup_connector', { connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, config_name: name, fields, healthcheck: false, make_default: false });
   trackOnce(ctx, FSR_CONNECTOR_CONFIG_KIND, `${AGENTIC_ASSISTANT_CONNECTOR}::${name}`, name);
   return name;
 }
@@ -352,7 +352,7 @@ const AUTONOMY_ALERT = 'Autonomy lab - beaconing to an external address';
 
 /** The autonomy policy as the connector reads it (get_autonomy_policy). */
 export function readAutonomyPolicy(): { rules?: Array<{ id?: string }>; [k: string]: unknown } | null {
-  const out = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'get_autonomy_policy', params: {}, confirm: true });
+  const out = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'get_autonomy_policy', params: {} });
   const data = out?.data ?? out;
   expect(data?.ok, `the connector reads its autonomy policy: ${JSON.stringify(data?.error ?? data).slice(0, 300)}`).toBe(true);
   return (data?.policy ?? null) as { rules?: Array<{ id?: string }> } | null;   // null: no policy saved on this box yet
@@ -395,7 +395,7 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
       // the refusal rides inside the result, so read it and fail with the connector's own words. The lab's autonomy-policy
       // verb sets reviewer_roles (idempotent); the arrange runs it here so the step does not depend on an earlier prepare.
       labSeed('autonomy-policy');
-      const set = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'set_autonomy_policy', params: { policy: enforcedBlockPolicy() }, confirm: true });
+      const set = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'set_autonomy_policy', params: { policy: enforcedBlockPolicy() } });
       const setData = set?.data ?? set;
       expect(setData?.ok, `set_autonomy_policy refused: ${JSON.stringify(setData?.error ?? setData).slice(0, 400)}`).toBe(true);
       expect((readAutonomyPolicy()?.rules ?? []).some((r) => r.id === AUTONOMY_RULE_ID), 'the enforce-mode rule is saved').toBeTruthy();
@@ -403,7 +403,7 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
         type: 'Malware', severity: 'High', source: 'Firewall', sourceIp: AUTONOMY_IP,
         description: `Hourly HTTPS beacons from web-server-01 to ${AUTONOMY_IP} since 02:00 UTC. Regular interval, low data volume, destination in a feed-flagged command-and-control range.`,
       });
-      toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: alertId }, confirm: true });
+      toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: alertId } });
       trackOnce(ctx, FSR_FORTIGATE_BLOCK_KIND, `${FGT_CONFIG}|${AUTONOMY_IP}`, AUTONOMY_IP);
       expect(await waitForFortigateBan(AUTONOMY_IP, 'present', { config: FGT_CONFIG, seconds: 300 }), 'the enforced rule blocked the address on the FortiGate').toBeTruthy();
       return alertId;

@@ -119,7 +119,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
         await approvedTurn(run, prompt, [
           { tool: 'update_record', args: { module: 'alerts' }, required: 'beacon', soft: true,
             check: (a: any) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
-          { tool: 'bulk_update_records', args: { module: 'alerts', confirm: true }, required: 'beacon', soft: true,
+          { tool: 'bulk_update_records', args: { module: 'alerts' }, required: 'beacon', soft: true,
             check: (a: any) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: /^AskUserQuestion$/ });
         await capture.agent('fsa07-01-bulk-triage', run.real);
@@ -202,13 +202,13 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       try {
         await approvedTurn(run, prompt, [
           // A new module is provisioned; one that already exists is only checked, and the page's test record is then a plain write.
-          { tool: 'provision_module', args: { module: MODULE, confirm: true }, required: 'done' },
+          { tool: 'provision_module', args: { module: MODULE }, required: 'done' },
           ...['create_record', 'upsert_record'].map((tool) => ({
             tool, args: { module: MODULE }, required: 'done',
             check: (a: any) => (a.data?.hostname === 'build-server-01' ? undefined : 'the only record this page writes is build-server-01'),
           })),
-          // get_or_create_record takes a confirm argument: the page's one test write is approved with confirm: true.
-          { tool: 'get_or_create_record', args: { module: MODULE, confirm: true }, required: 'done',
+          // The page's one test write (get_or_create_record) is approved by the client prompt; the toolkit takes no confirm.
+          { tool: 'get_or_create_record', args: { module: MODULE }, required: 'done',
             check: (a: any) => (a.data?.hostname === 'build-server-01' ? undefined : 'the only record this page writes is build-server-01') },
         ], {
           nudge: 'Yes, go ahead and publish it.',
@@ -229,7 +229,6 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
           { name: 'criticality', type: 'picklist', picklist: 'Severity' },
           { name: 'notes', type: 'richtext' },
         ],
-        confirm: true,
       });
     }
 

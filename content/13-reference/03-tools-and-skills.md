@@ -28,14 +28,14 @@ A skill is a short guide the toolkit installs into your agent (Claude Code, Code
 
 A tool is one action the agent can take on FortiSOAR. **Reads** never change anything. Every tool that changes the box goes through your agent's approval prompt; the ones marked *asks for confirm* also need an explicit confirm in the call.
 
-The toolkit has 62 tools. The first few are workflows: one call that does a whole job and proves it.
+The toolkit has 63 tools. The first few are workflows: one call that does a whole job and proves it.
 
 | Tool | What it does | Effect |
 |---|---|---|
 | `debug_playbook_run` | Explain why a playbook did or did not do what it should, with evidence, in one call | Reads |
 | `verify_write` | Read the box back after a write and report what actually changed | Reads |
 | `survey_box` | What this box has for a goal, in one call | Reads |
-| `provision_module` | Create a usable custom module in ONE call | Changes the box; asks for confirm |
+| `provision_module` | Create a usable custom module in ONE call | Changes the box |
 | `repair_playbook` | Fix a playbook from a debug_playbook_run diagnosis | Reads |
 | `investigate_alert` | Gather an alert's evidence | Reads |
 | `build_playbook` | Orient on the modules a playbook touches, then check the playbook YAML with verify_playbook and hand back the next calls (publish, then verify_write on a test record) | Reads |
@@ -47,7 +47,7 @@ The toolkit has 62 tools. The first few are workflows: one call that does a whol
 | `get_record` | Fetch a single record by reference | Reads |
 | `search_records` | Free-text search a module | Reads |
 | `find_records` | Query a module with a terse predicate instead of filter JSON | Reads |
-| `bulk_update_records` | Update MANY records in one call (one approval), instead of one update_record per record | Changes the box |
+| `bulk_update_records` | Update MANY records in one call, instead of one update_record per record | Changes the box |
 | `create_record` | Create a record in a module | Changes the box |
 | `update_record` | Update an existing record by reference | Changes the box |
 | `delete_record` | Delete a single record by reference | Changes the box; asks for confirm |
@@ -60,6 +60,7 @@ The toolkit has 62 tools. The first few are workflows: one call that does a whol
 | `healthcheck_connector` | Live-check whether a connector configuration is reachable | Reads |
 | `republish_connector` | Recycle the integrations workers onto a connector's installed code | Changes the box |
 | `run_connector_operation` | Execute one connector operation | Changes the box |
+| `find_pyfsr_method` | Find the pyfsr method for a FortiSOAR task in plain words (e.g | Reads |
 | `lookup_connector_operation` | Run one READ-ONLY connector lookup (an enrichment or query operation such as get_reputation_ip or search_events) | Reads |
 | `list_agent_sessions` | List recent FortiAI Agentic Assistant chat sessions (session_id, title, entries, timestamps), newest first | Reads |
 | `get_agent_session` | Fetch a full FortiAI Agentic Assistant chat transcript by session_id | Reads |
@@ -78,9 +79,9 @@ The toolkit has 62 tools. The first few are workflows: one call that does a whol
 | `delete_schedule` | Delete a scheduled periodic task entirely by name | Changes the box; asks for confirm |
 | `plan_use_case` | Classify a free-text operational use case to a FortiSOAR archetype and fill its parameter slots | Reads |
 | `whoami` | Identify the calling user and appliance | Reads |
-| `create_user` | Idempotently create a FortiSOAR user (looked up by email | Changes the box; asks for confirm |
+| `create_user` | Idempotently create a FortiSOAR user (looked up by email | Changes the box |
 | `list_connector_operations` | List a connector's operations LIVE from the appliance | Reads |
-| `install_connector` | Install a connector | Changes the box; asks for confirm |
+| `install_connector` | Install a connector | Changes the box |
 | `get_playbook_yaml` | Read a published playbook back as editable YAML, by name -- including one built or changed in the FortiSOAR designer | Reads |
 | `compile_playbook_yaml` | Check a playbook's YAML OFFLINE (no appliance I/O) | Reads |
 | `publish_playbook` | Compile playbook YAML and deploy it to the appliance as a named, visible collection (create-or-update in place, uuid-ownership pre-flight) | Changes the box |
@@ -88,7 +89,7 @@ The toolkit has 62 tools. The first few are workflows: one call that does a whol
 | `run_playbook` | Run an already-published playbook by name, and return its run pk and status | Changes the box |
 | `list_pending_inputs` | List the playbook inputs and approvals waiting for a person (manual input and approval steps), with the run, the input id, the assignee and the options | Reads |
 | `terminate_playbook_run` | Cancel a playbook run that is awaiting a person (or running) and will never resume, for example one whose playbook was deleted | Changes the box; asks for confirm |
-| `answer_input` | Answer a waiting manual input or approval by its input id and an option (its label or its index), which resumes the playbook | Changes the box; asks for confirm |
+| `answer_input` | Answer a waiting manual input or approval by its input id and an option (its label or its index), which resumes the playbook | Changes the box |
 | `picklists` | Picklists on the box | Reads |
 | `record_timeline` | A record's trail in one tool | Reads |
 | `validate_connector` | [low-level building block] Run the domain static gates on a connector DIRECTORY (no box) | Reads |

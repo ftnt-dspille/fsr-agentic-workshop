@@ -171,7 +171,7 @@ const ENRICH_CONNECTORS = [
   'fortinet-fortiguard-outbreak', 'whois-rdap', 'mitre-attack', 'cisa-advisory',
 ] as const;
 const enrichEntries: Allowed[] = ENRICH_CONNECTORS.map((connector) => ({
-  tool: 'run_connector_operation', args: { connector, confirm: false }, required: false,
+  tool: 'run_connector_operation', args: { connector }, required: false,
   // soft: a declined guess (an op name the agent had to guess, e.g. whois_ip or a
   // list_operations_placeholder) reaches the agent as a decline message it learns from,
   // and the turn goes on -- enrichment is optional, so guessing must not fail the step
@@ -485,7 +485,7 @@ export default chapter('11-agent-led-investigation', {
         // The page: calling a registered tool needs the student's go-ahead. Claude's own prompt asks before call_registered_mcp_tool,
         // for this server and its question tool only.
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 1), [
-          { tool: 'call_registered_mcp_tool', args: { server: 'DeepWiki', tool: 'ask_wiki_question', confirm: true }, required: true },
+          { tool: 'call_registered_mcp_tool', args: { server: 'DeepWiki', tool: 'ask_wiki_question' }, required: true },
         ], { nudge: 'Yes, go ahead and call it.', tolerateDeny: SHELL_POKES, timeoutMs: 10 * 60 * 1000, rows: 160 });
         await cap(ctx).agent('fsa10-04-registered-mcp-tool', held);
         return { screen };
@@ -668,7 +668,7 @@ export default chapter('11-agent-led-investigation', {
             { tool: 'trigger_schedule_now', args: { name: HEARTBEAT_SCHEDULE } },
             // A one-off test run of the fixed playbook (it only reads alerts, and the tool removes its copy afterwards).
             { tool: 'run_playbook_yaml', anyTarget: true, check: yamlNames(HEARTBEAT_PLAYBOOK) },
-            { tool: 'delete_schedule', args: { name: HEARTBEAT_SCHEDULE, confirm: true }, required: true },
+            { tool: 'delete_schedule', args: { name: HEARTBEAT_SCHEDULE }, required: true },
           ], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES, timeoutMs: 12 * 60 * 1000 });
           screen = run.real.term.plainScreen();
           shot = await snapOutcome(run);
@@ -785,7 +785,7 @@ export default chapter('11-agent-led-investigation', {
         let screen: string;
         try {
           await approvedTurn(run, promptFor(CHAPTER, LABS, 10), [
-            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke', confirm: false }, check: onReadOnlyJoke },
+            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke' }, check: onReadOnlyJoke },
             { tool: 'publish_playbook', anyTarget: true, check: yamlNames(JOKE_PLAYBOOK) },
             { tool: 'run_playbook_yaml', anyTarget: true, check: onJokeYaml },
             alertNamed(JOKE_PREFIX),
@@ -836,11 +836,11 @@ export default chapter('11-agent-led-investigation', {
         let screen: string;
         try {
           await approvedTurn(run, promptFor(CHAPTER, LABS, 11), [
-            { tool: 'setup_connector', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
-            { tool: 'update_connector_configuration', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
-            { tool: 'upsert_connector_configuration', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
-            { tool: 'create_connector_configuration', args: { confirm: true, connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
-            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke', confirm: false }, check: onReadOnlyJoke },
+            { tool: 'setup_connector', args: { connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
+            { tool: 'update_connector_configuration', args: { connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
+            { tool: 'upsert_connector_configuration', args: { connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
+            { tool: 'create_connector_configuration', args: { connector: JOKE_CONNECTOR }, check: onConnector(JOKE_CONNECTOR) },
+            { tool: 'run_connector_operation', args: { connector: JOKE_CONNECTOR, operation: 'get_joke' }, check: onReadOnlyJoke },
             { tool: 'publish_playbook', anyTarget: true, check: yamlNames(JOKE_PLAYBOOK) },
             { tool: 'run_playbook_yaml', anyTarget: true, check: onJokeYaml },
             alertNamed(JOKE_PREFIX),
@@ -879,7 +879,7 @@ export default chapter('11-agent-led-investigation', {
         let screen: string;
         try {
           await approvedTurn(run, promptFor(CHAPTER, LABS, 12), [
-            { tool: 'provision_module', args: { confirm: true, module: REVIEW_MODULE }, check: aboutReviews },
+            { tool: 'provision_module', args: { module: REVIEW_MODULE }, check: aboutReviews },
             { tool: 'publish_playbook', anyTarget: true, check: yamlNames(REVIEW_PLAYBOOK) },
             { tool: 'run_playbook_yaml', anyTarget: true, check: onReviewYaml },
             { tool: 'create_record', args: { module: REVIEW_MODULE }, check: aboutReviews },
@@ -924,7 +924,7 @@ export default chapter('11-agent-led-investigation', {
             { tool: 'run_playbook_yaml', anyTarget: true, check: onReviewYaml },
             { tool: 'create_record', args: { module: REVIEW_MODULE }, check: aboutReviews },
             { tool: 'update_record', args: { module: REVIEW_MODULE }, check: aboutReviews },
-            { tool: 'provision_module', args: { confirm: true, module: REVIEW_MODULE }, check: aboutReviews },
+            { tool: 'provision_module', args: { module: REVIEW_MODULE }, check: aboutReviews },
           ], { nudge: 'Yes, go ahead.', tolerateDeny: ASK_POKES, timeoutMs: 20 * 60 * 1000 });
           screen = run.real.term.plainScreen();
           shot = await snapOutcome(run);
@@ -960,7 +960,7 @@ export default chapter('11-agent-led-investigation', {
         // Each write is asked by Claude's own prompt; the page's alert is raised by the playbook, so no alert write is declared.
         const recordIn = (tool: string): Allowed => ({ tool, args: { module: LOST_MODULE }, required: 'record' });
         const { held, plain: screen } = await claimAfter(async () => approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 14), [
-          { tool: 'provision_module', args: { module: LOST_MODULE, confirm: true }, required: 'module' },
+          { tool: 'provision_module', args: { module: LOST_MODULE }, required: 'module' },
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(LOST_PLAYBOOK) },
           recordIn('create_record'), recordIn('upsert_record'), recordIn('get_or_create_record'),
         ], { tolerateDeny: SHELL_POKES, timeoutMs: 30 * 60 * 1000, rows: 160 }), () => {

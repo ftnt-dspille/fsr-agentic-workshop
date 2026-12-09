@@ -37,7 +37,7 @@ const OBSERVE = process.env.DOCUBOT_OBSERVE === '1';
 /** One call a step lets the agent make, and approves when it is asked. */
 export interface Allowed {
   tool: string;
-  /** Arguments the call must carry (deep equality per declared key). A confirm tool states `confirm: true`. */
+  /** Arguments the call must carry (deep equality per declared key). (toolkit 0.4.30+ takes no confirm argument: the client prompt is the gate.) */
   args?: Expect['args'];
   /** The tool acts on the one box the server is configured for and has no argument naming a narrower target. */
   anyTarget?: true;

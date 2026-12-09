@@ -56,7 +56,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
         // As chapter.spec.ts: three cases (two open), so the agent has cases to count and no reason to make its own.
         ownedDeleteRecords('incidents', 'name', OPEN_CASE, { prefix: true });
         for (const [n, status] of [[1, 'Open'], [2, 'In Progress'], [3, 'Resolved']] as const) {
-          toolkit('create_record', { module: 'incidents', data: { name: `${OPEN_CASE} ${n}`, status }, confirm: true });
+          toolkit('create_record', { module: 'incidents', data: { name: `${OPEN_CASE} ${n}`, status } });
         }
         claimRecords('incidents', 'name', OPEN_CASE, { prefix: true });
         const before = soc.installedWidgets();

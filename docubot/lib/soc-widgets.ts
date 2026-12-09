@@ -50,7 +50,7 @@ export const tilesOf = (dashboard: string): Tile[] => {
 export const buildAllowed = (dashboard: string): Allowed[] => [
   { tool: 'scaffold_widget', args: {}, anyTarget: true },
   { tool: 'bump_widget', args: {}, anyTarget: true },
-  { tool: 'deploy_widget', args: { confirm: true }, anyTarget: true, required: 'widget' },
+  { tool: 'deploy_widget', args: {}, anyTarget: true, required: 'widget' },
   // The dashboard is made either way: place_widget creates it, or create_dashboard with the tile in its rows.
   { tool: 'place_widget', args: { dashboard }, required: 'dashboard' },
   { tool: 'create_dashboard', args: { name: dashboard }, required: 'dashboard' },
@@ -62,7 +62,7 @@ export const buildAllowed = (dashboard: string): Allowed[] => [
   { tool: 'create_dashboard', args: {}, anyTarget: true, soft: true, check: onlyDashboard(dashboard, 'name') },
   // Replacing its own dashboard (a render check failed, so it deletes the one it made and builds it again): the dashboard by
   // UUID or name is allowed only when its name is this step's own. Any other dashboard is declined, and the decline teaches.
-  { tool: 'delete_dashboard', args: { confirm: true }, anyTarget: true, soft: true, check: ownDashboardOnly(dashboard) },
+  { tool: 'delete_dashboard', args: {}, anyTarget: true, soft: true, check: ownDashboardOnly(dashboard) },
 ];
 
 /** A placement check: the dashboard the call names (`key`: `dashboard` for place_widget, `name` for create_dashboard) must be `dashboard`. */
@@ -212,7 +212,7 @@ export function removeChapterDashboards(): void {
   // The Open Work dashboard is this chapter's too (step 13 makes it): its tile holds a ledger widget, so it goes first.
   const names = [SEVERITY_DASH, OVERVIEW_DASH, TRIAGE_DASH, OPEN_WORK];
   for (const dashboard of names) {
-    try { toolkit('delete_dashboard', { dashboard, confirm: true }); } catch { /* absent already */ }
+    try { toolkit('delete_dashboard', { dashboard }); } catch { /* absent already */ }
   }
   const left = names.filter((n) => { try { toolkit('get_dashboard', { dashboard: n }); return true; } catch { return false; } });
   if (left.length) throw new Error(`dashboard teardown: still present after delete: ${left.join(', ')}`);
@@ -258,7 +258,7 @@ function fieldRejected(module: string, field: string): boolean {
 export function seedBrokenTile(scratch: { track(ref: { kind: string; id: string; label?: string }): void } | undefined, kind: string): void {
   const source = tilesOf(OPEN_WORK).find((t) => t.type.startsWith('openWorkCount') && Array.isArray((t.settings.sources)));
   if (!source) throw new Error(`${OPEN_WORK} has no open-work tile with saved sources: the build page (01) must pass before this seed can run`);
-  try { toolkit('delete_dashboard', { dashboard: TRIAGE_DASH, confirm: true }); } catch { /* absent already */ }
+  try { toolkit('delete_dashboard', { dashboard: TRIAGE_DASH }); } catch { /* absent already */ }
   const config = JSON.parse(JSON.stringify(source.settings)) as { wid?: string; sources: Array<{ module: string; query: { filters: Array<{ field: string }> } }> };
   delete config.wid;
   for (const src of config.sources) {
@@ -266,7 +266,7 @@ export function seedBrokenTile(scratch: { track(ref: { kind: string; id: string;
     for (const f of src.query.filters) if (f.field === OPEN_WORK_FIELD) f.field = OPEN_WORK_BROKEN_FIELD;
   }
   const [name, version] = [source.type.replace(/-\d+\.\d+\.\d+$/, ''), (source.type.match(/-(\d+\.\d+\.\d+)$/) ?? [])[1]];
-  const placed = toolkit('place_widget', { dashboard: TRIAGE_DASH, widget: name, version, title: 'Open work (triage)', config, confirm: true });
+  const placed = toolkit('place_widget', { dashboard: TRIAGE_DASH, widget: name, version, title: 'Open work (triage)', config });
   scratch?.track({ kind, id: String(placed.uuid), label: TRIAGE_DASH });
   // Read back: the saved filter must name the broken field, and the box must reject it.
   const seeded = tilesOf(TRIAGE_DASH).find((t) => JSON.stringify(t.settings).includes(`"${OPEN_WORK_BROKEN_FIELD}"`));
@@ -332,7 +332,7 @@ export function clearForStep(dashboards: string[], widgetNames: string[]): void 
     const uuid = dashboardUuid(dashboard);
     if (!uuid) continue;
     if (!mine.has(uuid)) throw new Error(`a dashboard named "${dashboard}" is on the box and no run created it: rename or remove it by hand; the run never deletes it`);
-    toolkit('delete_dashboard', { dashboard, confirm: true });
+    toolkit('delete_dashboard', { dashboard });
   }
   const uuids = installedWidgets().filter((w) => widgetNames.includes(w.name)).map((w) => w.uuid);
   if (uuids.length) execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', WIDGET_PY, 'remove', ...uuids], { encoding: 'utf8', env: pyfsrEnv(), timeout: 120_000 });

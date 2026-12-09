@@ -199,7 +199,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // The install is ONE toolkit call on the connector folder (install_connector packs it); the shell may only look at the folder.
     const { held } = await approvedTurnOnce(page, prompt, [
       {
-        tool: 'install_connector', args: { confirm: true }, anyTarget: true, required: true,
+        tool: 'install_connector', args: {}, anyTarget: true, required: true,
         check: (a) => (`${a.path ?? ''}`.replace(/\/+$/, '').endsWith(DADJOKE) ? undefined : `the install is not the ${DADJOKE} folder (path ${a.path ?? '-'}, name ${a.name ?? '-'})`),
       },
       ...configTools(DADJOKE),
@@ -271,7 +271,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     const run = hubRun = await startClaude(page, { bash: { segments: READ_LOOK } });
     // Claude's own prompt asks before install_connector runs; only this connector, by name. The agent may preview first and
     // ask in chat (the toolkit cannot list Content Hub versions), so a go-ahead reply is sent if the turn ends before the call.
-    await approvedTurn(run, prompt, [{ tool: 'install_connector', args: { name: HUB, confirm: true }, required: true }], {
+    await approvedTurn(run, prompt, [{ tool: 'install_connector', args: { name: HUB }, required: true }], {
       nudge: 'Yes, go ahead and install the latest version.',
     });
     const held = await snapFrom(run, prompt);
@@ -333,7 +333,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
         tool: 'setup_connector', args: { connector: 'virustotal' }, anyTarget: true, confirmGatesOtherAction: true, required: true,
         check: (a) => (JSON.stringify(a).includes(key) ? 'the call carries the key itself, not an env reference' : undefined),
       },
-      { tool: 'install_connector', args: { confirm: true }, anyTarget: true, check: (a) => (a.name === 'virustotal' ? undefined : 'the install is not virustotal') },
+      { tool: 'install_connector', args: {}, anyTarget: true, check: (a) => (a.name === 'virustotal' ? undefined : 'the install is not virustotal') },
     ], { nudge: 'Yes, go ahead and install it if it is missing.', mcpEnv: { FSR_SECRET_VIRUSTOTAL__API_KEY: key } });
     // The point of the page: the key never reaches the chat.
     expect(screen.includes(key), 'the API key appeared on the agent screen').toBe(false);

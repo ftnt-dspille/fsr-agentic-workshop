@@ -424,7 +424,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         // TODO(ledger): the Block IP step's feed records have no ledger kind, so this reset deletes by value (uuid per record),
         // claimed or not. The documentation-range IP is the only thing it matches; move it to the ledger before a shared box.
         for (const f of rows(toolkit('find_records', { module: 'threat_intel_feeds', where: `value=${IP}` }))) {
-          toolkit('delete_record', { module: 'threat_intel_feeds', ref: f.uuid ?? f['@id'], confirm: true });
+          toolkit('delete_record', { module: 'threat_intel_feeds', ref: f.uuid ?? f['@id'] });
         }
         expect(blocked(), `${IP} is still on the block list after the reset`).toBe(false);
         await app.newChat();

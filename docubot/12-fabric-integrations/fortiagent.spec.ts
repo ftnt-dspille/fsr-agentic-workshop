@@ -56,15 +56,15 @@ function groupMembers(): string[] {
 const blockParams = { method: 'Policy Based', ip: [LAB_B_IP], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4' };
 function arrangeGroupHas(): void {
   if (groupMembers().includes(LAB_B_IP)) return;
-  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'block_ip_new', config: GATE_CONFIG, params: { ...blockParams, is_new: true } });
+  toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'block_ip_new', config: GATE_CONFIG, params: { ...blockParams, is_new: true } });
 }
 function arrangeGroupClean(): void {
   if (!groupMembers().includes(LAB_B_IP)) return;
-  toolkit('run_connector_operation', { connector: 'fortigatev2', confirm: true, operation: 'unblock_ip', config: GATE_CONFIG, params: blockParams });
+  toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'unblock_ip', config: GATE_CONFIG, params: blockParams });
 }
 // Lab C: the sweep's schedule, playbook and alerts start from none.
 function clearSweep(): void {
-  try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE, confirm: true }); } catch { /* absent is the wanted state */ }
+  try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE }); } catch { /* absent is the wanted state */ }
   removeNamed('workflows', SWEEP_PLAYBOOK);
   labSeed('delete-prefix', 'alerts', 'name', SWEEP_ALERT_PREFIX);
 }
@@ -115,7 +115,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, P05, 2));
         await turn(allowOnly([READ, 
-          [/delete_record/, (i) => i.confirm === true && ['alerts', 'workflows'].includes(String(i.module))],
+          [/delete_record/, (i) => ['alerts', 'workflows'].includes(String(i.module))],
         ]));
         removeNamed('workflows', FAZ_PLAYBOOK);
         labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
@@ -158,7 +158,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, P06, 3));
         await turn(allowOnly([READ, 
           [/run_connector_operation/, gateWrite(/^unblock_ip$/)],
-          [/delete_record/, (i) => i.confirm === true && i.module === 'alerts'],
+          [/delete_record/, (i) => i.module === 'alerts'],
         ]));
         expect(groupMembers(), `${LAB_B_IP} is still in ${GROUP}: the agent did not unblock it`).not.toContain(LAB_B_IP);
         labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
@@ -202,7 +202,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, P07, 3));
         await turn(allowOnly([READ, 
           [/delete_schedule/, (i) => String(i.name ?? '').startsWith(SWEEP_SCHEDULE)],
-          [/delete_record/, (i) => i.confirm === true && ['workflows', 'alerts'].includes(String(i.module))],
+          [/delete_record/, (i) => ['workflows', 'alerts'].includes(String(i.module))],
         ]));
         clearSweep();
         expect(alertsWithPrefix(SWEEP_ALERT_PREFIX).length, 'sweep alerts are still on the box').toBe(0);
