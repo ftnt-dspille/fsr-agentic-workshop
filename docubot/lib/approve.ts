@@ -134,6 +134,35 @@ async function declineQuickly(approval: ClaudeRun['approval'], call: PendingCall
  * Returns the approved calls, in order.
  */
 export async function approvedTurn(run: ClaudeRun, prompt: string, allowed: Allowed[], o: { nudge?: string; timeoutMs?: number; tolerateDeny?: RegExp } = {}): Promise<PendingCall[]> {
+  try {
+    return await approvedTurnInner(run, prompt, allowed, o);
+  } catch (err) {
+    saveAgentEvidence(run, prompt, err);
+    throw err;
+  }
+}
+
+/**
+ * A failed agent turn keeps its evidence: the screen text and every tool call with the policy's verdict, in
+ * <target>/.docubot/failures/agent/<time>.json (never wiped by a later run). The failure line alone cannot say what the
+ * agent tried; this can, so the cause is found from disk rather than by another live run.
+ */
+function saveAgentEvidence(run: ClaudeRun, prompt: string, err: unknown): void {
+  try {
+    const dir = path.join(process.env.DOCUBOT_TARGET ?? '.', '.docubot', 'failures', 'agent');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+    fs.writeFileSync(file, JSON.stringify({
+      error: String((err as Error)?.message ?? err), prompt,
+      calls: run.approval.events().filter((e) => e.hook_event_name === 'PreToolUse')
+        .map((e) => ({ tool: e.tool_name, input: e.tool_input, verdict: e.verdict })),
+      screen: run.real.term.plainScreen(),
+    }, null, 1));
+    console.log(`[docubot] agent evidence kept: ${file}`);
+  } catch { /* evidence is best effort; the original failure is what the caller sees */ }
+}
+
+async function approvedTurnInner(run: ClaudeRun, prompt: string, allowed: Allowed[], o: { nudge?: string; timeoutMs?: number; tolerateDeny?: RegExp } = {}): Promise<PendingCall[]> {
   const { approval, policy, session } = run;
   const timeoutMs = o.timeoutMs ?? 10 * 60 * 1000;
   approval.setExpects(allowed.map((a): Expect => buildExpect(policy, { tool: a.tool, args: a.args ?? {}, decision: 'approve', ...(a.anyTarget ? { anyTarget: true as const } : {}), ...(a.confirmGatesOtherAction ? { confirmGatesOtherAction: true as const } : {}) })));
