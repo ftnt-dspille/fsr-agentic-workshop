@@ -18,6 +18,8 @@ CLI = ROOT / ".page-venv" / "bin" / "fsr-agentic-toolkit"
 OUT = ROOT / "content" / "13-reference" / "03-tools-and-skills.md"
 
 TIER = {"1": "Reads", "2": "Changes the box", "3": "Changes the box; asks for confirm"}
+# Tools whose only write is a folder on your own machine (the toolkit marks them as writes so clients ask first).
+LOCAL_WRITE = {"scaffold_connector", "scaffold_widget", "bump_widget"}
 
 
 def run(*args: str) -> str:
@@ -85,7 +87,7 @@ def main() -> int:
         "",
         "| Tool | What it does | Effect |",
         "|---|---|---|",
-        *[f"| `{n}` | {d} | {TIER.get(tier, tier)} |" for n, tier, d in t],
+        *[f"| `{n}` | {d} | {'Writes files on your machine' if n in LOCAL_WRITE else TIER.get(tier, tier)} |" for n, tier, d in t],
         "",
         "To see the same list on your laptop, with each tool's arguments, run `fsr-agentic-toolkit tools`. "
         "`fsr-agentic-toolkit skills` lists the skills.",

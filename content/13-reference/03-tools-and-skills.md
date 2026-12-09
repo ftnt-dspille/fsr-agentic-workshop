@@ -92,6 +92,6 @@ The toolkit has 61 tools. The first few are workflows: one call that does a whol
 | `record_timeline` | A record's trail in one tool | Reads |
 | `validate_connector` | [low-level building block] Run the domain static gates on a connector DIRECTORY (no box) | Reads |
 | `scan_connector_code` | [low-level building block] Scan a connector's operations.py for security and robustness problems (missing error handling, disabled TLS verification, and the like), reading the code only -- no box and nothing is executed | Reads |
-| `scaffold_connector` | Start a new connector | Changes the box |
+| `scaffold_connector` | Start a new connector | Writes files on your machine |
 
 To see the same list on your laptop, with each tool's arguments, run `fsr-agentic-toolkit tools`. `fsr-agentic-toolkit skills` lists the skills.
