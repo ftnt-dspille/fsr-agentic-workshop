@@ -46,7 +46,7 @@ Send the same prompt in FortiAgent. It asks with an approval card before it crea
 {{% /tab %}}
 {{% /tabs %}}
 
-The playbook from chapter 8 tags the alert within seconds. That is expected. It is the first entry in the alert's history.
+The alert starts with only its creation in its history. The chapter 8 playbook does not touch it: that playbook only picks up alerts whose name starts with "Suspicious login".
 
 ## 2. Run the investigation
 
