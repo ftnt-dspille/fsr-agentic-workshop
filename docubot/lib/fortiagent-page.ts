@@ -174,6 +174,6 @@ export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown
     // Record ids (UUIDs) stay readable: they are lab data, not secrets.
     // `maskIps` (the fabric chapter): every IPv4 address is masked too, so a lab or a scan source never shows in a picture.
     const maskText = [EMAIL_MASK, ...(o.maskIps ? [IPV4_MASK] : [])];
-    return app.withFullConversation(() => capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'], maskText }));
+    return app.withFullConversation((part) => capture.shot(app.page, part ? `${id}-part${part}` : id, { showAs, scrubSkip: ['date-or-time'], maskText }));
   };
 }

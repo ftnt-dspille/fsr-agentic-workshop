@@ -243,7 +243,8 @@ def run(quiet: bool, strict: bool = False) -> int:
             findings.append(Finding("error", "capture-pending", mk.path, mk.line,
                                     f"capture '{ident}' is still pending: {pending_reasons[ident] or 'no reason'}"))
             continue
-        if png.exists() or ident in pending:
+        # A shot too tall for one picture is published as <id>-part1.png ... (the image hook shows them as a carousel).
+        if png.exists() or (mk.path.parent / f"{ident}-part1.png").exists() or ident in pending:
             continue
         findings.append(Finding("error", "capture-missing", mk.path, mk.line,
                                 f"capture '{ident}' has no {ident}.png beside the page "

@@ -1,0 +1,11 @@
+{{- /* A picture whose shot split into parts (<id>-part1.png ...) and has no <id>.png renders as a chat carousel, so a re-take that splits needs no page edit. */ -}}
+{{- $u := urls.Parse .Destination -}}
+{{- $stem := strings.TrimSuffix ".png" (path.Base $u.Path) -}}
+{{- $dir := path.Join "content" .Page.File.Dir -}}
+{{- if and (strings.HasSuffix $u.Path ".png") (not (fileExists (path.Join $dir (path.Base $u.Path)))) (fileExists (path.Join $dir (printf "%s-part1.png" $stem))) -}}
+{{- $h := $u.Query.Get "height" | default "600px" -}}
+{{- partial "carousel.html" (dict "page" .Page "name" $stem "parts" $stem "width" "auto" "height" $h "autoplay" "false") -}}
+{{- else -}}
+{{- $id := "" }}
+{{- partial "shortcodes/image.html" (dict "page" .Page "url" .Destination "title" .Title "alt" .Text "id" $id "attributes" .Attributes) }}
+{{- end -}}
