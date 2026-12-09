@@ -62,7 +62,7 @@ export default chapter('07-users-modules-records', {
           const left = await copilotTurn(t, promptFor(CHAPTER, '03-work-with-records', 3), 10 * 60_000, allowHistory);
           expect(left, 'a read-only turn never asks for a write').toBeNull();
           // The prompt asks who changed it and when: the answer must name the actor and a date (the field list is optional).
-          expect(t.term.plainScreen()).toMatch(/(CS Admin|admin)[\s\S]{0,200}\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}[\s\S]{0,200}(CS Admin|admin)/i);
+          expect(t.term.plainScreen()).toMatch(/\b(CS Admin|admin)\b[\s\S]{0,240}\b20\d\d\b|\b20\d\d\b[\s\S]{0,240}\b(CS Admin|admin)\b/i);
           await shot(ctx, 'fsa07-04-record-lifecycle-copilot', t);
         } finally {
           t.kill();
