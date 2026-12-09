@@ -55,6 +55,24 @@ function phase<T>(log: (m: string) => void, name: string, limitMs: number, fn: (
   return out;
 }
 
+/**
+ * Remove FortiAgent memory entries that name a lab address, a host or an e-mail address. The agent saves what it learns
+ * (a box's host, an operator's address) and repeats it in later answers, where a picture would show it: scrubbed before
+ * every spec, so no turn starts with it. Other memories stay. Returns how many entries went.
+ */
+function scrubFortiagentMemory(runtime: string): number {
+  const job = `const rt=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));
+const base='http://'+rt.host+':'+rt.port+'/v1';const h={Authorization:'Bearer '+rt.token,'Content-Type':'application/json'};
+const bad=/\\b10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b|\\b(?:\\d{1,3}\\.){3}\\d{1,3}:\\d{2,5}\\b|[\\w.+-]+@[\\w-]+\\.[\\w.]+|\\b[\\w-]+\\.(?:fortidemo|fortilab|forticloud|fortinet)\\.[a-z]+\\b|:\\d{4,5}\\b/i;
+(async()=>{const m=await (await fetch(base+'/memory',{headers:h,signal:AbortSignal.timeout(10000)})).json();let gone=0;
+for(const t of ['memory','user']){const e=(m[t]&&m[t].entries)||[];const txt=(x)=>typeof x==='string'?x:String(x&&x.text||'');const keep=e.filter(x=>!bad.test(txt(x)));
+if(keep.length!==e.length){gone+=e.length-keep.length;const r=await fetch(base+'/memory/'+t,{method:'PUT',headers:h,body:JSON.stringify({entries:keep.map(txt)}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error(t+' PUT '+r.status+' '+(await r.text()).slice(0,200));}}
+console.log(gone);})().catch(e=>{console.error(String(e));process.exit(1)})`;
+  const r = spawnSync(process.execPath, ['-e', job, runtime], { encoding: 'utf8', timeout: 30_000 });
+  if (r.status !== 0) throw new Error(`FortiAgent memory scrub failed: ${(r.stderr || '').slice(-300)}`);
+  return Number(r.stdout.trim()) || 0;
+}
+
 export function prepareFortiagent(log: (m: string) => void): string {
   const bin = pageToolkitBin();
   const runtime = path.join(os.homedir(), 'Library', 'Application Support', 'ftnt-ai-agent-harness', 'engine', 'runtime.json');
@@ -67,6 +85,8 @@ export function prepareFortiagent(log: (m: string) => void): string {
     while (!engineHealthy(runtime) && Date.now() < until) spawnSync('sleep', ['2']); // deliberate: poll the engine's health
     expect(engineHealthy(runtime), 'FortiAgent engine did not answer within 120 s of launching the app').toBe(true);
   });
+  const scrubbed = phase(log, 'memory scrub', 10_000, () => scrubFortiagentMemory(runtime));
+  if (scrubbed) log(`preflight: removed ${scrubbed} FortiAgent memory entr${scrubbed === 1 ? 'y' : 'ies'} naming a host, lab address or e-mail`);
   // Idempotent: a skill already filed by this toolkit version costs one read (0.1 s live); a full install is about 5 s.
   // The engine can be slow to answer right after launch ("engine GET /skills: TimeoutError after 20.0s; retrying"): a timed-out
   // install is not a refusal, so it is tried again (twice more at most). Any other failure stays fatal at once.
