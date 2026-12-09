@@ -6,31 +6,9 @@ aliases: [/11-agent-led-investigation/04-dashboard-widget/]
 description: "The agent builds a custom FortiSOAR widget, installs it, puts it on a new dashboard and checks the number on the real page. Works with FortiAgent and Claude Code."
 fsa10_13_dashboard_widget:
   - image: fsa10-13-dashboard-widget-part1.png
-    caption: "Part 1 of 13"
+    caption: "Part 1 of 2"
   - image: fsa10-13-dashboard-widget-part2.png
-    caption: "Part 2 of 13"
-  - image: fsa10-13-dashboard-widget-part3.png
-    caption: "Part 3 of 13"
-  - image: fsa10-13-dashboard-widget-part4.png
-    caption: "Part 4 of 13"
-  - image: fsa10-13-dashboard-widget-part5.png
-    caption: "Part 5 of 13"
-  - image: fsa10-13-dashboard-widget-part6.png
-    caption: "Part 6 of 13"
-  - image: fsa10-13-dashboard-widget-part7.png
-    caption: "Part 7 of 13"
-  - image: fsa10-13-dashboard-widget-part8.png
-    caption: "Part 8 of 13"
-  - image: fsa10-13-dashboard-widget-part9.png
-    caption: "Part 9 of 13"
-  - image: fsa10-13-dashboard-widget-part10.png
-    caption: "Part 10 of 13"
-  - image: fsa10-13-dashboard-widget-part11.png
-    caption: "Part 11 of 13"
-  - image: fsa10-13-dashboard-widget-part12.png
-    caption: "Part 12 of 13"
-  - image: fsa10-13-dashboard-widget-part13.png
-    caption: "Part 13 of 13"
+    caption: "Part 2 of 2"
 ---
 
 A SOC manager asks for a number the built-in widgets cannot give: open work across more than one module, added together. The agent builds a custom widget, installs it, puts it on a new dashboard and checks it in the real page, not only in its tests.
