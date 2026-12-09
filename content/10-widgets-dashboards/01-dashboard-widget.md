@@ -77,17 +77,6 @@ The prompt says what "open" means for incidents, because incidents have no **Clo
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-13-dashboard-widget-part1 -->
 <!-- capture: fsa10-13-dashboard-widget-part2 -->
-<!-- capture: fsa10-13-dashboard-widget-part3 -->
-<!-- capture: fsa10-13-dashboard-widget-part4 -->
-<!-- capture: fsa10-13-dashboard-widget-part5 -->
-<!-- capture: fsa10-13-dashboard-widget-part6 -->
-<!-- capture: fsa10-13-dashboard-widget-part7 -->
-<!-- capture: fsa10-13-dashboard-widget-part8 -->
-<!-- capture: fsa10-13-dashboard-widget-part9 -->
-<!-- capture: fsa10-13-dashboard-widget-part10 -->
-<!-- capture: fsa10-13-dashboard-widget-part11 -->
-<!-- capture: fsa10-13-dashboard-widget-part12 -->
-<!-- capture: fsa10-13-dashboard-widget-part13 -->
 {{< carousel name="fsa10_13_dashboard_widget" autoplay="false" height="600px" >}}
 
 {{% /tab %}}
