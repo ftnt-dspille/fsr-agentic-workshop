@@ -53,10 +53,10 @@ const PIPE = String.raw`(?: \| (?:head|tail|wc|grep|sort|uniq|cat)(?: -[a-zA-Z]+
 // A look at the folder, in any shape the agent writes it: a read-only command (ls, cat, head, tail, wc, grep, find, file,
 // stat, tree, tar listing) with any arguments that hold no redirect, variable, command substitution or absolute/home/parent
 // path, and a find that never acts (-exec, -execdir, -ok, -delete, -fprint*). A cd into the lab or connector folder.
-const SAFE_ARG = String.raw`(?:'[^']*'|"[^"$\x60\\]*"|(?!/|~|\.\.)[^\s'"$\x60<>&|;()\\]+|\.\./\.claude/skills(?:/[\w.*-]+)*/?)`;   // the lab's own skills folder, read from the connector folder
+const SAFE_ARG = String.raw`(?:'[^']*'|"(?:[^"$\x60\\]|\\\|)*"|(?!/|~|\.\.)[^\s'"$\x60<>&|;()\\]+|\.\./\.claude/skills(?:/[\w.*-]+)*/?)`;   // the lab's own skills folder, read from the connector folder
 const READ_LOOK = [
   String.raw`cd (?:/[\w./-]*/)?agent-lab(?:/${DADJOKE})?/?`,
-  String.raw`(?:ls|cat|head|tail|wc|grep|file|stat|tree|tar t[vz]*f)(?: ${SAFE_ARG})*(?: 2>&1| 2>/dev/null)?`,
+  String.raw`(?:ls|cat|head|tail|wc|grep|file|stat|tree|which|tar t[vz]*f)(?: ${SAFE_ARG})*(?: 2>&1| 2>/dev/null)?`,
   String.raw`find(?![^|&;]*-(?:exec|execdir|ok|okdir|delete|fprint|fprintf|fls)\b)(?: ${SAFE_ARG})*(?: 2>&1| 2>/dev/null)?`,
   String.raw`(?:head|tail|wc|grep|sort|uniq)(?: ${SAFE_ARG})*`,
 ];
@@ -265,7 +265,8 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     labSeed('reset-connector', HUB);
     expect(hubInstalled(), `${HUB} is still installed after the reset`).toBe(false);
     const prompt = promptFor('09-connectors', '01b-install-from-content-hub', 1);
-    const run = hubRun = await startClaude(page);
+    // An agent may look around its folder first (ls, which, grep): reading only, so the read-only shapes are allowed.
+    const run = hubRun = await startClaude(page, { bash: { segments: READ_LOOK } });
     // Claude's own prompt asks before install_connector runs; only this connector, by name. The agent may preview first and
     // ask in chat (the toolkit cannot list Content Hub versions), so a go-ahead reply is sent if the turn ends before the call.
     await approvedTurn(run, prompt, [{ tool: 'install_connector', args: { name: HUB, confirm: true }, required: true }], {
