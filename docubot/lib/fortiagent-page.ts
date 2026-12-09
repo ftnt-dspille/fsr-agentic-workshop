@@ -10,6 +10,7 @@ import { expect } from 'docubot';
 import { FortiagentApp, type ApprovalSheet } from 'docubot/agents';
 import { boxHost, boxIdentity, toolkitVenvMasks } from 'docubot/products/fortisoar';
 import './pageToolkit';
+import { toolkitReadTools } from './toolkit-reads';
 
 // Every FortiAgent spec leaves the app open for the next one (see finishFortiagent); FORTIAGENT_QUIT_AFTER=1 opts out.
 if (process.env.FORTIAGENT_QUIT_AFTER !== '1') process.env.FORTIAGENT_KEEP_OPEN ??= '1';
@@ -140,8 +141,11 @@ export async function finishFortiagent(): Promise<void> {
 }
 
 /** The step's own writes, and nothing else: tool name plus a check on the engine's real input. */
+// A read (the toolkit marks it readOnlyHint) is always approved: a step lists only the writes it allows.
 export const allowOnly = (rules: Array<[RegExp, (i: Record<string, any>) => boolean]>) =>
-  (s: ApprovalSheet, input?: Record<string, unknown>) => rules.some(([tool, ok]) => tool.test(s.tool) && !!input && ok(input as Record<string, any>));
+  (s: ApprovalSheet, input?: Record<string, unknown>) => isToolkitRead(s.tool)
+    || rules.some(([tool, ok]) => tool.test(s.tool) && !!input && ok(input as Record<string, any>));
+const isToolkitRead = (tool: string) => toolkitReadTools().has(tool.replace(/^.*__/, ''));
 
 /** A question card: take the option the agent marks (Recommended); anything else is declined by the driver's policy. */
 export const recommended = async (q: { options: { label: string }[] }) =>

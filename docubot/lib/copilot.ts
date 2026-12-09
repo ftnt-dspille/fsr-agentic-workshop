@@ -12,6 +12,7 @@ import { env } from 'docubot';
 import * as fs from 'fs';
 import * as path from 'path';
 import { AGENT_CWD } from './agentlab';
+import { toolkitReadTools } from './toolkit-reads';
 
 export const COPILOT_HOME = path.join(env.value('DOCUBOT_TARGET', process.cwd()), '.agent-lab', 'copilot-home');
 /** Copilot's per-tool approval box. */
@@ -21,12 +22,8 @@ const TRUST = /Do you trust the files in this folder\?/;
 /** A turn still running: the footer offers ctrl+c to interrupt it. */
 const RUNNING = /ctrl\+c interrupt/;
 /** FortiSOAR tools that change nothing: the driver approves these on its own. Anything else stops the turn loop. */
-export const COPILOT_READS = new Set([
-  'whoami', 'list_instances', 'list_modules', 'describe_module', 'list_connectors', 'list_connector_operations',
-  'lookup_connector_operation', 'search_records', 'find_records', 'get_record', 'picklists', 'survey_box',
-  'list_related_records', 'record_timeline', 'list_playbook_runs', 'get_playbook_run', 'get_playbook_yaml',
-  'list_ai_config', 'list_agent_sessions', 'list_pending_inputs', 'playbook_yaml_reference', 'healthcheck_connector',
-]);
+/** Reads are approved by the toolkit's own readOnlyHint (toolkit-reads.ts), never by a hand-kept list. */
+export const COPILOT_READS = { has: (tool: string) => toolkitReadTools().has(tool) };
 
 /** The student's mcp-config.json: the box server from the run's .mcp.json, in Copilot's form (type local, all tools). */
 function writeStudentConfig(): void {

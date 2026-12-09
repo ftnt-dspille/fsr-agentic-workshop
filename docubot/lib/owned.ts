@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { env } from 'docubot';
-import { labSeed } from 'docubot/products/fortisoar';
+import { labSeed, pyfsrEnv } from 'docubot/products/fortisoar';
 
 export type OwnedKind = 'alert' | 'workflow' | 'collection' | 'schedule' | 'module' | 'dashboard'
   | 'user' | 'connector' | 'picklist' | 'picklist_value' | 'record';
@@ -26,9 +26,11 @@ const hostOf = (base: string): string => {
   try { return new URL(base).host; } catch { return base.replace(/\/+$/, ''); }
 };
 
-/** The ledger key for the box: the FSR_BASE_URL host (the key tools/owned_ledger.py derives the same way). */
+/** The ledger key for the box: the FSR_BASE_URL host (the key tools/owned_ledger.py derives the same way).
+ * Read from the lab env file the toolkit calls use (pyfsrEnv), as soc-widgets.ts does: a spec's own environment may not
+ * carry FSR_BASE_URL, and a key of 'default' hides every object lab_setup.py adopted under the box's host. */
 export const boxKey = (): string => {
-  const base = env.value('FSR_BASE_URL', '').trim();
+  const base = (pyfsrEnv().FSR_BASE_URL || env.value('FSR_BASE_URL', '')).trim();
   return base ? hostOf(base) : 'default';
 };
 
