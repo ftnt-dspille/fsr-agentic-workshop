@@ -474,12 +474,12 @@ export default chapter('11-agent-led-investigation', {
       run: async (ctx): Promise<Screen> => {
         seed();
         // Precondition: chapter 5's registration. Fail as setup, not content.
-        const listed = toolkit('list_registered_mcp_tools', { server: 'deepwiki' });
+        const listed = toolkit('list_registered_mcp_tools', { server: 'DeepWiki' });
         expect(listed.tools?.length, 'deepwiki is not registered: run chapter 5 page 2 first').toBeGreaterThan(0);
         // The page: calling a registered tool needs the student's go-ahead. Claude's own prompt asks before call_registered_mcp_tool,
         // for this server and its question tool only.
         const { held, plain: screen } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, LABS, 1), [
-          { tool: 'call_registered_mcp_tool', args: { server: 'deepwiki', tool: 'ask_wiki_question', confirm: true }, required: true },
+          { tool: 'call_registered_mcp_tool', args: { server: 'DeepWiki', tool: 'ask_wiki_question', confirm: true }, required: true },
         ], { nudge: 'Yes, go ahead and call it.', tolerateDeny: SHELL_POKES, timeoutMs: 10 * 60 * 1000, rows: 160 });
         await cap(ctx).agent('fsa10-04-registered-mcp-tool', held);
         return { screen };

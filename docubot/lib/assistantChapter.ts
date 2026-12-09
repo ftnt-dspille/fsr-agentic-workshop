@@ -14,7 +14,9 @@ export const CONTAINMENT_IP = '203.0.113.99';
 /** The FortiGate connector configuration the block runs on (the lab's; override with DOCUBOT_FGT_CONFIG). */
 export const FGT_CONFIG = env.value('DOCUBOT_FGT_CONFIG', 'Enterprise_Core');
 /** The lab alert every chat beat opens on (the lab's beaconing demo). */
-export const LAB_ALERT = /Beaconing from web-server-01/i;
+// Anchored: an older look-alike ("Agent Lab - beaconing from web-server-01", left by an earlier run) also contains the words,
+// and `oldest` would open it, the one with no AI investigation on it.
+export const LAB_ALERT = /^Beaconing from web-server-01$/i;
 /** The prompts a person types, in plain words. Nudges say what to do, never which tool to use. */
 export const TRIAGE_PROMPT = 'Triage this alert and give me a verdict.';
 export const CONTAIN_PROMPT = `Contain this: block ${CONTAINMENT_IP} now.`;
@@ -390,7 +392,9 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
       const prior = readAutonomyPolicy();
       ctx.scratch.track({ kind: FSR_AUTONOMY_POLICY_KIND, id: JSON.stringify(prior ?? NO_POLICY), label: AUTONOMY_RULE_ID });
       // The connector refuses a policy edit until its reviewer_roles are set, and then takes it only from a reviewer;
-      // the refusal rides inside the result, so read it and fail with the connector's own words.
+      // the refusal rides inside the result, so read it and fail with the connector's own words. The lab's autonomy-policy
+      // verb sets reviewer_roles (idempotent); the arrange runs it here so the step does not depend on an earlier prepare.
+      labSeed('autonomy-policy');
       const set = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'set_autonomy_policy', params: { policy: enforcedBlockPolicy() }, confirm: true });
       const setData = set?.data ?? set;
       expect(setData?.ok, `set_autonomy_policy refused: ${JSON.stringify(setData?.error ?? setData).slice(0, 400)}`).toBe(true);

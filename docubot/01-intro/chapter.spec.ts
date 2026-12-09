@@ -5,8 +5,8 @@
 // the widgets, configure the connector and verify it end to end on a record and
 // on the Monitor dashboard.
 //
-// The import REINSTALLS the pack on the capture box (an approved upgrade: the box
-// runs connector 0.6.0, the pack carries 0.6.1). The connector's configuration is
+// The import REINSTALLS the pack on the capture box (an approved upgrade to the
+// connector version the pack carries; the poll reads that version from the pack). The connector's configuration is
 // backed up before the run; the run proves the connector's health after.
 //
 // Verify on a box with
@@ -22,6 +22,7 @@ import { anyStepSelected, shouldRunStep, SCRUB } from 'docubot';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { execFileSync } from 'child_process';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -44,6 +45,17 @@ const STEPS = [
 
 // The pack the page tells students to download; the spec imports exactly that file.
 const PACK = path.resolve(process.env.DOCUBOT_TARGET || '.', 'static/downloads/agentic-assistant-pack-1.2.2.zip');
+const CONNECTOR = 'connector-fsr-agentic-assistant';
+
+// The connector version the pack carries, read from the pack itself (connectors/data.json inside the zip), so the
+// poll follows a re-cut pack instead of a version typed into the spec. The pack was re-cut from 0.6.1 to 0.6.50
+// without this spec changing, and the poll then waited 15 minutes for a version the box would never have.
+function packedConnectorVersion(): string {
+  const raw = execFileSync('unzip', ['-p', PACK, '*/connectors/data.json'], { encoding: 'utf8' });
+  const rec = (JSON.parse(raw) as Array<{ name?: string; version?: string }>).find((r) => r.name === CONNECTOR);
+  if (!rec?.version) throw new Error(`fsa01-22: the pack carries no ${CONNECTOR} version in connectors/data.json`);
+  return rec.version;
+}
 
 test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
   test.setTimeout(40 * 60 * 1000);
@@ -125,20 +137,21 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
     await capture.shot(soar, 'fsa01-20-import-upload', SCRUB.with(SCRUB.dates, 'key-like-token'), { target: dialog });
   });
 
-  // The real install (user-approved on this box: connector 0.6.0 -> 0.6.1). The
+  // The real install (user-approved on this box: the connector is reinstalled at the pack's version). The
   // wizard's own steps are Upload File -> Configurations -> Options -> Run
   // Import; completion is polled from the API, not the wizard's wording: the
   // connector's version flips to the version the pack carries.
   if (shouldRunStep('fsa01-22-import-installed')) await test.step('fsa01-22-import-installed', async () => {
+    const want = packedConnectorVersion();
     await runImport(soar);
-    await pollUntil('fsa01-22 connector upgraded to the packed version', async () => {
+    await pollUntil(`fsa01-22 connector upgraded to the packed version ${want}`, async () => {
       // An API hiccup mid-import (the SPA reboots around the system publish)
       // must not end the poll: swallow it and keep polling.
       try {
         const res = await apiViaApp(soar, 'GET', '/api/integration/connectors/?page_size=1000&active=true') as
           { data?: Array<{ name?: string; version?: string }> } | null;
-        const c = (res?.data ?? []).find((r) => r.name === 'connector-fsr-agentic-assistant');
-        return c && c.version === '0.6.1' ? c : null;
+        const c = (res?.data ?? []).find((r) => r.name === CONNECTOR);
+        return c && c.version === want ? c : null;
       } catch { return null; }
     }, { timeoutMs: 15 * 60 * 1000, intervalMs: 15_000 });
     // Same dialog-target rule as fsa01-20; if the wizard closed itself on

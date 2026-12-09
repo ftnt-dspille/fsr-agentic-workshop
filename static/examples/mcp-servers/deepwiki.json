@@ -1,5 +1,5 @@
 {
-  "name": "deepwiki",
+  "name": "DeepWiki",
   "description": "Lab: DeepWiki remote server (public, no credentials)",
   "type": "external",
   "transport": "http",

@@ -28,6 +28,10 @@ const SEEDS = ['db-server-01', 'web-server-01', 'jump-host-01', 'core-switch-01'
 const beacon = (n: unknown) => /Beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
 const log = stamp('fsa07-fortiagent');
 
+// The close step's question (the closure reason) may carry no Recommended option: take the False Positive one the prompt names.
+const falsePositiveOrRecommended = async (q: { options: { label: string }[] }) =>
+  (q.options.some((o) => /False Positive/i.test(o.label)) ? { answer: /False Positive/i } : recommended(q));
+
 test.describe.configure({ mode: 'serial' });
 
 test('chapter 7 - fortiagent', async ({ capture }) => {
@@ -76,7 +80,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
             [/add_comment/, (i) => i.module === 'alerts'],
           ]),
           onSheet: async () => 'approve',
-          onQuestion: recommended,
+          onQuestion: falsePositiveOrRecommended,
         });
         expect(text(okafor().find((r) => r.uuid === target.uuid)?.status), 'the j.okafor alert is not Closed').toMatch(/Closed/);
         expect(text(toolkit('record_timeline', { ref: target.uuid, module: 'alerts', source: 'comments' })), 'no comment with the reason').toMatch(/Lisbon|conference/i);

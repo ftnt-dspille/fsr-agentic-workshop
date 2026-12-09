@@ -33,9 +33,10 @@ export default chapter('07-users-modules-records', {
           // The only write allowed: a status change to Investigating on alerts.
           const allow = (tool: string, box: string) => /^(update_record|bulk_update_records)$/.test(tool) && /"alerts"/.test(box) && /Investigating/.test(box);
           const left = await copilotTurn(t, promptFor(CHAPTER, '01-bulk-triage', 1), 15 * 60_000, allow);
-          expect(left, 'Copilot asked for a write the step does not allow').toBeNull();
+          // Copilot stops at the first ask this step does not allow: a question or a tool outside the status change. Name it.
+          expect(left, `Copilot asked for something the step does not allow (tool: ${left}): ${t.term.plainScreen().split('\n').filter((l) => /\S/.test(l)).slice(-12).join(' | ').slice(0, 600)}`).toBeNull();
           const after = lab();
-          const beacon = (n: unknown) => /beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
+          const beacon = (n: unknown) => /Beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
           expect(after.filter((x) => beacon(x.name) && !/Investigating/.test(text(x.status))), 'a beacon alert is not Investigating').toHaveLength(0);
           expect(after.filter((x) => !beacon(x.name) && !/\bOpen\b/.test(text(x.status))), 'an alert the prompt does not name changed').toHaveLength(0);
           await shot(ctx, 'fsa07-01-bulk-triage-copilot', t);

@@ -155,6 +155,12 @@ export async function approvedTurn(run: ClaudeRun, prompt: string, allowed: Allo
       // check accepts these arguments, and complain with the first match's reason only when none does.
       const fits = allowed.filter((a) => a.tool === call.tool && matches(a.args ?? {}, call.args));
       const entry = fits.find((a) => !a.check?.(call.args)) ?? fits[0] ?? allowed.find((a) => a.tool === call.tool);
+      // A question the agent asks instead of acting (AskUserQuestion) is declined and the turn goes on: the nudge after the
+      // turn tells it to go ahead, and the calls it then makes are still judged by `allowed`.
+      if (!entry && !OBSERVE && o.tolerateDeny?.test(call.tool)) {
+        await declineQuickly(approval, call);
+        continue;
+      }
       if (!entry) {
         // Only reachable in observe mode's wider net or a policy gap: a call the step never listed is declined, never approved.
         await declineQuickly(approval, call);

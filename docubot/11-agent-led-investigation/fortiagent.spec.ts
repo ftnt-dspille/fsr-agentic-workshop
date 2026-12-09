@@ -140,11 +140,11 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
 
       if (shouldRunStep('fsa10-04-registered-mcp-tool-fortiagent')) await test.step('fsa10-04-registered-mcp-tool-fortiagent', async () => {
         labSeed('mcp-server');   // deepwiki, as chapter.spec.ts seeds it (chapter 5 removes its own copy)
-        const listed = toolkit('list_registered_mcp_tools', { server: 'deepwiki' });
+        const listed = toolkit('list_registered_mcp_tools', { server: 'DeepWiki' });
         expect(listed.tools?.length, 'deepwiki is not registered: run chapter 5 page 2 first').toBeGreaterThan(0);
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 1));
-        await turn(allowOnly([[/call_registered_mcp_tool/, (i) => i.server === 'deepwiki' && i.tool === 'ask_wiki_question']]));
+        await turn(allowOnly([[/call_registered_mcp_tool/, (i) => i.server === 'DeepWiki' && i.tool === 'ask_wiki_question']]));
         const reply = await app.lastReply();
         expect(reply, 'the answer does not name SSE').toMatch(/SSE|Server-Sent/i);
         await shot(app, 'fsa10-04-registered-mcp-tool-fortiagent');

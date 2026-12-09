@@ -54,10 +54,20 @@ export const buildAllowed = (dashboard: string): Allowed[] => [
   { tool: 'place_widget', args: { dashboard }, required: 'dashboard' },
   { tool: 'create_dashboard', args: { name: dashboard }, required: 'dashboard' },
   { tool: 'update_dashboard', args: { dashboard } },
+  // A test dashboard of the agent's own choosing (a "probe" to see the render) is not this step's: any other name is declined
+  // softly, the decline reaches the agent, and it places the tile on the page's dashboard instead. The step never creates
+  // or claims a probe, so nothing is left on the box.
+  { tool: 'place_widget', args: {}, anyTarget: true, soft: true, check: onlyDashboard(dashboard, 'dashboard') },
+  { tool: 'create_dashboard', args: {}, anyTarget: true, soft: true, check: onlyDashboard(dashboard, 'name') },
   // Replacing its own dashboard (a render check failed, so it deletes the one it made and builds it again): the dashboard by
   // UUID or name is allowed only when its name is this step's own. Any other dashboard is declined, and the decline teaches.
   { tool: 'delete_dashboard', args: { confirm: true }, anyTarget: true, soft: true, check: ownDashboardOnly(dashboard) },
 ];
+
+/** A placement check: the dashboard the call names (`key`: `dashboard` for place_widget, `name` for create_dashboard) must be `dashboard`. */
+export function onlyDashboard(dashboard: string, key: 'dashboard' | 'name'): (args: Record<string, unknown>) => string | undefined {
+  return (args) => (String(args[key] ?? '') === dashboard ? undefined : `this step places the widget on "${dashboard}" only; put the tile there`);
+}
 
 /** A delete_dashboard check: the target (name or UUID) must resolve to a dashboard named `dashboard`, else the decline text. */
 export function ownDashboardOnly(dashboard: string): (args: Record<string, unknown>) => string | undefined {

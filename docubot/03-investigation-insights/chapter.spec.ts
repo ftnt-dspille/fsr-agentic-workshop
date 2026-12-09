@@ -27,7 +27,7 @@ import { anyStepSelected, shouldRunStep } from 'docubot';
 test.describe.configure({ mode: 'serial' });
 
 const SPEND = env.flag('SPEND_AI');
-const ALERT_RE = /Beaconing from web-server-01/i;
+const ALERT_RE = /^Beaconing from web-server-01$/i;   // anchored: a look-alike older copy is never the chapter's alert
 // Mask only truly sensitive values (the lab URL is caught by the scrub backstop).
 // On-screen dates are legitimate content, so the scan skips date-or-time; it still
 // refuses a real lab IP, hostname, key or sensitive term.

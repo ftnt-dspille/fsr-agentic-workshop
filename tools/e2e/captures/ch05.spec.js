@@ -11,7 +11,7 @@ const { shotPanel, settle } = require("./lib/shots");
 test.describe.configure({ mode: "serial" });
 test.setTimeout(10 * 60 * 1000);
 
-const NAME = "deepwiki";
+const NAME = "DeepWiki";
 const URL = "https://mcp.deepwiki.com/mcp";
 const LIST = "/ai-configuration/mcp-servers";
 

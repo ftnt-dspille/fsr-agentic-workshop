@@ -61,7 +61,7 @@ test.describe.configure({ mode: 'serial' });
 // sensitive term. On-screen dates are legitimate content (scrubSkip date-or-time).
 const SKIP = SCRUB.dates;
 
-const NAME = 'deepwiki';
+const NAME = 'DeepWiki';
 const SERVER_URL = 'https://mcp.deepwiki.com/mcp';
 const BUILT_IN = ['FortiSOAR Module Management', 'FortiSOAR Playbook Management', 'SOC Framework', 'Utility Tools'];
 const AGENT = process.env.DOCUBOT_CH05_AGENT || 'Alert Investigation';

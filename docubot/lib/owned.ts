@@ -2,7 +2,7 @@
 // objects, by id, never by name alone. A same-named object nobody claimed is someone else's: the run refuses it.
 //
 // One file, two writers: this module (chapter 10's dashboards, through toolkit calls) and tools/owned_ledger.py (the
-// objects the other chapters make; lab_setup.py claim / owned-delete / claim-record / owned-delete-records / owned-records). Both keep the same JSON:
+// objects the other chapters make; lab_setup.py claim / adopt / owned-delete / claim-record / owned-delete-records / owned-records). Both keep the same JSON:
 //   { "<box host>": { "<kind>": [ { "id": "<uuid or module name>", "name": "<name>", "claimed": "<ISO>" } ] } }
 // The file is <repo>/.docubot/owned.json (gitignored with the rest of .docubot/). The chapter 10 file from before this
 // ledger, .docubot/owned-dashboards.json, is imported on first read so an earlier run's dashboards stay claimed.

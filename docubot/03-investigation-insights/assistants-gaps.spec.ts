@@ -34,6 +34,8 @@ export default chapter('03-assistants-gaps', {
   devices: ['soar'],
   scratch: ['alerts', 'hunts', 'workflows', 'collections'],
   policy: fortisoarPolicy,
+  // The hunt step polls for the scheduler's outcome for up to 12 minutes; the default step budget (240s) cut it off.
+  stepTimeoutMs: 15 * 60 * 1000,
   steps: {
     // ---- C: a scheduled hunt that has run --------------------------------------------------------------------------
     'fsj03-41-gap-c-hunt-created': async (ctx: StepCtx) => {

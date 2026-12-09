@@ -105,12 +105,21 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     expect(openBefore.length, 'no Open demo alert to triage').toBeGreaterThan(0);
 
     if (RUN_AGENT) {
-      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+      // The status change is approved only on the two beacon alerts. The box has look-alike beacon alerts (an older copy
+      // from an earlier run), so the agent may stop to ask which two: that question is declined, and the turn is nudged
+      // to go ahead. A wrong pick is declined softly, so the agent retries on the right one.
+      const prompt = promptFor(CHAPTER, '01-bulk-triage', 1);
+      const run = await startClaude(page, { bash: READ_SHELL });
       try {
-        const screen = await agent.turn(promptFor(CHAPTER, '01-bulk-triage', 1));
-        await capture.agent('fsa07-01-bulk-triage', agent.real);
+        await approvedTurn(run, prompt, [
+          { tool: 'update_record', args: { module: 'alerts' }, required: 'beacon', soft: true,
+            check: (a: any) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
+          { tool: 'bulk_update_records', args: { module: 'alerts' }, required: 'beacon', soft: true,
+            check: (a: any) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: /^AskUserQuestion$/ });
+        await capture.agent('fsa07-01-bulk-triage', run.real);
       } finally {
-        agent.kill();
+        run.session.kill();
       }
     } else {
       // Same mechanism without the agent: one update per matching alert.
@@ -144,12 +153,19 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     const target = find()[0];
     expect(target, 'the j.okafor demo alert is missing: run lab_setup.py prepare').toBeTruthy();
     if (RUN_AGENT) {
-      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+      // The close and the comment are the two writes this page allows; a question from the agent is declined and the turn nudged on.
+      const prompt = promptFor(CHAPTER, '01-bulk-triage', 2);
+      const run = await startClaude(page, { bash: READ_SHELL });
       try {
-        await agent.turn(promptFor(CHAPTER, '01-bulk-triage', 2));
-        await capture.agent('fsa07-01b-close-false-positive', agent.real);
+        await approvedTurn(run, prompt, [
+          { tool: 'update_record', args: { module: 'alerts' }, required: 'close', soft: true,
+            check: (a: any) => (/Closed/.test(text(a.data)) ? undefined : 'the only status change this page makes is Closed') },
+          { tool: 'add_comment', args: { module: 'alerts' }, required: 'close', soft: true,
+            check: (a: any) => (/Lisbon|conference|hotel/i.test(text(a.text ?? a.comment ?? a.data)) ? undefined : 'the comment gives the reason') },
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: /^AskUserQuestion$/ });
+        await capture.agent('fsa07-01b-close-false-positive', run.real);
       } finally {
-        agent.kill();
+        run.session.kill();
       }
     } else {
       toolkit('update_record', { module: 'alerts', ref: target.uuid, data: { status: 'Closed', closureReason: 'False Positive', closureNotes: 'User at a conference in Lisbon; sign-in from the hotel.' } });

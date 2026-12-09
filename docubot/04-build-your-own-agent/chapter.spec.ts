@@ -80,7 +80,10 @@ function publishPlaybookIfAbsent(): void {
 
 /** Open the TOOL_LIST org-context record and verify the nine default rows render. */
 async function openToolList(soar: Page): Promise<string> {
-  const uuid = await openOrgContextRecord(soar, 'TOOL_LIST').catch(() => null);
+  // No catch here: openOrgContextRecord returns null only when the title is absent from the list (the seed's job).
+  // A record that IS there but fails to open (the record panel never settled) throws its own error, so the real
+  // cause is reported instead of a "missing record" message.
+  const uuid = await openOrgContextRecord(soar, 'TOOL_LIST');
   expect(uuid, 'no TOOL_LIST org-context record: seed it with DOCUBOT_SEED=1').toBeTruthy();
   // The record's grid pages its rows behind a "View More" link; expand until all nine
   // default rows render (a box that shows them all at once has no link and is untouched).

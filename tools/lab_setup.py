@@ -31,10 +31,12 @@ Requires the pyfsr package.
 from __future__ import annotations
 
 import argparse
+import shlex
 import time
 import json
 import os
 import sys
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -681,7 +683,8 @@ def _live(client, kind: str, name: str, prefix: bool) -> list[dict]:
     """The objects of `kind` on the box whose name is `name` (or starts with it): id, name and created time if known."""
     if kind in ("alert", "workflow"):
         recs = client.records("alerts" if kind == "alert" else "workflows")
-        rows = [{"id": str(r.get("uuid")), "name": r.get("name") or "", "created": r.get("createDate")}
+        rows = [{"id": str(r.get("uuid")), "name": r.get("name") or "", "created": r.get("createDate"),
+                 "sourceIp": r.get("sourceIp")}
                 for r in matching(recs, "name", "~" if prefix else "=", name)]
     elif kind == "collection":
         rows = [{"id": str(c.get("uuid")), "name": c.get("name") or "", "created": c.get("createDate")}
@@ -746,22 +749,43 @@ def _delete_one(client, kind: str, obj_id: str) -> None:
         client.delete(obj_id)
 
 
+def _since(since: str | None) -> datetime | None:
+    if not since:
+        return None
+    start = owned_ledger.created_at(since)
+    if start is None:
+        raise SystemExit(f"--since must be an ISO-8601 time (got {since!r})")
+    return start
+
+
+def _candidates(client, kind: str, name: str, prefix: bool, since: str | None) -> list[dict]:
+    """The live objects a run may have made: named `name` (or prefixed), and created at or after `since` when given.
+
+    An object the box dates before `since` is not this run's. One with no readable creation time is not claimed either:
+    with a window in force, a time that cannot be read is no evidence.
+    """
+    start = _since(since)
+    rows = _live(client, kind, name, prefix)
+    if start is None:
+        return rows
+    kept = []
+    for row in rows:
+        made = owned_ledger.created_at(row.get("created"))
+        if made is None:
+            print(f"skipped {kind}: {row['name']!r} has no readable creation time, so it cannot be shown to be from this run")
+        elif made >= start:
+            kept.append(row)
+    return kept
+
+
 def cmd_claim(client, kind: str, name: str, prefix: bool, since: str | None) -> int:
     """Claim the objects of `kind` named `name` (or prefixed by it) that this step made. Run right after the step's create.
 
     A step first clears its leftovers with owned-delete, which refuses unclaimed matches, so every match here is this
-    step's. With --since, an object whose createDate is older than the step's start is skipped.
+    step's. With --since, an object created before the step's start is skipped.
     """
-    from datetime import datetime
-    start = datetime.fromisoformat(since.replace("Z", "+00:00")) if since else None
     claimed = 0
-    for row in _live(client, kind, name, prefix):
-        if start and row["created"]:
-            made = datetime.fromisoformat(str(row["created"]).replace("Z", "+00:00"))
-            if made.tzinfo is None:
-                made = made.replace(tzinfo=start.tzinfo)
-            if made < start:
-                continue
+    for row in _candidates(client, kind, name, prefix, since):
         if owned_ledger.claim(BOX, kind, row["id"], row["name"]):
             claimed += 1
             print(f"claimed {kind}: {row['name']} ({row['id']})")
@@ -769,15 +793,82 @@ def cmd_claim(client, kind: str, name: str, prefix: bool, since: str | None) -> 
     return 0
 
 
+def _seed_spec(name: str) -> dict[str, Any] | None:
+    return next((s for s in DEMO_ALERTS + INVESTIGATION_ALERTS if s["name"] == name), None)
+
+
+def provenance(kind: str, row: dict) -> str | None:
+    """Why an unclaimed object on the box is this repo's own, or None. Only two proofs exist, both from committed files:
+
+    - connector: the chapter installs it from docubot/09-connectors/fixtures/<name>, and the box holds that same
+      name and version (a pre-ledger run installed it).
+    - alert: the name is one the seed creates and the box copy carries the seed's sourceIp (the RFC 5737 address the
+      seed gives it; a hand-made alert with the same name does not).
+    """
+    if kind == "connector":
+        name, _, version = str(row["id"]).rpartition("@")
+        info = REPO_ROOT / "docubot" / "09-connectors" / "fixtures" / name / "info.json"
+        try:
+            shipped = json.loads(info.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if shipped.get("name") == name and str(shipped.get("version")) == version:
+            return f"the committed fixture docubot/09-connectors/fixtures/{name} is version {version}"
+        return None
+    if kind == "alert":
+        spec = _seed_spec(row["name"])
+        if spec and row.get("sourceIp") and row.get("sourceIp") == spec.get("sourceIp"):
+            return f"the seed creates this alert with sourceIp {spec['sourceIp']}"
+    return None
+
+
+def adopt_command(kind: str, name: str, prefix: bool) -> str:
+    """The one command an operator runs to record a same-named object a run made (after a person confirms it)."""
+    flags = " --prefix" if prefix else ""
+    return f"python3 tools/lab_setup.py adopt {kind} {shlex.quote(name)}{flags} --confirm"
+
+
+def cmd_adopt(client, kind: str, name: str, prefix: bool, since: str | None, confirm: bool) -> int:
+    """Record the unclaimed objects named `name` (or prefixed) as made by a run. A person runs this once they know a
+    run made them. Without --confirm it lists them and records nothing."""
+    claimed = {r["id"] for r in owned_ledger.owned(BOX, kind)}
+    rows = [r for r in _candidates(client, kind, name, prefix, since) if r["id"] not in claimed]
+    if not rows:
+        print(f"adopt {kind} {name!r}: nothing unclaimed matches")
+        return 0
+    for r in rows:
+        print(f"{'adopting' if confirm else 'would adopt'} {kind}: {r['name']} ({r['id']})")
+    if not confirm:
+        print("adopt: nothing recorded. Re-run with --confirm once a person has checked these came from a workshop run.")
+        return 0
+    for r in rows:
+        owned_ledger.claim(BOX, kind, r["id"], r["name"])
+    print(f"adopt {kind} {name!r}: {len(rows)} recorded as run-made")
+    return 0
+
+
 def cmd_owned_delete(client, kind: str, name: str, prefix: bool) -> int:
     """Delete the claimed objects of `kind` named `name` (or prefixed by it). Refuses, deleting nothing, when an unclaimed
-    object matches: that one is someone else's and the step stops so a person can decide."""
+    object matches that no proof covers: that one is someone else's and the step stops so a person can decide.
+
+    A same-named object with provenance (see provenance) is recorded as claimed first: the chapter's own committed
+    artifact made it. Everything else needs `adopt --confirm` from a person."""
     claimed = {r["id"] for r in owned_ledger.owned(BOX, kind)}
     live = _live(client, kind, name, prefix)
     foreign = [r for r in live if r["id"] not in claimed]
-    if foreign:
-        for r in foreign:
-            print(f"REFUSED: {kind} {r['name']!r} is on the box and no run claimed it. Nothing was deleted; remove it by hand.")
+    unproven = []
+    for r in foreign:
+        why = provenance(kind, r)
+        if why:
+            owned_ledger.claim(BOX, kind, r["id"], r["name"])
+            claimed.add(r["id"])
+            print(f"claimed by provenance: {kind} {r['name']!r}: {why}")
+        else:
+            unproven.append(r)
+    if unproven:
+        for r in unproven:
+            print(f"REFUSED: {kind} {r['name']!r} is on the box and no run claimed it. Nothing was deleted. "
+                  f"If a workshop run made it, record it once with: {adopt_command(kind, r['name'], prefix)}")
         return 1
     failed = 0
     for r in live:
@@ -1063,6 +1154,10 @@ def main(argv: list[str] | None = None) -> int:
     od = sub.add_parser("owned-delete", help="delete the claimed objects of a kind named (or prefixed) NAME; refuses unclaimed matches")
     od.add_argument("kind", choices=[k for k in owned_ledger.KINDS if k != "record"]); od.add_argument("name")
     od.add_argument("--prefix", action="store_true")
+    ad = sub.add_parser("adopt", help="record unclaimed objects named (or prefixed) NAME as made by a run; lists them unless --confirm (a person must confirm)")
+    ad.add_argument("kind", choices=[k for k in owned_ledger.KINDS if k not in ("record", "dashboard")]); ad.add_argument("name")
+    ad.add_argument("--prefix", action="store_true"); ad.add_argument("--since")
+    ad.add_argument("--confirm", action="store_true", help="record them; without it nothing is written")
     orc = sub.add_parser("owned-records", help="delete records of a module a run claimed (exact field value)")
     orc.add_argument("module"); orc.add_argument("field"); orc.add_argument("value")
     ab = sub.add_parser("approved-backup", help="fill the APPROVED_BACKUP_SYSTEM org-context record for the chapter 3 re-run (idempotent)")
@@ -1074,6 +1169,17 @@ def main(argv: list[str] | None = None) -> int:
     env = resolve_env(args)
     global BOX
     BOX = owned_ledger.box_key(env.get("FSR_BASE_URL") or os.environ.get("FSR_BASE_URL"))
+    try:
+        return _run(args, env)
+    except SystemExit:
+        raise
+    except Exception as exc:  # the reason goes to stdout, where the calling step reads it; the traceback to stderr
+        print(f"lab_setup {args.cmd} failed: {type(exc).__name__}: {exc}")
+        traceback.print_exc(file=sys.stderr)
+        return 1
+
+
+def _run(args, env: dict[str, str]) -> int:
     if args.cmd == "grant":
         client = build_client(env, require_admin=True)
         return cmd_grant(client, env)
@@ -1100,6 +1206,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_claim(client, args.kind, args.name, args.prefix, args.since)
     if args.cmd == "owned-delete":
         return cmd_owned_delete(client, args.kind, args.name, args.prefix)
+    if args.cmd == "adopt":
+        return cmd_adopt(client, args.kind, args.name, args.prefix, args.since, args.confirm)
     if args.cmd == "owned-records":
         return cmd_owned_records(client, args.module, args.field, args.value)
     if args.cmd == "reset-alerts":

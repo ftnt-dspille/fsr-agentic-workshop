@@ -8,6 +8,10 @@ File: ``<repo>/.docubot/owned.json`` (gitignored with the rest of ``.docubot/``)
 
     {"<box>": {"<kind>": [{"id": "<uuid or module name>", "name": "<name>", "claimed": "<ISO time>"}, ...]}}
 
+Two ways an object gets in: a run claims what it made (claim, claim-record), or a person adopts a same-named object a run
+made after checking it (adopt --confirm). A connector or seed alert whose box copy matches the chapter's committed fixture
+or seed spec (provenance, lab_setup.py) is claimed on the spot by owned-delete. Nothing else is deleted by name.
+
 ``<box>`` is the FSR_BASE_URL host. Kinds: see KINDS below.
 The TypeScript twin is docubot/lib/owned.ts (chapter 10 dashboards use it); both read and write this same file.
 """
@@ -16,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -73,3 +78,24 @@ def forget(box: str, kind: str, obj_id: str) -> None:
 
 def matches(name: str, want: str, prefix: bool) -> bool:
     return name.startswith(want) if prefix else name == want
+
+
+def created_at(value) -> datetime | None:
+    """A box createDate as an aware UTC datetime, or None when it cannot be read.
+
+    The box is not consistent: alerts answer epoch numbers (seconds, or milliseconds above 1e11), other modules answer
+    ISO-8601 strings. A missing or unreadable time is None; the caller decides what that means (claim skips the object).
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)) or (isinstance(value, str) and re.fullmatch(r"\s*\d+(\.\d+)?\s*", value)):
+        seconds = float(value)
+        if seconds > 1e11:
+            seconds /= 1000.0
+        return datetime.fromtimestamp(seconds, timezone.utc)
+    text = str(value).strip().replace("Z", "+00:00")
+    try:
+        when = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
