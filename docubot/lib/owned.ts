@@ -8,6 +8,7 @@
 // ledger, .docubot/owned-dashboards.json, is imported on first read so an earlier run's dashboards stay claimed.
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 import { env } from 'docubot';
 import { labSeed, pyfsrEnv } from 'docubot/products/fortisoar';
 
@@ -19,8 +20,10 @@ export interface Owned { id: string; name: string; claimed: string; module?: str
 type Ledger = Record<string, Partial<Record<OwnedKind, Owned[]>>>;
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const LEDGER = path.join(ROOT, '.docubot', 'owned.json');
-const LEGACY_DASHBOARDS = path.join(ROOT, '.docubot', 'owned-dashboards.json');
+// One ledger per machine, shared by every checkout and worktree (keyed by box inside): see tools/owned_ledger.py.
+export const LEDGER_DIR = process.env.DOCUBOT_LEDGER_DIR || path.join(os.homedir(), '.docubot', 'ledgers', 'fsr-agentic-workshop');
+const LEDGER = process.env.OWNED_LEDGER || path.join(LEDGER_DIR, 'owned.json');
+const LEGACY_DASHBOARDS = path.join(LEDGER_DIR, 'owned-dashboards.json');
 
 const hostOf = (base: string): string => {
   try { return new URL(base).host; } catch { return base.replace(/\/+$/, ''); }

@@ -26,7 +26,10 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-LEDGER = Path(os.environ.get("OWNED_LEDGER") or REPO_ROOT / ".docubot" / "owned.json")
+# One ledger per machine, shared by every checkout and worktree of this repo (entries are keyed by box inside), so a claim
+# made from one checkout is seen by a run from another. DOCUBOT_LEDGER_DIR or OWNED_LEDGER override it.
+LEDGER_DIR = Path(os.environ.get("DOCUBOT_LEDGER_DIR") or Path.home() / ".docubot" / "ledgers" / "fsr-agentic-workshop")
+LEDGER = Path(os.environ.get("OWNED_LEDGER") or LEDGER_DIR / "owned.json")
 KINDS = ("alert", "workflow", "collection", "schedule", "module", "dashboard",  # dashboard: chapter 10 (owned.ts)
          "user", "connector", "picklist", "picklist_value", "record")
 # id per kind: user = person uuid; connector = "name@version"; picklist = the list's @id; picklist_value = the item's @id

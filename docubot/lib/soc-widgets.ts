@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import { env, pollUntil } from 'docubot';
 import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
 import type { Allowed } from './approve';
-import { claim as claimOwned, owned } from './owned';
+import { claim as claimOwned, owned, LEDGER_DIR } from './owned';
 
 // The toolkit's widget and dashboard tools are off unless this group is on (the page tells students the same line for their MCP config).
 // The spec's own toolkit() calls read it from the environment, so set it once here, before the first call.
@@ -172,7 +172,7 @@ export const namesField = (v: unknown, name: string): boolean => JSON.stringify(
 
 // ---- widget ledger: the widgets this chapter's runs installed, so teardown removes exactly those and reads them back.
 
-const LEDGER = (): string => path.join(env.value('DOCUBOT_TARGET', process.cwd()), '.docubot', 'soc-widgets-ledger.json');
+const LEDGER = (): string => path.join(LEDGER_DIR, 'soc-widgets-ledger.json');
 
 const WIDGET_PY = String.raw`
 import json, os, sys
@@ -283,7 +283,7 @@ export function seedBrokenTile(scratch: { track(ref: { kind: string; id: string;
 // The dashboards have plain names a box may already use ("SOC Overview"), so a run deletes only what a run created: each one a
 // step creates is recorded by uuid (claimDashboards), per box, in a gitignored ledger. A same-named dashboard that is not in the
 // ledger is someone else's: the step stops rather than delete it.
-const DASH_LEDGER = path.resolve(__dirname, '..', '..', '.docubot', 'owned-dashboards.json');
+const DASH_LEDGER = path.join(LEDGER_DIR, 'owned-dashboards.json');
 // Keyed by the box the toolkit calls reach (pyfsrEnv: the lab env file), not the spec's own environment, which may not carry it.
 const boxKey = (): string => (pyfsrEnv().FSR_BASE_URL || env.value('FSR_BASE_URL', '') || 'default').replace(/\/+$/, '').toLowerCase();
 const readLedger = (): Record<string, string[]> => { try { return JSON.parse(fs.readFileSync(DASH_LEDGER, 'utf8')); } catch { return {}; } };
