@@ -150,7 +150,7 @@ export default chapter('06-setup-agent', {
       // anchor: a bare text match hits a hidden nav <li> and never becomes visible.
       await openPeopleList(soar.page);
       // The Locked column's white-on-green "No" chip is FortiSOAR's own styling, not a theme leak.
-      await soar.shot('fsa06-01-create-user', { expect: /People|Users/i, contrastAllow: ['No'] });
+      await soar.shot('fsa06-01-create-user', { expect: /People|Users/i, contrastSkip: [/^No$/] });
     },
 
     // --- TUI pages: the write-approval prompt in each agent (real screenshots). ---
