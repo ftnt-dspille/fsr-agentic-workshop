@@ -20,7 +20,7 @@ The schedule and the test alerts are the only things the lab changes. You remove
 Give your agent this prompt:
 
 ```text
-Schedule a playbook named "FortiAnalyzer Sweep" to run every 15 minutes, and name the schedule exactly "FortiAnalyzer Sweep" too. It searches FortiAnalyzer, on the faz-branch configuration (the ADOM named branch, all FortiGates, the last 30 days), for traffic logs from the source of the port scan alert from the red-team host (the one named "Internal port scanning"). For each source it finds, it creates one alert whose name is "Sweep hit from" followed by that source IP, with a sourceId made from the source and the hour, and it creates nothing when an alert with that sourceId already exists. Before you publish or schedule anything, describe the finished playbook to me in a short list of its steps (no YAML), and wait for my yes. Do not run the schedule yet.
+Schedule a playbook named "Agent Lab FAZ Sweep" to run every 15 minutes, and name the schedule exactly "Agent Lab FAZ Sweep" too. It searches FortiAnalyzer, on the faz-branch configuration (the ADOM named branch, all FortiGates, the last 30 days), for traffic logs from the source of the port scan alert from the red-team host (the one named "Internal port scanning"). For each source it finds, it creates one alert named "Agent Lab Sweep" with that source IP and a sourceId made from the source and the hour, and it creates nothing when an alert with that sourceId already exists. Before you publish or schedule anything, describe the finished playbook to me in a short list of its steps (no YAML), and wait for my yes. Do not run the schedule yet.
 ```
 
 The agent builds the playbook and lists its steps. Read the list, then approve the publish and the schedule. Nothing runs yet.
@@ -34,14 +34,14 @@ The agent builds the playbook and lists its steps. Read the list, then approve t
 {{% /tab %}}
 {{% /tabs %}}
 
-**You are done when:** the playbook **FortiAnalyzer Sweep** is published, its schedule is on the box (created disabled, so nothing fires on its own), and no **Sweep hit** alert exists yet.
+**You are done when:** the playbook **Agent Lab FAZ Sweep** is published, its schedule is on the box (created disabled, so nothing fires on its own), and no **Agent Lab Sweep** alert exists yet.
 
 ## 2. Run the schedule twice
 
 Give your agent this prompt:
 
 ```text
-Run the FortiAnalyzer Sweep schedule now once, run it again straight after, and tell me how many "Sweep hit" alerts each run created.
+Run the Agent Lab FAZ Sweep schedule now once, run it again straight after, and tell me how many "Agent Lab Sweep" alerts each run created.
 ```
 
 The agent fires the schedule twice, one run after the other. Approve each run.
@@ -50,18 +50,18 @@ The agent fires the schedule twice, one run after the other. Approve each run.
 <!-- capture: ch11-07-runs -->
 ![ch11-07-runs](ch11-07-runs.png?height=600px)
 
-**You are done when:** the first run created **one** **Sweep hit** alert, and the second run created **zero**.
+**You are done when:** the first run created **one** alert named **Agent Lab Sweep**, and the second run created **zero**.
 
 ## 3. Remove the schedule and the alerts
 
 Give your agent this prompt:
 
 ```text
-Delete the schedule named "FortiAnalyzer Sweep", remove the FortiAnalyzer Sweep playbook, and delete the alerts this lab's runs made (the "Sweep hit" alerts you listed). Read each back and tell me what is left. Leave the port-scan alert alone.
+Delete the schedule named "Agent Lab FAZ Sweep", remove the Agent Lab FAZ Sweep playbook, and delete every alert named "Agent Lab Sweep". Read each back and tell me what is left. Leave the port-scan alert alone.
 ```
 
 <!-- step: ch11-07-teardown -->
 <!-- capture: ch11-07-teardown -->
 ![ch11-07-teardown](ch11-07-teardown.png?height=600px)
 
-**You are done when:** the agent reports that no schedule, no **FortiAnalyzer Sweep** playbook and no **Sweep hit** alert is left, and the port-scan alert is unchanged.
+**You are done when:** the agent reports that no schedule, no **Agent Lab FAZ Sweep** playbook and no **Agent Lab Sweep** alert is left, and the port-scan alert is unchanged.

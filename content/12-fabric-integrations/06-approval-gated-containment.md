@@ -27,7 +27,7 @@ The lab blocks a test address from the documentation range (**198.51.100.77**), 
 Give your agent this prompt:
 
 ```text
-Create an alert named "Containment check from 198.51.100.77" with source IP 198.51.100.77. Then block that source on the Branch2 gate, in the SOAR-Blocklist group, which the SOAR-contain-deny policy denies. Before you change anything, show me exactly what you will run and wait for my yes. Then tell me what it changed.
+Create an alert named "Agent Lab Contain check" with source IP 198.51.100.77. Then block that source on the Branch2 gate, in the SOAR-Blocklist group, which the SOAR-contain-deny policy denies. Before you change anything, show me exactly what you will run and wait for my yes. Then tell me what it changed.
 ```
 
 The agent creates the alert first, which is a write, so it asks before it creates it. Then it shows the block call. Read the parameters before you answer: the address must be **198.51.100.77**, the configuration **Branch2** and the group **SOAR-Blocklist**. Approve only that call.
@@ -63,7 +63,7 @@ On the Branch2 gate, read the SOAR-Blocklist address group and tell me its membe
 Give your agent this prompt:
 
 ```text
-On the Branch2 gate, take 198.51.100.77 back out of the SOAR-Blocklist address group. Show me what you will change and wait for my yes. Then delete the test alert this lab created in step 1, the one you listed for this lab. Read the group and the alert back and tell me what is left.
+On the Branch2 gate, take 198.51.100.77 back out of the SOAR-Blocklist address group. Show me what you will change and wait for my yes. Then delete the alert named "Agent Lab Contain check". Read the group and the alert back and tell me what is left.
 ```
 
 Approve the unblock and the delete when the agent asks. The agent reads the group back and the alert list, so you can see what is left.
@@ -73,4 +73,4 @@ Approve the unblock and the delete when the agent asks. The agent reads the grou
 <!-- capture: ch11-06-teardown-part2 -->
 {{< carousel name="ch11_06_teardown" autoplay="false" height="600px" >}}
 
-**You are done when:** the agent reports that the group holds **SOAR-blocklist-seed** only, and that the test alert **Containment check from 198.51.100.77** is gone.
+**You are done when:** the agent reports that the group holds **SOAR-blocklist-seed** only, and that no **Agent Lab Contain check** alert is left.
