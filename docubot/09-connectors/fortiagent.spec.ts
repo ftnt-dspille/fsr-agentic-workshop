@@ -171,7 +171,8 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
         expect(hubLine(), `${HUB} is not installed: run fsa09-06 first`).toBeTruthy();
         if (!shouldRunStep('fsa09-06-install-from-hub-fortiagent')) await app.newChat();
         await app.send(promptFor(CHAPTER, '01b-install-from-content-hub', 2));
-        await turn(allowOnly([[CONFIG_TOOLS, (i) => i.connector === HUB]]));
+        // setup_connector is the toolkit's one configuration tool (it saves and checks); the raw configuration writes stay refused.
+        await turn(allowOnly([[/setup_connector/, (i) => String(i.connector ?? i.name ?? '').toLowerCase().replace(/[\s_]+/g, '-') === HUB]]));
         await pollUntil(`${HUB} has a configuration`, () => (/\(\d+ configs?\)/.test(String(hubLine() ?? '')) ? true : null),
           { timeoutMs: 60_000, intervalMs: 5_000 });
         await shot(app, 'fsa09-07-configure-and-health-fortiagent');

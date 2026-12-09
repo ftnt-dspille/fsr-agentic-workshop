@@ -28,7 +28,7 @@ A skill is a short guide the toolkit installs into your agent (Claude Code, Code
 
 A tool is one action the agent can take on FortiSOAR. **Reads** never change anything. Every tool that changes the box goes through your agent's approval prompt; the ones marked *asks for confirm* also need an explicit confirm in the call.
 
-The toolkit has 61 tools. The first few are workflows: one call that does a whole job and proves it.
+The toolkit has 62 tools. The first few are workflows: one call that does a whole job and proves it.
 
 | Tool | What it does | Effect |
 |---|---|---|
@@ -55,6 +55,7 @@ The toolkit has 61 tools. The first few are workflows: one call that does a whol
 | `link_records` | Relate one or more records to a record through its relationship field (e.g | Changes the box |
 | `unlink_records` | Remove one or more related records from a record's relationship field | Changes the box |
 | `add_comment` | Add a comment to a record -- the analyst annotation trail | Changes the box |
+| `search_content_hub` | Find connectors the box's Content Hub offers, installed or not, with the version each would install | Reads |
 | `list_connectors` | List installed + configured connectors with their versions and configurations | Reads |
 | `healthcheck_connector` | Live-check whether a connector configuration is reachable | Reads |
 | `republish_connector` | Recycle the integrations workers onto a connector's installed code | Changes the box |
