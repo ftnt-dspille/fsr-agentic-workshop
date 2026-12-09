@@ -381,7 +381,7 @@ export function readAutonomyPolicy(): { rules?: Array<{ id?: string }>; [k: stri
 const NO_POLICY = { version: 1, enabled: false, mode: 'shadow', rules: [] };
 
 /** The one enforce-mode rule the run needs: a true-positive verdict on an external address blocks it on the FortiGate. */
-function enforcedBlockPolicy(): Record<string, unknown> {
+export function enforcedBlockPolicy(): Record<string, unknown> {
   return {
     version: 1,
     enabled: true,
@@ -422,7 +422,12 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
         type: 'Malware', severity: 'High', source: 'Firewall', sourceIp: AUTONOMY_IP,
         description: `Hourly HTTPS beacons from web-server-01 to ${AUTONOMY_IP} since 02:00 UTC. Regular interval, low data volume, destination in a feed-flagged command-and-control range.`,
       });
-      toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: alertId } });
+      // auto_triage takes the record's IRI (/api/3/alerts/<uuid>); a bare uuid is refused inside the result (bad_iri),
+      // which left the step waiting 300 s for a block that could never come. Read the result and fail with its words.
+      const iri = alertId.startsWith('/api/') ? alertId : `/api/3/alerts/${alertId}`;
+      const tri = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: iri } });
+      const triData = tri?.data ?? tri;
+      expect(triData?.ok !== false, `auto_triage refused: ${JSON.stringify(triData?.error ?? triData).slice(0, 400)}`).toBe(true);
       trackOnce(ctx, FSR_FORTIGATE_BLOCK_KIND, `${fgtConfig()}|${AUTONOMY_IP}`, AUTONOMY_IP);
       expect(await waitForFortigateBan(AUTONOMY_IP, 'present', { config: fgtConfig(), seconds: 300 }), 'the enforced rule blocked the address on the FortiGate').toBeTruthy();
       return alertId;
