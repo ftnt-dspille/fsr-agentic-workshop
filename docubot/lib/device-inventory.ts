@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process';
 // The Device Inventory module (device_inventory) that chapter 7 builds, as an arrange for a step run alone. The chapter's
 // own steps build it through the agent; this file lets a copilot or single-step rerun (ONLY=<id>) put the same state on
 // the box without them: the module with its fields, the seed records, and core-switch-01 handed over to net-ops.
@@ -32,6 +33,15 @@ const DEVICE_FIELDS = [
  */
 export function grantModuleAccess(): void {
   toolkit('provision_module', { module: DEVICE_MODULE, label: 'Device Inventory', fields: DEVICE_FIELDS });
+  // A module just provisioned (or re-granted) answers "read denied" for a while: the box's role permissions settle
+  // after the publish. Wait until this user's read works, so the next call does not fail on a race.
+  const until = Date.now() + 120_000;
+  for (;;) {
+    const chk = toolkit('provision_module', { module: DEVICE_MODULE, check_only: true });
+    if ((chk?.data ?? chk)?.access === 'ok') return;
+    if (Date.now() > until) throw new Error(`${DEVICE_MODULE}: still not readable 120 s after provisioning: ${JSON.stringify(chk?.findings ?? chk).slice(0, 300)}`);
+    spawnSync('sleep', ['3']); // deliberate: poll the box's permission settle (condition-gated, bounded)
+  }
 }
 
 /**
