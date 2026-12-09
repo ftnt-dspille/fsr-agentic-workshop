@@ -3,37 +3,6 @@ title: Build a SOC Severity Widget
 linkTitle: Severity Widget
 weight: 20
 description: "The agent builds a widget that splits the last 24 hours of alerts by severity, places it on a dashboard and checks every bar against the box. Works with FortiAgent and Claude Code."
-fsa10_20_severity_widget:
-  - image: fsa10-20-severity-widget-part1.png
-    caption: "Part 1 of 15"
-  - image: fsa10-20-severity-widget-part2.png
-    caption: "Part 2 of 15"
-  - image: fsa10-20-severity-widget-part3.png
-    caption: "Part 3 of 15"
-  - image: fsa10-20-severity-widget-part4.png
-    caption: "Part 4 of 15"
-  - image: fsa10-20-severity-widget-part5.png
-    caption: "Part 5 of 15"
-  - image: fsa10-20-severity-widget-part6.png
-    caption: "Part 6 of 15"
-  - image: fsa10-20-severity-widget-part7.png
-    caption: "Part 7 of 15"
-  - image: fsa10-20-severity-widget-part8.png
-    caption: "Part 8 of 15"
-  - image: fsa10-20-severity-widget-part9.png
-    caption: "Part 9 of 15"
-  - image: fsa10-20-severity-widget-part10.png
-    caption: "Part 10 of 15"
-  - image: fsa10-20-severity-widget-part11.png
-    caption: "Part 11 of 15"
-  - image: fsa10-20-severity-widget-part12.png
-    caption: "Part 12 of 15"
-  - image: fsa10-20-severity-widget-part13.png
-    caption: "Part 13 of 15"
-  - image: fsa10-20-severity-widget-part14.png
-    caption: "Part 14 of 15"
-  - image: fsa10-20-severity-widget-part15.png
-    caption: "Part 15 of 15"
 ---
 
 The first question on a SOC shift is how many alerts came in, and how serious they are. A built-in card gives one total. This widget gives one bar per severity for the last 24 hours, read from the alerts module on the box.
@@ -76,7 +45,7 @@ FortiAgent asks before each step that writes: creating the widget's files, runni
 <!-- capture: fsa10-20-severity-widget-part13 -->
 <!-- capture: fsa10-20-severity-widget-part14 -->
 <!-- capture: fsa10-20-severity-widget-part15 -->
-{{< carousel name="fsa10_20_severity_widget" autoplay="false" height="600px" >}}
+{{< carousel parts="fsa10-20-severity-widget" autoplay="false" height="600px" >}}
 
 {{% /tab %}}
 {{% /tabs %}}

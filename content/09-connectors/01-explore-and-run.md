@@ -3,11 +3,6 @@ title: Explore and Run Connectors
 linkTitle: Explore + Run
 weight: 10
 description: "Discover what connectors the box has, what their operations expect, and run one."
-fsa09_02_run_operation:
-  - image: fsa09-02-run-operation-part1.png
-    caption: "Part 1 of 2"
-  - image: fsa09-02-run-operation-part2.png
-    caption: "Part 2 of 2"
 ---
 
 A connector links FortiSOAR to an outside product, such as a firewall, a sandbox or a ticket system. In this page the agent lists the connectors on the box and runs one.
@@ -69,7 +64,7 @@ Send the second prompt in the same FortiAgent chat. FortiAgent asks before it ru
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-02-run-operation-part1 -->
 <!-- capture: fsa09-02-run-operation-part2 -->
-{{< carousel name="fsa09_02_run_operation" autoplay="false" height="600px" >}}
+{{< carousel parts="fsa09-02-run-operation" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 

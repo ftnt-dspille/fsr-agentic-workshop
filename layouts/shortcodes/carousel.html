@@ -1,12 +1,15 @@
 {{- /* Slides come from the front-matter list named by name=. autoplay defaults on (existing carousels are unchanged); chat parts pass autoplay="false". The markup is compact on purpose: an indented line after a blank line inside a markdown tab becomes a code block. */ -}}
-{{- $carouselName := .Get "name" | default "carousel" -}}
+{{- $carouselName := .Get "name" | default (.Get "parts") | default "carousel" -}}
 {{- $width := .Get "width" | default "auto" -}}
 {{- $height := .Get "height" | default "auto" -}}
 {{- $autoplay := .Get "autoplay" | default "true" -}}
-<div><div id="carousel{{ $carouselName }}">{{- with index .Page.Params $carouselName -}}{{- range . -}}<div><div><img src="{{ .image }}" alt="{{ .caption }}" style="max-width: {{ $width }}; max-height: {{ $height }}; width: auto; height: auto;" /></div><div style="text-align: center"><b>{{ .caption }}</b></div></div>{{- end -}}{{- end -}}</div></div>
+{{- /* parts="<step id>": the slides are the picture files next to the page, found at build time: <id>-part1.png ... <id>-partN.png in number order, or <id>.png alone when the shot did not split. A re-take that changes the part count needs no page edit. */ -}}
+{{- $slides := slice -}}
+{{- with .Get "parts" -}}{{- $id := . -}}{{- $dir := path.Join "content" $.Page.File.Dir -}}{{- $n := 0 -}}{{- range readDir $dir -}}{{- if findRE (printf "^%s-part[0-9]+\\.png$" $id) .Name -}}{{- $n = add $n 1 -}}{{- end -}}{{- end -}}{{- range $i, $_ := seq $n -}}{{- $slides = $slides | append (dict "image" (printf "%s-part%d.png" $id .) "caption" (printf "Part %d of %d" . $n)) -}}{{- end -}}{{- if and (eq $n 0) (fileExists (path.Join $dir (printf "%s.png" $id))) -}}{{- $slides = slice (dict "image" (printf "%s.png" $id) "caption" "") -}}{{- end -}}{{- else -}}{{- with index .Page.Params $carouselName -}}{{- $slides = . -}}{{- end -}}{{- end -}}
+<div><div id="carousel{{ $carouselName | anchorize }}">{{- range $slides -}}<div><div><img src="{{ .image }}" alt="{{ .caption }}" style="max-width: {{ $width }}; max-height: {{ $height }}; width: auto; height: auto;" /></div>{{ with .caption }}<div style="text-align: center"><b>{{ . }}</b></div>{{ end }}</div>{{- end -}}</div></div>
 <script>
   tns({
-    container: "#carousel{{ $carouselName  }}",
+    container: "#carousel{{ $carouselName | anchorize }}",
     autoplay: {{ if eq $autoplay "false" }}false{{ else }}true{{ end }},
     autoplayButtonOutput: false,
     navPosition: "bottom",

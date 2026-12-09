@@ -5,16 +5,6 @@ weight: 10
 description: "One prompt, a full investigation: enrich, correlate, conclude, record the findings on the alert -- then contain the threat across every gateway at once."
 tags: ["fabric"]
 aliases: [/10-capstone-investigation/01-capstone/]
-fsa10_02_investigate:
-  - image: fsa10-02-investigate-part1.png
-    caption: "Part 1 of 2"
-  - image: fsa10-02-investigate-part2.png
-    caption: "Part 2 of 2"
-fsa10_03_native_compare:
-  - image: fsa10-03-native-compare-part1.png
-    caption: "Part 1 of 2"
-  - image: fsa10-03-native-compare-part2.png
-    caption: "Part 2 of 2"
 ---
 
 In this investigation the agent takes an alert, gathers evidence with the tools from earlier chapters, reaches a verdict, and records the findings on the alert as a comment. The next analyst then sees the write-up on the record.
@@ -83,7 +73,7 @@ FortiAgent runs its lookups without asking, and asks once before it posts the wr
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-02-investigate-part1 -->
 <!-- capture: fsa10-02-investigate-part2 -->
-{{< carousel name="fsa10_02_investigate" autoplay="false" height="600px" >}}
+{{< carousel parts="fsa10-02-investigate" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -162,7 +152,7 @@ Starting the native investigation is a write, so your coding agent's approval pr
 
 <!-- capture: fsa10-03-native-compare-part1 -->
 <!-- capture: fsa10-03-native-compare-part2 -->
-{{< carousel name="fsa10_03_native_compare" autoplay="false" height="600px" >}}
+{{< carousel parts="fsa10-03-native-compare" autoplay="false" height="600px" >}}
 
 The box has a third investigator: the **Agentic Assistant** you installed in
 chapter 1, and watched triage this same scenario in chapter 3 ("Chat with the

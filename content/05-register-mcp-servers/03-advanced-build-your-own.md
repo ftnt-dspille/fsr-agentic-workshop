@@ -3,11 +3,6 @@ title: "Advanced: Build Your Own MCP Server"
 linkTitle: "Advanced: Build Your Own"
 weight: 30
 description: "Optional: write a small read-only MCP server, check its handshake with curl, and register it with FortiSOAR."
-fsa05_06_handshake_curl:
-  - image: fsa05-06-handshake-curl-part1.png
-    caption: "Part 1 of 2"
-  - image: fsa05-06-handshake-curl-part2.png
-    caption: "Part 2 of 2"
 ---
 
 This page is optional. You write a small read-only MCP server, check that it speaks the protocol with curl, and then register it the same way as the DeepWiki server. The tool only reads from a fixed table, so the exercise is about the handshake, not about changing data.
@@ -104,7 +99,7 @@ curl -s -X POST http://localhost:8000/mcp \
 
 <!-- capture: fsa05-06-handshake-curl-part1 -->
 <!-- capture: fsa05-06-handshake-curl-part2 -->
-{{< carousel name="fsa05_06_handshake_curl" autoplay="false" height="600px" >}}
+{{< carousel parts="fsa05-06-handshake-curl" autoplay="false" height="600px" >}}
 
 ## 3. Register it and grant it
 

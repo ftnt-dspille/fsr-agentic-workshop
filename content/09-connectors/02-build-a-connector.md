@@ -3,20 +3,6 @@ title: Build Your Own Connector
 linkTitle: Build One
 weight: 20
 description: "Hand the agent a goal and it builds a working FortiSOAR connector: build, implement, install, run."
-fsa09_03_scaffold_connector:
-  - image: fsa09-03-scaffold-connector-part1.png
-    caption: "Part 1 of 3"
-  - image: fsa09-03-scaffold-connector-part2.png
-    caption: "Part 2 of 3"
-  - image: fsa09-03-scaffold-connector-part3.png
-    caption: "Part 3 of 3"
-fsa09_05_run_own_connector_joke:
-  - image: fsa09-05-run-own-connector-joke-part1.png
-    caption: "Part 1 of 3"
-  - image: fsa09-05-run-own-connector-joke-part2.png
-    caption: "Part 2 of 3"
-  - image: fsa09-05-run-own-connector-joke-part3.png
-    caption: "Part 3 of 3"
 ---
 
 You do not write the connector. You describe what it should do, and the agent builds it. The agent builds the connector folder with the toolkit, writes the operation code, installs the folder on the box in one call, and runs the new operation to prove it works.
@@ -53,7 +39,7 @@ Send the prompt in a new FortiAgent chat, and send the next two prompts in the s
 <!-- capture: fsa09-03-scaffold-connector-part1 -->
 <!-- capture: fsa09-03-scaffold-connector-part2 -->
 <!-- capture: fsa09-03-scaffold-connector-part3 -->
-{{< carousel name="fsa09_03_scaffold_connector" autoplay="false" height="600px" >}}
+{{< carousel parts="fsa09-03-scaffold-connector" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -126,7 +112,7 @@ Send the prompt in the same FortiAgent chat. Running an operation is a change ca
 <!-- capture: fsa09-05-run-own-connector-joke-part1 -->
 <!-- capture: fsa09-05-run-own-connector-joke-part2 -->
 <!-- capture: fsa09-05-run-own-connector-joke-part3 -->
-{{< carousel name="fsa09_05_run_own_connector_joke" autoplay="false" height="600px" >}}
+{{< carousel parts="fsa09-05-run-own-connector-joke" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
 

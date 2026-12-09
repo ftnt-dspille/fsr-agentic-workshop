@@ -4,11 +4,6 @@ linkTitle: Contain and retest
 weight: 30
 description: "Block the red-team source address on Branch2 with the fortigatev2 policy-based block, then fire the scan again and check that the gate denies it."
 tags: ["fabric"]
-ch11_03_block:
-  - image: ch11-03-block-part1.png
-    caption: "Part 1 of 2"
-  - image: ch11-03-block-part2.png
-    caption: "Part 2 of 2"
 ---
 
 Now the agent contains the attacker. It adds the source address to the **SOAR-Blocklist** address group on Branch2. Branch2 has a deny policy, **SOAR-contain-deny** (policy 20), that matches that group. The block changes only the group. It does not change the policy list, so the payroll policies stay as they are.
@@ -30,7 +25,7 @@ Read the parameters the agent shows before you answer yes. The source IP must be
 <!-- step: ch11-03-block -->
 <!-- capture: ch11-03-block-part1 -->
 <!-- capture: ch11-03-block-part2 -->
-{{< carousel name="ch11_03_block" autoplay="false" height="600px" >}}
+{{< carousel parts="ch11-03-block" autoplay="false" height="600px" >}}
 
 ## 2. Check the group and the policy
 
