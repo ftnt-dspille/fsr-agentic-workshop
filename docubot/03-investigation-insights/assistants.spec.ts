@@ -30,6 +30,9 @@ const origin = (s: FortisoarSession): string => s.base();
 export default chapter('03-assistants', {
   devices: ['soar'],
   policy: fortisoarPolicy,
+  // Triage and approval turns are model turns with nudges (approveContainment, askUntilStaged): more than the default
+  // 240 s step budget allows. Same class as the retake and autonomy chapters (fsj06-01, fsa03-62 on the lab run).
+  stepTimeoutMs: 10 * 60 * 1000,
   steps: {
     'fsa03-20-assistant-launchers': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');

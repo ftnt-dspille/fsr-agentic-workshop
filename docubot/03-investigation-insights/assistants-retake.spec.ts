@@ -19,6 +19,9 @@ const origin = (s: FortisoarSession): string => s.base();
 export default chapter('03-assistants-retake', {
   devices: ['soar'],
   policy: fortisoarPolicy,
+  // The persona offer is a model turn the step waits up to 5 minutes for (teachPersona), inside the default 240 s step
+  // budget: the deadline always fired first (fsa03-62 "step deadline exceeded (240s)" on the lab run).
+  stepTimeoutMs: 10 * 60 * 1000,
   steps: {
     'fsa03-61-chat-quick-actions': async (ctx: StepCtx) => {
       const soar = await ctx.open(fortisoar, 'soar');

@@ -1036,7 +1036,9 @@ def cmd_autonomy_policy(client) -> int:
     cfg = dict(rec.get("config") or {})
     if not (cfg.get("reviewer_roles") or "").strip():
         cfg["reviewer_roles"] = "Full App Permissions"
-        client.connectors.update_configuration(conn, rec["id"], cfg, name=rec.get("name"))
+        # pyfsr's update sends default=False unless told otherwise: updating the default configuration without this flag
+        # demoted it, and the box was left with no default (ch01 and ch03 failed on it). Keep what it was.
+        client.connectors.update_configuration(conn, rec["id"], cfg, name=rec.get("name"), default=bool(rec.get("default")))
         print("autonomy-policy: reviewer_roles set to 'Full App Permissions'")
     g = client.connectors.execute(conn, "get_autonomy_policy",
                                   config=rec.get("name"), params={})

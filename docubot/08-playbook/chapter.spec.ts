@@ -294,13 +294,17 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
       }
       // Effect: the one-call workflow answers, shows the step result, and cleans up.
       const probe = promptYaml('04-run-a-playbook-in-one-call', `collection: ${PROBE_COLLECTION}`, '\n\nTell me how it went');
+      // The marker the probe's Capture step sets is read off the page: the page's wording is the one the reader sees
+      // (it was renamed probe-ok -> agent-lab-ok, and this check stayed on the old word: fsa08-05 failed on it).
+      const marker = /probe_marker:\s*"([^"]+)"/.exec(probe)?.[1] ?? '';
+      expect(marker, 'the page names the probe_marker its Capture step sets').toBeTruthy();
       const out = toolkit('run_playbook_yaml', { yaml_text: probe, cleanup: true });
       // The call's own cleanup removed what it made; a leftover it could not remove is claimed here and deleted below.
       claimBox('workflow', PROBE_PLAYBOOK);
       claimBox('collection', PROBE_COLLECTION);
       const text = JSON.stringify(out);
       expect(text).toContain('answered');
-      expect(text).toContain('probe-ok');
+      expect(text).toContain(marker);
       expect(playbookRows(PROBE_PLAYBOOK), `cleanup=true left the probe playbook on the box. Toolkit said: ${text.slice(0, 1500)}`).toHaveLength(0);
     } finally {
       ownedDelete('workflow', PROBE_PLAYBOOK);

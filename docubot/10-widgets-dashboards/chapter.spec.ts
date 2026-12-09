@@ -312,8 +312,13 @@ export default chapter('10-widgets-dashboards', {
         await gotoDashboards(soar.page);
         await selectDashboard(soar.page, soc.TRIAGE_DASH);
         const after = soc.tilesOf(soc.TRIAGE_DASH);
-        const truth = openWorkRecount();
+        // The lab moves the count while the step runs (system playbooks raise alerts), so the number is read between two
+        // recounts and matches the one just before or just after it (the rule fsa10-13 uses). A single recount read
+        // before the number failed on a count that had moved by 8 (shown 102, recount 94).
+        const recountBefore = openWorkRecount();
         const shown = await triageNumber(soar.page);
+        const recountAfter = openWorkRecount();
+        const truth = String(recountAfter.expected) === shown ? recountAfter : recountBefore;
         await soar.shot('fsa10-40-break-the-widget-dashboard');
         await cap(ctx).agent('fsa10-40-break-the-widget', held);
         return { screen, seededBroken: before.some((t) => soc.namesOpenWorkBroken(t.settings)), stillBroken: after.some((t) => soc.namesOpenWorkBroken(t.settings)), shown, truth };

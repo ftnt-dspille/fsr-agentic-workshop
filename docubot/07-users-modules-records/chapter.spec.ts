@@ -37,7 +37,7 @@ import { env, expect, test, SCRUB } from 'docubot';
 import { clearGridFilter, filterGridRow, goToModuleList, openRecord } from 'docubot/products/fortisoar';
 import { laptopAgentReal } from '../lib/agentlab';
 import { claimBox, ownedRecords } from '../lib/owned';
-import { ensureDeviceInventory } from '../lib/device-inventory';
+import { ensureDeviceInventory, grantModuleAccess } from '../lib/device-inventory';
 import { demoAlertRows } from '../lib/demo-alerts';
 import { approvedTurn, snapFrom, startClaude } from '../lib/approve';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
@@ -196,7 +196,9 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       // Skipped when the module already exists (the agent would only re-verify).
       // The page has the agent create build-server-01 as its test record; remove
       // earlier runs' copies so a rerun does not add a duplicate.
-      if (moduleExists(MODULE)) ownedRecords(MODULE, 'hostname', 'build-server-01');
+      // A module an earlier run left without role grants is repaired first (provision_module is idempotent): the owned-
+      // records cleanup reads the module as the lab login, and every role was "read denied" on it.
+      if (moduleExists(MODULE)) { grantModuleAccess(); ownedRecords(MODULE, 'hostname', 'build-server-01'); }
       const prompt = promptFor(CHAPTER, '02-create-a-module', 1);
       const run = await startClaude(page, { bash: READ_SHELL });
       try {

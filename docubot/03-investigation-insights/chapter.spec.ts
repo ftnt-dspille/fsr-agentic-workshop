@@ -471,11 +471,22 @@ test('chapter 3 - verify counts', async ({ gui, capture }) => {
     // Open the dashboard that fsa03-07 built; a missing one fails here, it is not rebuilt.
     await timed('open dashboards', () => gotoDashboards(soar));
     await timed(`select dashboard "${DASHBOARD}"`, () => selectDashboard(soar, DASHBOARD));
-    const alerts = await timed('read lab alerts', () => labAlerts(soar));
-    expect(alerts.length, 'the lab alerts are seeded (tools/lab_setup.py seed)').toBeGreaterThan(0);
     const verdictOf = (a: Record<string, unknown>) => picklistText(a.aIVerdict);
     const severityOf = (a: Record<string, unknown>) => picklistText(a.severity);
     const statusOf = (a: Record<string, unknown>) => picklistText(a.status);
+    // The lab moves alerts while the chapter runs (earlier beats delete theirs, system playbooks raise new ones): the record
+    // list is read again until two reads in a row agree (10 s apart, 90 s at most), so the chart below is checked against
+    // the records as they stood, not against a list read before a teardown or a new alert.
+    const alertSnapshot = (xs: Array<Record<string, unknown>>) => xs.map((a) => `${String(a.uuid)}|${statusOf(a)}|${severityOf(a)}|${verdictOf(a)}`).sort().join('\n');
+    let alerts = await timed('read lab alerts', () => labAlerts(soar));
+    for (const end = Date.now() + 90_000; Date.now() < end; ) {
+      await soar.waitForTimeout(10_000);
+      const again = await labAlerts(soar);
+      const agree = alertSnapshot(again) === alertSnapshot(alerts);
+      alerts = again;
+      if (agree) break;
+    }
+    expect(alerts.length, 'the lab alerts are seeded (tools/lab_setup.py seed)').toBeGreaterThan(0);
     const apiVerdicts = [...new Set(alerts.map(verdictOf))].sort();
 
     // Verdict by severity: columns are the verdicts, rows the severities.

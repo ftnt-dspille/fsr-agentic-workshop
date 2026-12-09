@@ -17,7 +17,7 @@
 import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
 import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
-import { ensureDeviceInventory } from '../lib/device-inventory';
+import { ensureDeviceInventory, grantModuleAccess } from '../lib/device-inventory';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 import { claimBox, ownedRecords } from '../lib/owned';
 import { demoAlertRows } from '../lib/demo-alerts';
@@ -30,8 +30,16 @@ const beacon = (n: unknown) => /Beaconing from web-server-01|Outbound beacon to 
 const log = stamp('fsa07-fortiagent');
 
 // The close step's question (the closure reason) may carry no Recommended option: take the False Positive one the prompt names.
-const falsePositiveOrRecommended = async (q: { options: { label: string }[] }) =>
-  (q.options.some((o) => /False Positive/i.test(o.label)) ? { answer: /False Positive/i } : recommended(q));
+// The card may word the reason another way than the page names it (Benign, Expected activity, Authorized travel...): take
+// any of those. With none and no Recommended option the card is declined, which ends the turn, so the choices are logged.
+const CLOSURE_REASON = /False Positive|Benign|Expected|Authori[sz]ed|Travel|Known good|Not malicious/i;
+const falsePositiveOrRecommended = async (q: { options: { label: string }[] }) => {
+  const pick = q.options.find((o) => /False Positive/i.test(o.label)) ?? q.options.find((o) => CLOSURE_REASON.test(o.label));
+  if (pick) return { answer: new RegExp(`^${pick.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') };
+  const rec = await recommended(q);
+  if (!rec) log(`closure question offers no reason to take: ${q.options.map((o) => o.label).join(' | ')}`);
+  return rec;
+};
 
 test.describe.configure({ mode: 'serial' });
 
@@ -90,7 +98,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
       });
 
       if (shouldRunStep('fsa07-02-create-module-fortiagent')) await test.step('fsa07-02-create-module-fortiagent', async () => {
-        if (moduleExists(MODULE)) ownedRecords(MODULE, 'hostname', 'build-server-01');
+        if (moduleExists(MODULE)) { grantModuleAccess(); ownedRecords(MODULE, 'hostname', 'build-server-01'); }
         await app.newChat();
         await app.send(promptFor(CHAPTER, '02-create-a-module', 1));
         await app.runTurn({
