@@ -219,7 +219,9 @@ export default chapter('10-widgets-dashboards', {
         const before = soc.installedWidgets();
         const prompt = promptFor(CHAPTER, SOC_SEVERITY_PAGE, 1);
         const { held, plain: screen } = await soc.claimAfter([soc.SEVERITY_DASH], async () => approvedTurnOnce(await termPage(ctx), prompt, soc.buildAllowed(soc.SEVERITY_DASH), {
-          tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 720, writeFiles: true, bash: WIDGET_SHELL,
+          // 900 rows: this build's conversation runs about 760 rows. A session started shorter is stretched to fit, and Claude
+          // Code repaints its transcript on the resize, so the picture would show the conversation twice.
+          tolerateDeny: WIDGET_POKES, timeoutMs: 30 * 60 * 1000, rows: 900, writeFiles: true, bash: WIDGET_SHELL,
           snap: (run) => run.real.snap({ maxRows: WIDGET_MAX_ROWS, startAt: promptStart(prompt), lastMatch: true, endAt: DONE_ROW, terms: [...labHostTerms()] }),
         }));
         soc.ledgerNewWidgets(before);
