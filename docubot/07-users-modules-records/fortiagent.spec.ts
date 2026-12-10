@@ -19,7 +19,7 @@ import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
 import { ensureDeviceInventory, grantModuleAccess } from '../lib/device-inventory';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
-import { claimBox, ownedRecords } from '../lib/owned';
+import { claimBox, ownedDelete, ownedRecords } from '../lib/owned';
 import { demoAlertRows } from '../lib/demo-alerts';
 import { readOnlyLabCommand } from '../lib/lab-shell';
 
@@ -101,7 +101,8 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
       });
 
       if (shouldRunStep('fsa07-02-create-module-fortiagent')) await test.step('fsa07-02-create-module-fortiagent', async () => {
-        if (moduleExists(MODULE)) { grantModuleAccess(); ownedRecords(MODULE, 'hostname', 'build-server-01'); }
+        // The chat must show a fresh create (the Claude step, or an earlier run, may have just made it): tear it down first.
+        if (moduleExists(MODULE)) ownedDelete('module', MODULE);
         await app.newChat();
         await app.send(promptFor(CHAPTER, '02-create-a-module', 1));
         await app.runTurn({
