@@ -100,21 +100,19 @@ The agent reads the expected configuration, saves a default configuration, and r
 
 On a box where the connector is not yet installed, the agent's calls look like this. Your calls will differ, but the shape should match.
 
-**Install.** It called install_connector by name, listed the connectors, then repeated the install with confirm set to true and listed them again.
+**Install.** It called install_connector by name (your coding agent asked you first), then listed the connectors to see it installed.
 
 ```text
 > install_connector {"name": "whois-rdap"}
 > list_connectors {}
-> install_connector {"name": "whois-rdap", "confirm": true}
-> list_connectors {}
 ```
 
 
-**Configure and health-check.** It read the expected configuration, which is empty because the connector takes no credentials. It saved an empty default configuration and ran the health check, which reported the connector as available.
+**Configure and health-check.** It read the expected configuration with setup_connector, which is empty because the connector takes no credentials. It saved an empty default configuration and ran the health check, which reported the connector as available.
 
 ```text
-> default_connector_config {"connector": "whois-rdap"}
-> upsert_connector_configuration {"connector": "whois-rdap", "name": "default", "config": {}, "default": true}
+> setup_connector {"connector": "whois-rdap", "get_default": true}
+> setup_connector {"connector": "whois-rdap", "fields": {}, "make_default": true}
 > healthcheck_connector {"connector": "whois-rdap"}
 ```
 

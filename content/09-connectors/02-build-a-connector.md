@@ -139,7 +139,7 @@ These are the calls from a recorded run of the prompts above. Your agent's calls
 **Install and configure.** It installed the folder in one call (the toolkit packs it), saved a configuration with the server address, and ran the health check. The health check reported **Available**.
 
 ```text
-> install_connector {"path": "dad-joke", "confirm": true}
+> install_connector {"path": "dad-joke"}
 > setup_connector {"connector": "dad-joke", "fields": {"server": "https://icanhazdadjoke.com"}, "make_default": true}
 > healthcheck_connector {"connector": "dad-joke"}
 ```

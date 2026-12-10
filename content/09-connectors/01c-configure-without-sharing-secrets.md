@@ -32,7 +32,7 @@ The tool enforces these rules:
 - **Only `FSR_SECRET_*` names resolve.** The agent cannot copy any other variable from your machine.
 - **A key works only for its own connector.** `FSR_SECRET_VIRUSTOTAL__API_KEY` cannot be used for another connector.
 - **You can limit where keys go.** Optionally, add `FSR_SECRET_ALLOWED_HOSTS` (comma-separated host names) to the same env block. A field that names a host must then use one of those hosts, or the call is refused. Without it, the tool shows the destination host in your coding agent's approval prompt. Check that host before you approve.
-- **Installing needs a second yes.** If the connector is missing, `install: true` is refused until the call also carries `confirm_install: true`. An install puts third-party code on the box, so your coding agent's approval prompt asks you before it runs. Check the connector name in the prompt first.
+- **Installing asks you first.** If the connector is missing, `install: true` installs it in the same call. An install puts third-party code on the box, so your coding agent's approval prompt asks you before it runs. Check the connector name in the prompt first.
 
 ## 2. Ask the agent
 
@@ -100,7 +100,7 @@ Run these once to see the guards work:
 
 1. Never ask a user for a key. Ask which environment variable holds it.
 2. Run check_only first. It checks the references without writing anything.
-3. Do not use create_connector_configuration, update_connector_configuration or upsert_connector_configuration for credentials. They accept raw values. Use setup_connector.
+3. Configure connectors only with setup_connector. It takes credentials only as `FSR_SECRET_` references.
 4. Treat **partial** as not done. A saved configuration that fails its healthcheck is not working.
 
 ## Troubleshooting
@@ -110,6 +110,5 @@ Run these once to see the guards work:
 | "is not set in the environment of the server process" | The variable is not in the MCP server's env block, or the agent was not restarted | Add it to the env block, then restart the agent |
 | "must name a variable starting with FSR_SECRET_" | The variable has another name | Rename it to start with `FSR_SECRET_` |
 | "is not bound to 'virustotal'" | The variable is named for a different connector | Rename it to `FSR_SECRET_VIRUSTOTAL__<FIELD>` |
-| "needs confirm_install=true" | The connector is not installed, and the call did not confirm the install | Agree to the install, then have the agent repeat the call with `confirm_install: true` |
 | "could not read the configuration schema" | The appliance was busy, or that connector version is not installed | Retry in a moment. Add `install: true` if the connector is missing |
 | Healthcheck **Disconnected** | Wrong URL, wrong key, or no network path to the service | Fix the value at its source, then run the healthcheck again. The key never has to be retyped into the chat |

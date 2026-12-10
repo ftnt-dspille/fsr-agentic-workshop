@@ -102,6 +102,6 @@ The assistant names the failing step and quotes the same 404 error your agent fo
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| wait_for_playbook_run never returns **failed** | The broken playbook is not active | Ask the agent to confirm the practice playbook is active, then create a new "Failed login burst" alert |
-| diagnose_playbook_run says the run was not found | The run is still going, or the agent diagnosed an older run | Wait for the run to finish, then diagnose the newest run of the practice playbook |
+| The newest run never shows **failed** | The broken playbook is not active | Ask the agent to confirm the practice playbook is active, then create a new "Failed login burst" alert |
+| debug_playbook_run says the run was not found | The run is still going, or the agent diagnosed an older run | Wait for the run to finish, then diagnose the newest run of the practice playbook |
 | The fix did not take | The restored YAML still has the broken record reference | The Tag Alert record must be `{{ vars.input.records[0]['@id'] }}`, not the all-zeros placeholder |

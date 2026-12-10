@@ -113,6 +113,6 @@ Put these in your agent's standing instructions so they hold across sessions:
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| The agent chains compile_playbook_yaml, publish_playbook and wait_for_playbook_run anyway | It did not use the workflow | Name run_playbook_yaml in the prompt, and check it appears in the tool list |
+| The agent chains compile_playbook_yaml, publish_playbook and get_playbook_run anyway | It did not use the workflow | Name run_playbook_yaml in the prompt, and check it appears in the tool list |
 | run_playbook_yaml is not in the tool list | The MCP server predates the tool | Update fsr-agentic-toolkit where the MCP server runs, then restart the agent |
 | **partial**: no terminal state within the timeout | A manual_input or approval step is waiting, or the playbook is slow | Read the named prompt and pass answers, or raise timeout |
