@@ -80,7 +80,7 @@ The enrichment playbooks the box ships answer IP questions with VirusTotal, and 
 
 1. Open any alert's detail page.
 2. Open the **AI Assistant**.
-3. Ask: `Check the reputation of the IP <ip> and tell me what you find.` Replace `<ip>` with the example address `198.51.100.23`, a documentation-range address that is safe to show.
+3. Ask: `Check the reputation of the IP <ip> and tell me what you find.` Replace `<ip>` with the example address `45.155.205.233`, a public address that VirusTotal and FortiGuard both rate malicious. If it stops being rated, pick another IP that both rate malicious.
 4. Read the answer. It names VirusTotal and gives a verdict.
 5. Open the trace for the answer. Find the **enrich_indicator** tool call.
 

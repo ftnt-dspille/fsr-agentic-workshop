@@ -27,8 +27,9 @@
 //                          the enrich_indicator tool fired (spends FortiAI credits).
 //                          Uses the built-in SOC Framework server the chat already
 //                          has, so it does NOT need the DeepWiki grant. Point
-//                          REPUTATION_IP to override the documentation-range example
-//                          (default 198.51.100.23; VirusTotal may have no record of it).
+//                          REPUTATION_IP to override the example public IP
+//                          (default 45.155.205.233; refresh it if VirusTotal and
+//                          FortiGuard stop rating it malicious).
 //
 // Authored offline from the pre-docubot spec tools/e2e/captures/ch05.spec.js.
 // Live-only (needs the box). Verify one spec at a time through Playwright
@@ -68,8 +69,12 @@ const AGENT = process.env.DOCUBOT_CH05_AGENT || 'Alert Investigation';
 // fsa05-05 proves a granted tool runs, in-domain, through the chat. The chat is
 // domain-guarded, so it will not ask an off-domain remote server (DeepWiki); it
 // WILL enrich an indicator with the built-in SOC Framework enrich_indicator tool.
-// REPUTATION_IP defaults to a documentation-range address (RFC 5737), so no public IP appears on screen.
-const REPUTATION_IP = process.env.REPUTATION_IP || '198.51.100.23';
+// REPUTATION_IP defaults to a public address that VirusTotal (malicious count) and FortiGuard (risk score, malware
+// category) both rate malicious, checked live on the lab box. Refresh it if it de-lists: the answer check below then fails
+// with the tool's own "no reputation" text, which is the signal to pick another.
+const REPUTATION_IP = process.env.REPUTATION_IP || '45.155.205.233';
+// A verdict word the answer states, not negated: a preceding no/not/without/nor blocks the match.
+const VERDICT = /(?<!\b(?:no|not|without|nor)\s+)\b(malicious|malware|phishing|command-and-control|suspicious)\b/i;
 const QUESTION = `Check the reputation of the IP ${REPUTATION_IP} and tell me what you find.`;
 
 test('chapter 5 - register MCP servers', async ({ gui, capture }) => {
@@ -261,13 +266,13 @@ test('chapter 5 - register MCP servers', async ({ gui, capture }) => {
       await openAlertRecord(soar, /./, { tab: 'Alert Details', hint: 'need at least one alert to open the AI Assistant from' });
 
       const { answer } = await askFortiSOARAssistant(soar, QUESTION);
-      // The answer must name the intelligence source and a verdict, not just echo
-      // the question. If this fails with "no reputation", the IP has de-listed -
-      // refresh REPUTATION_IP to one VirusTotal currently rates malicious.
+      // The answer must state a verdict the tool returned, not echo the question or say there is none. A verdict
+      // word counts only when it is not negated ("no malicious ...", "not malware" do not pass). If this fails with
+      // "no reputation", the IP has de-listed: refresh REPUTATION_IP to one VirusTotal and FortiGuard both rate malicious.
       // Assert on the ANSWER bubble; the question itself says "reputation".
-      expect(answer).toMatch(/virustotal|fortiguard|malicious|phishing|command-and-control|malware|categor/i);
-      // The question bubble carries the documentation-range example IP (198.51.100.x), which the
-      // scrub gate allows; only dates are skipped.
+      expect(answer, 'the answer states a verdict from the tool').toMatch(VERDICT);
+      expect(answer, 'the answer does not say there is no reputation').not.toMatch(/no (reputation|threat intelligence|malicious|suspicious)|not (rated|listed)/i);
+      // The question bubble carries the example public IP; the scrub gate allows it (it is not a lab address).
       await capture.shot(soar, 'fsa05-05-chat-runs-tool-answer', { scrubSkip: ['date-or-time'] });
 
       // Prove the tool actually fired: the latest Chat Assistant trace must carry a
