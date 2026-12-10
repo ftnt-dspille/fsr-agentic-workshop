@@ -21,6 +21,7 @@ import { ensureDeviceInventory, grantModuleAccess } from '../lib/device-inventor
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
 import { claimBox, ownedRecords } from '../lib/owned';
 import { demoAlertRows } from '../lib/demo-alerts';
+import { readOnlyLabCommand } from '../lib/lab-shell';
 
 const CHAPTER = '07-users-modules-records';
 const MODULE = 'device_inventory';
@@ -28,6 +29,8 @@ const IDS = ['fsa07-01-bulk-triage-fortiagent', 'fsa07-01b-close-false-positive-
 const SEEDS = ['db-server-01', 'web-server-01', 'jump-host-01', 'core-switch-01', 'branch2-firewall'];
 const beacon = (n: unknown) => /Beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
 const log = stamp('fsa07-fortiagent');
+// A read-only look at the lab folder (ls, cat, find of its own files) is the agent's own workspace, not a write: allowed on every sheet.
+const READS_OWN_FOLDER: [RegExp, (i: Record<string, any>) => boolean] = [/^Bash$/, (i) => readOnlyLabCommand(String(i.command ?? ''))];
 
 // The close step's question (the closure reason) may carry no Recommended option: take the False Positive one the prompt names.
 // The card may word the reason another way than the page names it (Benign, Expected activity, Authorized travel...): take
@@ -62,7 +65,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, '01-bulk-triage', 1));
         const r = await app.runTurn({
-          allow: allowOnly([
+          allow: allowOnly([READS_OWN_FOLDER,
             [/bulk_update_records/, (i) => i.module === 'alerts' && /Investigating/.test(text(i.set ?? i.records))],
             [/update_record/, (i) => i.module === 'alerts' && /Investigating/.test(text(i.data))],
             [/verify_write/, () => true],   // the read-back of the status change above: reads the record, changes nothing
@@ -85,7 +88,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, '01-bulk-triage', 2));
         await app.runTurn({
-          allow: allowOnly([
+          allow: allowOnly([READS_OWN_FOLDER,
             [/update_record/, (i) => i.module === 'alerts' && /Closed/.test(text(i.data))],
             [/add_comment/, (i) => i.module === 'alerts'],
           ]),
@@ -102,7 +105,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, '02-create-a-module', 1));
         await app.runTurn({
-          allow: allowOnly([
+          allow: allowOnly([READS_OWN_FOLDER,
             [/provision_module/, (i) => i.module === MODULE],
             [/create_record|upsert_record|get_or_create_record/, (i) => i.module === MODULE && i.data?.hostname === 'build-server-01'],
           ]),
@@ -125,7 +128,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, '03-work-with-records', 1));
         await app.runTurn({
-          allow: allowOnly([[/create_record|upsert_record|get_or_create_record|bulk_upsert/, (i) => i.module === MODULE && SEEDS.some((h) => text(i).includes(h))]]),
+          allow: allowOnly([READS_OWN_FOLDER, [/create_record|upsert_record|get_or_create_record|bulk_upsert/, (i) => i.module === MODULE && SEEDS.some((h) => text(i).includes(h))]]),
           onSheet: async () => 'approve',
           onQuestion: recommended,
         });
@@ -146,7 +149,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, '03-work-with-records', 2));
         await app.runTurn({
-          allow: allowOnly([[/update_record/, (i) => i.module === MODULE && /net-ops/.test(text(i.data))]]),
+          allow: allowOnly([READS_OWN_FOLDER, [/update_record/, (i) => i.module === MODULE && /net-ops/.test(text(i.data))]]),
           onSheet: async () => 'approve',
           onQuestion: recommended,
         });
