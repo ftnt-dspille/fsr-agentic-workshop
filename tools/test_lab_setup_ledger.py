@@ -230,6 +230,20 @@ class ModuleDeleteTests(LedgerTestCase):
         lab_setup.delete_module(self._Client(admin), "device_inventory")
         self.assertEqual(admin.calls, [True])
 
+    def test_module_already_gone_after_the_dropping_call_counts_as_deleted(self):
+        class Gone(self._Admin):
+            def delete_module(self, module, drop_orphan_tables, **k):
+                self.calls.append(drop_orphan_tables)
+                if drop_orphan_tables:
+                    raise RuntimeError("drop_orphan_tables needs an appliance SSH profile")
+                raise RuntimeError(f"module '{module}' not found in staging or published")
+        admin = Gone(True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            lab_setup.delete_module(self._Client(admin), "device_inventory")
+        self.assertEqual(admin.calls, [True, False])
+        self.assertIn("already removed", out.getvalue())
+
     def test_other_errors_are_not_swallowed(self):
         class Boom(self._Admin):
             def delete_module(self, *a, **k):

@@ -733,7 +733,14 @@ def delete_module(client, module: str) -> None:
         if "appliance" not in str(exc).lower():
             raise
         print(f"note: {module}: no appliance SSH profile on this instance, so the orphaned tables are kept (non-dropping delete)")
-        client.modules_admin.delete_module(module, drop_orphan_tables=False, publish=True, remove_from_nav=True)
+        try:
+            client.modules_admin.delete_module(module, drop_orphan_tables=False, publish=True, remove_from_nav=True)
+        except Exception as again:
+            # The dropping call can delete and publish before it fails on the missing SSH profile: the module is then gone,
+            # which is the result asked for. Any other failure is real.
+            if "not found" not in str(again).lower():
+                raise
+            print(f"note: {module}: already removed by the first delete call")
 
 
 def _delete_one(client, kind: str, obj_id: str) -> None:
