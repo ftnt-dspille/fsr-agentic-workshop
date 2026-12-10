@@ -19,6 +19,9 @@ import {
   runImport, selectDashboard, checkConnectorHealth, wizardDump, waitForRecordSettled, labSeed, pyfsrEnv,
 } from 'docubot/products/fortisoar';
 import { anyStepSelected, shouldRunStep, SCRUB } from 'docubot';
+import { queryRows } from 'docubot/products/fortisoar';
+import { governedTurnOnce } from '../lib/approve';
+import type { GovernedAllow } from 'docubot/agents';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -215,5 +218,105 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
     await gotoDashboards(soar);
     await selectDashboard(soar, 'Agentic Assistant Monitor');
     await capture.shot(soar, 'fsa01-45-monitor-dashboard', SKIP);
+  });
+});
+
+// Chapter 1, page 2 (step 4) - the alerts prompt: the student's agent creates the lab alerts from the prompt on the page,
+// and the spec reads the prompt from the page itself so the two cannot drift. The arrange removes two of the nine alerts
+// (only the names the prompt gives), so the one turn must create those two and skip the seven that stay. The effect checks
+// read the box: every named alert exists once, with the fields the prompt gives, and the seven kept alerts keep their uuid.
+const PREPARE_PAGE = path.resolve(process.env.DOCUBOT_TARGET || '.', 'content/01-intro/02-prepare-your-box.md');
+const ALERT_PROMPT = (() => {
+  const m = /```text\n([\s\S]*?)\n```/.exec(fs.readFileSync(PREPARE_PAGE, 'utf8'));
+  if (!m) throw new Error('fsa01-02-alerts-prompt: the prepare page has no text block for the alerts prompt');
+  return m[1]!;
+})();
+// The nine alerts as the prompt lists them: "N. name: X" then indented "key: value" lines (sourcedata is one JSON line).
+interface PromptAlert { name: string; type: string; severity: string; source: string; sourceIp: string; description: string; sourcedata?: string }
+const PROMPT_ALERTS: PromptAlert[] = (() => {
+  const out: PromptAlert[] = [];
+  let cur: Record<string, string> | null = null;
+  for (const line of ALERT_PROMPT.split('\n')) {
+    const head = /^\d+\. name: (.*)$/.exec(line);
+    if (head) { if (cur) out.push(cur as unknown as PromptAlert); cur = { name: head[1]! }; continue; }
+    const kv = /^\s{3}(type|severity|source|sourceIp|description|sourcedata): (.*)$/.exec(line);
+    if (kv && cur) cur[kv[1]!] = kv[2]!;
+  }
+  if (cur) out.push(cur as unknown as PromptAlert);
+  return out;
+})();
+// The two the arrange removes: the prompt names them, and neither is a chapter 3 alert (those keep their investigation history).
+const ARRANGE_ABSENT = ['Mass file rename burst on the finance share', 'Credential-stuffing spray against the VPN portal'];
+
+const alertRows = (name: string): any[] => queryRows('alerts', [{ field: 'name', operator: 'eq', value: name }], {
+  fields: ['uuid', 'name', 'type', 'severity', 'source', 'sourceIp', 'description', 'status', 'sourcedata'],
+}).filter((r) => r.name === name);
+// A picklist reads as its text: the quoted value must appear in the row's JSON (a picklist row is an object with the text in it).
+const picklistIs = (v: unknown, want: string): boolean => JSON.stringify(v ?? '').includes(JSON.stringify(want));
+
+test('chapter 1 - the alerts prompt creates the lab alerts', async ({ page }) => {
+  test.setTimeout(30 * 60 * 1000);
+  if (!shouldRunStep('fsa01-02-alerts-prompt')) return;
+  await test.step('fsa01-02-alerts-prompt', async () => {
+    expect(PROMPT_ALERTS.length, 'the prompt lists nine alerts').toBe(9);
+    // Arrange: remove the two absent alerts by uuid (hard delete, as lab_setup reset does), keep a record of the seven kept.
+    for (const name of ARRANGE_ABSENT) for (const r of alertRows(name)) {
+      execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-I', '-c', `from pyfsr import FortiSOAR
+FortiSOAR.from_env().records('alerts').delete(${JSON.stringify(String(r.uuid))}, hard=True)`], { env: pyfsrEnv(), timeout: 120_000 });
+    }
+    const kept = Object.fromEntries(PROMPT_ALERTS.filter((a) => !ARRANGE_ABSENT.includes(a.name)).map((a) => [a.name, alertRows(a.name).map((r) => String(r.uuid))]));
+    expect(ARRANGE_ABSENT.every((n) => alertRows(n).length === 0), 'the arrange removed the two absent alerts').toBe(true);
+
+    const allowed = new Set(PROMPT_ALERTS.map((a) => a.name));
+    const writeCheck = (a: any) => (allowed.has(String(a?.data?.name ?? '')) ? undefined : 'the only alerts this prompt creates are the nine it names');
+    const { record, plain } = await governedTurnOnce(page, ALERT_PROMPT, [
+      { tool: 'create_record', args: { module: 'alerts' }, required: true, check: writeCheck },
+      { tool: 'upsert_record', args: { module: 'alerts' }, required: false, check: writeCheck },
+      // Reads act without a prompt: declared confirm false (the policy refuses a read with no confirm declared).
+      ...['find_records', 'search_records', 'get_record', 'describe_module', 'verify_write', 'list_modules'].map((tool): GovernedAllow => ({ tool, args: { confirm: false }, required: false })),
+    ], {
+      nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000,
+      tolerateDeny: [
+        { tool: 'Bash', reason: 'the student agent may look for the pyfsr instance on disk; the declared calls are what the step judges' },
+        { tool: 'AskUserQuestion', reason: 'the agent may stop to ask; the question is declined and the turn goes on' },
+      ],
+    });
+    // Every call the turn made, with its decision and the refusal reason: the create must show as approved.
+    const calls = record.calls.map((c) => ({ tool: c.tool, decision: c.decision, reason: (c as { reason?: string }).reason ?? null, args: JSON.stringify(c.args ?? {}).slice(0, 240) }));
+    console.log(`[fsa01-02-alerts-prompt] calls ${JSON.stringify(calls)}`);
+    // The recorded tool name carries the server prefix (mcp__<server>__create_record): match the bare name.
+    expect(record.calls.some((c) => c.decision === 'approved' && /(^|__)create_record$/.test(c.tool)), `the agent created at least one alert through the box; calls: ${JSON.stringify(calls)}`).toBe(true);
+
+    // Effect checks: every named alert exists exactly once, with the prompt's fields; kept alerts are untouched.
+    const problems: string[] = [];
+    const evidence: Array<Record<string, unknown>> = [];
+    for (const want of PROMPT_ALERTS) {
+      const rows = alertRows(want.name);
+      if (rows.length !== 1) { problems.push(`${want.name}: ${rows.length} copies on the box (want 1)`); evidence.push({ name: want.name, copies: rows.length }); continue; }
+      const r = rows[0];
+      const got: Record<string, unknown> = { name: want.name, uuid: String(r.uuid), open: /\bOpen\b/.test(JSON.stringify(r.status ?? '')), sourceIp: r.sourceIp };
+      const before = kept[want.name];
+      // A name that existed before the turn is skipped by the prompt: only its uuid must stay (its fields are not the prompt's to change).
+      if (before && before.length) {
+        if (!before.includes(String(r.uuid))) problems.push(`${want.name}: the kept alert was replaced`);
+        got.kept = before.includes(String(r.uuid));
+        evidence.push(got);
+        continue;
+      }
+      got.created = true;
+      if (!got.open) problems.push(`${want.name}: status is not Open`);
+      for (const f of ['type', 'severity', 'source'] as const) if (!picklistIs(r[f], want[f])) problems.push(`${want.name}: ${f} is not ${want[f]}`);
+      if (String(r.sourceIp ?? '') !== want.sourceIp) problems.push(`${want.name}: sourceIp is not ${want.sourceIp}`);
+      if (String(r.description ?? '') !== want.description) problems.push(`${want.name}: description differs from the prompt`);
+      if (want.sourcedata) {
+        const same = (() => { try { return JSON.stringify(JSON.parse(String(r.sourcedata ?? ''))) === JSON.stringify(JSON.parse(want.sourcedata!)); } catch { return false; } })();
+        if (!same) problems.push(`${want.name}: sourcedata differs from the prompt`);
+        got.sourcedata = same ? 'matches' : 'differs';
+      }
+      evidence.push(got);
+    }
+    expect(problems, 'the alerts on the box match the prompt').toEqual([]);
+    // The run's own proof: a record of what was checked, kept with the step result.
+    console.log(`[fsa01-02-alerts-prompt] ${JSON.stringify(evidence)} plain=${plain.length} chars`);
   });
 });
