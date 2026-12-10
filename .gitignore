@@ -2,6 +2,7 @@ public/
 node_modules/
 .env*
 docubot/labconfig.local.yaml
+docubot/labconfig.*.local.yaml
 dist/
 resources/_gen
 tools/e2e/node_modules/
