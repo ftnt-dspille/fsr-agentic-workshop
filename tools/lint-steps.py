@@ -75,6 +75,11 @@ def _is_documentation_ip(octets: list[int]) -> bool:
     """RFC 5737 documentation ranges are safe, intended lab-content addresses."""
     a, b, c, _ = octets
     return (a, b, c) in ((192, 0, 2), (198, 51, 100), (203, 0, 113))
+
+
+# Public addresses a page names on purpose: a reputation lookup needs a real,
+# rated-malicious address, which no documentation range can stand in for.
+PUBLIC_EXAMPLE_IPS = {"45.155.205.233"}
 LAB_HOST_RE = re.compile(r"myfortinet\.com", re.IGNORECASE)
 CRED_RE = re.compile(r"\b(FSR_PASSWORD|FSR_API_KEY)\s*=\s*(\S*)")
 PLACEHOLDER_RE = re.compile(r"^(<.*>|\$\{.*\}|__set_me__|)$|example", re.IGNORECASE)
@@ -184,7 +189,8 @@ def check_lab_strings(path: Path, lines: list[str], findings: list[Finding]) -> 
     for i, line in enumerate(lines, 1):
         for m in IPV4_RE.finditer(line):
             octets = [int(x) for x in m.group(1).split(".")]
-            if all(o <= 255 for o in octets) and not _is_documentation_ip(octets):
+            if all(o <= 255 for o in octets) and not _is_documentation_ip(octets) \
+                    and m.group(1) not in PUBLIC_EXAMPLE_IPS:
                 findings.append(Finding("error", "lab-ip", path, i,
                                         f"IPv4 literal {m.group(1)}; use fortisoar.example.com "
                                         "or an RFC 5737 documentation address"))
