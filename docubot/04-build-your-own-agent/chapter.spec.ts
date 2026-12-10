@@ -80,11 +80,20 @@ function publishPlaybookIfAbsent(): void {
 
 /** Open the TOOL_LIST org-context record and verify the nine default rows render. */
 async function openToolList(soar: Page): Promise<string> {
-  // No catch here: openOrgContextRecord returns null only when the title is absent from the list (the seed's job).
-  // A record that IS there but fails to open (the record panel never settled) throws its own error, so the real
-  // cause is reported instead of a "missing record" message.
-  const uuid = await openOrgContextRecord(soar, 'TOOL_LIST');
-  expect(uuid, 'no TOOL_LIST org-context record: seed it with DOCUBOT_SEED=1').toBeTruthy();
+  // openOrgContextRecord returns null only when the title is absent from the list. A fresh box has no TOOL_LIST
+  // (the chapter 2-3 student never creates it), so create the shipped org-context records once, the same
+  // create-only seed a student's box gets from the page. A record that IS there but fails to open (the record
+  // panel never settled) throws its own error, so the real cause is reported instead of a "missing record" message.
+  let uuid = await openOrgContextRecord(soar, 'TOOL_LIST');
+  if (!uuid) {
+    labSeed('org-context');
+    // The first detail open of a module the box has just gained can race the app's own view-template bootstrap: a
+    // duplicate create answers 500 UniqueConstraintViolation and the record panel spins forever. A full app reload
+    // lets that bootstrap settle before the record opens.
+    await soar.reload({ waitUntil: 'domcontentloaded' });
+    uuid = await openOrgContextRecord(soar, 'TOOL_LIST');
+  }
+  expect(uuid, 'TOOL_LIST org-context record is absent after the org-context seed').toBeTruthy();
   // The record's grid pages its rows behind a "View More" link; expand until all nine
   // default rows render (a box that shows them all at once has no link and is untouched).
   for (let round = 0; round < 4; round++) {
