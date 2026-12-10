@@ -421,9 +421,18 @@ test('chapter 4 - tool list row saved', async ({ gui, capture }) => {
   const soar = await gui('soar');
 
   await test.step('fsa04-02-tool-list-row-saved', async () => {
-    await openToolList(soar);
-    // The hello row, the tenth line: no row, no capture (run tools/lab_setup.py tool-list-row).
-    await expect(soar.getByText('Workshop Hello Agent', { exact: false }).first(), 'the hello row is saved: run tools/lab_setup.py tool-list-row').toBeVisible({ timeout: 20_000 });
-    await capture.shot(soar, 'fsa04-02-tool-list-row-saved', SKIP_RECORD);
+    // Arrange: a full run builds the hello row in fsa04-03; an ONLY run of this step alone finds none. Seed the record
+    // (create-only, a hand-edited TOOL_LIST is untouched) and the row when absent. Only a row this step added is removed
+    // again, in the finally, so a full run's row (and the next step's) is never taken away.
+    labSeed('org-context');
+    const added = /added:/.test(labSeed('tool-list-row'));
+    try {
+      await openToolList(soar);
+      // The hello row, the tenth line: no row, no capture.
+      await expect(soar.getByText('Workshop Hello Agent', { exact: false }).first(), 'the hello row is saved: tools/lab_setup.py tool-list-row did not add it').toBeVisible({ timeout: 20_000 });
+      await capture.shot(soar, 'fsa04-02-tool-list-row-saved', SKIP_RECORD);
+    } finally {
+      if (added) labSeed('tool-list-row-remove');
+    }
   });
 });

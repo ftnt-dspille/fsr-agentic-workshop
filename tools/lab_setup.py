@@ -645,67 +645,45 @@ def cmd_lab_records(client) -> int:
 # reset-alerts (ch7: bulk triage starts from exactly the seeded demo set, Open)
 
 def cmd_reset_alerts(client) -> int:
-    """Return the demo alerts to the seeded set, every one Open. Deletes only the alerts a run claimed.
+    """Return the demo alerts to the seeded set: exactly one copy of each, Open, with its seeded description.
 
-    An alert this ledger does not hold is someone else's (an earlier chapter's copy, or a hand-made one): it is left alone,
-    and a demo name with no claimed copy is reported, never deleted. The first claimed copy of each demo alert is kept
-    (the one earlier chapters investigated); other claimed copies go.
+    The demo alerts are workshop fixtures, owned by NAME, not by the ledger's record ids: a copy made by another run, a
+    student's agent (the chapter 1 prompt) or an older seed is the same fixture. For each demo name the oldest copy is
+    kept and every other copy is hard-deleted, because a second copy is what an agent finds first while the chapter
+    checks the one this reset reopened. Only names in DEMO_ALERTS are touched; any other alert is left alone.
     """
-    demo = [s["name"] for s in DEMO_ALERTS]
-    claimed = {r["id"]: r for r in owned_ledger.owned(BOX, "alert")}
     failed = 0
-    kept: dict[str, dict] = {}
-    doomed: list[dict] = []
-    unclaimed_dupes: set[str] = set()
-    for name in sorted({r["name"] for r in claimed.values()}):
-        for r in sorted(alerts_named(client, name), key=lambda r: r.get("createDate") or 0):
-            if str(r.get("uuid")) not in claimed:
-                print(f"left alone (no run claimed it): {name}")
-                if name in demo:
-                    unclaimed_dupes.add(name)
-                continue
-            if name in demo and name not in kept:
-                kept[name] = r
-            else:
-                doomed.append(r)
-    for r in doomed:
-        try:
-            client.records("alerts").delete(r["uuid"], hard=True)
-            owned_ledger.forget(BOX, "alert", str(r["uuid"]))
-            print(f"deleted: {r.get('name')}")
-        except Exception as exc:
-            print(f"FAILED delete: {r.get('name')}: {exc}")
-            failed += 1
-    if any(n not in kept for n in demo) and cmd_seed(client):
-        failed += 1
-    for n in sorted(unclaimed_dupes):
-        # A second copy with the same name is what an agent may find first: the reset would report success while the
-        # chapter's prompt lands on a copy it never reopened.
-        print(f"NOT RESET: demo alert {n!r} has a copy no run claimed. Claim it (lab_setup.py claim alert {n!r}) "
-              "or remove it by hand, then reset again.")
-        failed += 1
-    for n in demo:
-        if not any(str(r.get("uuid")) in claimed for r in alerts_named(client, n)):
-            print(f"NOT RESET: demo alert {n!r} is on the box but no run claimed it. The reset never deletes it: remove it by hand.")
-            failed += 1
+    removed = 0
     alerts = client.records("alerts")
-    for name in demo:
-        for r in alerts_named(client, name):
-            if str(r.get("uuid")) not in claimed:
-                continue
+    missing = [d["name"] for d in DEMO_ALERTS if not alerts_named(client, d["name"])]
+    if missing and cmd_seed(client):
+        failed += 1
+    for spec in DEMO_ALERTS:
+        name = spec["name"]
+        copies = sorted(alerts_named(client, name), key=lambda r: r.get("createDate") or 0)
+        if not copies:
+            print(f"FAILED: demo alert {name!r} is missing after the seed")
+            failed += 1
+            continue
+        keep, extra = copies[0], copies[1:]
+        for r in extra:
             try:
-                spec = next(d for d in DEMO_ALERTS if d["name"] == name)
-                # Restore the seeded description too: a playbook may have edited it.
-                alerts.update(r["uuid"], {"status": "Open", "description": spec["description"]})
+                alerts.delete(r["uuid"], hard=True)
+                owned_ledger.forget(BOX, "alert", str(r["uuid"]))
+                removed += 1
+                print(f"deleted duplicate: {name}")
             except Exception as exc:
-                print(f"FAILED reopen: {name}: {exc}")
+                print(f"FAILED delete duplicate: {name}: {exc}")
                 failed += 1
-    print(f"reset-alerts: {len(doomed)} removed, {len(demo)} demo alerts Open, {failed} failed")
+        try:
+            # Restore the seeded description too: a playbook may have edited it.
+            alerts.update(keep["uuid"], {"status": "Open", "description": spec["description"]})
+            owned_ledger.claim(BOX, "alert", str(keep["uuid"]), name)
+        except Exception as exc:
+            print(f"FAILED reopen: {name}: {exc}")
+            failed += 1
+    print(f"reset-alerts: {removed} duplicates removed, {len(DEMO_ALERTS)} demo alerts Open, {failed} failed")
     return 1 if failed else 0
-
-
-# ---------------------------------------------------------------------------
-# ownership ledger verbs (chapters 7, 8, 11, 12): claim what a run created, delete only what is claimed
 
 def _live(client, kind: str, name: str, prefix: bool) -> list[dict]:
     """The objects of `kind` on the box whose name is `name` (or starts with it): id, name and created time if known."""
