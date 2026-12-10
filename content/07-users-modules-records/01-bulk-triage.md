@@ -101,5 +101,5 @@ The agent closes the alert as a false positive with your reason in the closure n
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | **ToolDisabled: read-only mode** | `FSR_MCP_READONLY=1` is set in the agent's MCP config | Remove it from the env block, then restart the agent |
-| The agent found no beaconing alerts | The lab alerts are missing or no longer Open | Paste the alerts prompt from [Prepare Your Box](../01-intro/02-prepare-your-box.html) again for any that are missing. For an alert that is no longer Open, open it and set **Status** to **Open**. |
+| The agent found no beaconing alerts | The lab alerts are missing or no longer Open | Run `python3 tools/lab_setup.py --instance lab reset-alerts`. It puts back any demo alert that is missing, removes extra copies, and sets each one to **Open**. |
 | The agent asks which alerts you mean | Your box has more alerts that match | Answer it: name the two hosts again. Asking is the right behaviour |
