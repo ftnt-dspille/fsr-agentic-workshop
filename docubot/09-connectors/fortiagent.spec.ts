@@ -20,6 +20,7 @@ import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text,
 
 const CHAPTER = '09-connectors';
 const HUB = 'whois-rdap';
+// docubot-chain: fsa09-03-scaffold-connector-fortiagent,fsa09-04-deploy-connector-fortiagent,fsa09-05-run-own-connector-fortiagent
 const IDS = ['fsa09-01-discover-connectors-fortiagent', 'fsa09-02-run-operation-fortiagent',
   'fsa09-03-scaffold-connector-fortiagent', 'fsa09-04-deploy-connector-fortiagent', 'fsa09-05-run-own-connector-fortiagent',
   'fsa09-06-install-from-hub-fortiagent', 'fsa09-07-configure-and-health-fortiagent', 'fsa09-08-configure-safely-fortiagent'];
