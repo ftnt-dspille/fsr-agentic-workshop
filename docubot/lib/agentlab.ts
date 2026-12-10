@@ -4,6 +4,7 @@
 import './pageToolkit';  // refuse a run whose DOCUBOT_PYTHON is not the pages' pinned install
 import { claudeTmpMasks, createAgentLab } from 'docubot/agents';
 import type { BrowserSource } from 'docubot/agents';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -23,25 +24,25 @@ export const boxMasks = () => boxMasksFor({ login: SHOWN_LOGIN, name: 'Agent Lab
 /**
  * The lab's box, the page's way. The page's agent configs carry no env ("the config has nothing
  * secret in it"): the server reads the box from pyfsr's registry instead. The lab pins that
- * registry to its own box — a small instances.toml beside the lab's .mcp.json whose default
- * instance is the lab's env file — and exports it as PYFSR_INSTANCES, so every child this run
+ * registry to its own box — a small instances.toml, one per box, whose default instance is the
+ * lab's env file — and exports it as PYFSR_INSTANCES, so every child this run
  * spawns (the agents, the server each agent starts, the shells) reaches the same box without any
  * secret ever sitting in an agent config.
  */
 function pinLabBox(): void {
-  const mcp = process.env.DOCUBOT_MCP_CONFIG;
   const envFile = process.env.DOCUBOT_FSR_ENV_FILE;
   if (!envFile) return;   // no lab env configured: nothing to pin
-  // Without DOCUBOT_MCP_CONFIG the registry still has to be pinned: unpinned, the agent's server falls back to the operator's
-  // own default pyfsr instance and the run writes to that box (2026-12-03: four ch08 gallery runs built on the wrong box while
-  // the checks read the lab, so every check found nothing). A private temp folder holds it instead.
-  const dir = mcp ? path.dirname(path.resolve(mcp)) : fs.mkdtempSync(path.join(os.tmpdir(), 'fsa-lab-registry-'));
-  const registry = path.join(dir, 'instances.toml');
-  fs.writeFileSync(
-    registry,
-    `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(path.resolve(envFile))}\n`,
-    { mode: 0o600 },
-  );
+  // The registry is keyed by the box's env file, so each box has its own file and no run rewrites another box's. A registry
+  // shared by every run (one beside the MCP config) was rewritten by a second run on another box, and this run's checks then
+  // read that box while its agent read this one (pyfsr reads the registry before FSR_* env). Never deleted on exit: a FortiAgent
+  // app started by this run keeps its MCP servers, which read the registry again on each new chat. Without a registry the
+  // operator's default pyfsr instance answers, which is the wrong box too.
+  const dir = path.join(os.homedir(), '.docubot', 'lab-registry');
+  const key = crypto.createHash('sha1').update(path.resolve(envFile)).digest('hex').slice(0, 16);
+  const registry = path.join(dir, `${key}.toml`);
+  const body = `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(path.resolve(envFile))}\n`;
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (!fs.existsSync(registry) || fs.readFileSync(registry, 'utf8') !== body) fs.writeFileSync(registry, body, { mode: 0o600 });
   process.env.PYFSR_INSTANCES = registry;
 }
 

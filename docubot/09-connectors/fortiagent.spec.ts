@@ -125,12 +125,17 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
 
       // Page 1's two prompts share one chat: the second says "that connector".
       if (shouldRunStep('fsa09-01-discover-connectors-fortiagent')) await test.step('fsa09-01-discover-connectors-fortiagent', async () => {
+        // The box's count is read live, before and after the turn: another run on the same box may install or remove a
+        // connector meanwhile, and the answer is right if it names the count of either moment. Never a constant.
+        const before = toolkit('list_connectors', {}).count;
         await app.newChat();
         await app.send(promptFor(CHAPTER, '01-explore-and-run', 1));
         const r = await turn(allowOnly([]));
         expect(r.sheets, 'listing and a health check ask nothing').toHaveLength(0);
-        const count = toolkit('list_connectors', {}).count;
-        expect(await app.lastReply(), `the answer names the box's ${count} connectors`).toMatch(new RegExp(`\\b${count}\\b`));
+        const after = toolkit('list_connectors', {}).count;
+        const reply = await app.lastReply();
+        const named = [before, after].some((n) => new RegExp(`\\b${n}\\b`).test(reply));
+        expect(named, `the answer names the box's connector count (${before === after ? before : `${before} or ${after}`})`).toBe(true);
         await shot(app, 'fsa09-01-discover-connectors-fortiagent');
       });
 
