@@ -25,7 +25,7 @@
 //   --tsconfig=<kit>/tsconfig.json <repo>/docubot/02-agentic-foundations/chapter.spec.ts
 import { claimBox, claimRecords, ownedDelete, ownedDeleteRecords } from '../lib/owned';
 import { chapter, env, expect, skipStep, type StepCtx } from 'docubot';
-import { BUILT_IN_MCP_SERVERS, askFortiSOARAssistant, escapeRe, fillRecordForm, findAlert, fortisoar, fortisoarPolicy, goToModuleList, ngGo, openAgentDetail, openAgentDetailTab, openAiFeaturesSetup, openAiPrompts, openDiscover, openMcpServer, openMcpServers, openOrgContextRecord, openRecord, orgContextRow, selectDetailTab, submitForm, waitForAlert, waitForRecordSettled, type FortisoarSession } from 'docubot/products/fortisoar';
+import { BUILT_IN_MCP_SERVERS, askFortiSOARAssistant, escapeRe, fillRecordForm, findAlert, fortisoar, fortisoarPolicy, goToModuleList, ngGo, openAgentDetail, openAgentCustomConfiguration, openAiFeaturesSetup, openAiPrompts, openDiscover, openMcpServer, openMcpServers, openOrgContextRecord, openRecord, orgContextRow, selectDetailTab, submitForm, waitForAlert, waitForRecordSettled, type FortisoarSession } from 'docubot/products/fortisoar';
 
 const ASSISTANT_ANSWER = /critical|high|medium|low/i;
 
@@ -111,13 +111,10 @@ export default chapter('02-agentic-foundations', {
       const soar = await open(ctx);
       const uuid = await openAgentDetail(soar.page, 'Alert Investigation');
       expect(uuid, 'Alert Investigation agent is in the catalog').toBeTruthy();
-      await openAgentDetailTab(soar.page, 'Configurations');
       // The default system configuration shows only the vault fields; the three settings the page names (LLM
-      // Provider, MCP Server, Masking Agent) appear on a Custom Configuration. Select it to read the form. Nothing is
-      // saved: the picture and the next step leave the form as it is.
-      await soar.page.locator('#csForm-config_type').selectOption({ label: 'Custom Configuration' });
-      await expect(soar.page.getByText(/LLM Provider/i).first()).toBeVisible({ timeout: 30_000 });
-      await expect(soar.page.getByText(/MCP Server/i).first()).toBeVisible({ timeout: 30_000 });
+      // Provider, MCP Server, Masking Agent) appear on a Custom Configuration. The driver selects it and waits for the
+      // fields. Nothing is saved: the picture and the next step leave the form as it is.
+      await openAgentCustomConfiguration(soar.page);
       await soar.shot('fsa02-02-agent-settings', { expect: /LLM Provider/i });
     },
 

@@ -87,10 +87,8 @@ async function openToolList(soar: Page): Promise<string> {
   let uuid = await openOrgContextRecord(soar, 'TOOL_LIST');
   if (!uuid) {
     labSeed('org-context');
-    // The first detail open of a module the box has just gained can race the app's own view-template bootstrap: a
-    // duplicate create answers 500 UniqueConstraintViolation and the record panel spins forever. A full app reload
-    // lets that bootstrap settle before the record opens.
-    await soar.reload({ waitUntil: 'domcontentloaded' });
+    // A duplicate create answers 500 UniqueConstraintViolation and the record panel can spin forever on the first
+    // detail open after it; the driver's record open retries once after a full app reload (openRecordSettled).
     uuid = await openOrgContextRecord(soar, 'TOOL_LIST');
   }
   expect(uuid, 'TOOL_LIST org-context record is absent after the org-context seed').toBeTruthy();
