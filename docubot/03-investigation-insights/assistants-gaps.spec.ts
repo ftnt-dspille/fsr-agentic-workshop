@@ -7,7 +7,9 @@
 //   DOCUBOT_TARGET=<repo> DOCUBOT_SPEND_AI=1 make chapter CHAPTER=03-investigation-insights
 import { chapter, expect, fortisoarPolicy, pollUntil, skipStep, type StepCtx } from 'docubot';
 import { fortisoar, type FortisoarSession } from 'docubot/products/fortisoar';
-import { feedOf, huntCaseId, monitorAt, seedFailingRun, seedHunt, shownShot, trackCase } from '../lib/assistantChapter';
+import { mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import { feedOf, huntCaseId, listHunts, monitorAt, seedFailingRun, seedHunt, shownShot, trackCase } from '../lib/assistantChapter';
 
 const origin = (s: FortisoarSession): string => s.base();
 const QUESTION = 'Is any internal server beaconing on a fixed interval to 203.0.113.99? Check the open alerts and the logs for repeat connections.';
@@ -55,7 +57,15 @@ export default chapter('03-assistants-gaps', {
           await monitorAt(soar, origin(soar), 'queue');
           const h = await soar.ui.agenticAssistantMonitor.readHunt(name);
           return h.outcome && h.outcome !== '-' ? h : false;
-        }, { timeoutMs: 12 * 60_000, intervalMs: 10_000 });
+        }, {
+          timeoutMs: 12 * 60_000, intervalMs: 10_000,
+          // Timeout: keep the hunt record and the Monitor's queue state with the failure, so the cause is diagnosable from
+          // the run's files (the wait used to end with a bare "not ready in 720 s" and no evidence).
+          orElse: async () => {
+            keepHuntEvidence('fsj03-42-gap-c-hunt-ran', name, { hunt: listHunts().find((x) => x.name === name) ?? null, all: listHunts() });
+            throw new Error(`fsj03-42-gap-c-hunt-ran: the hunt "${name}" reported no outcome in 720 s (evidence kept under .docubot/failures/)`);
+          },
+        });
         console.log(`HUNT_RESULT outcome=${done.outcome} case=${done.hasCase} last=${done.last}`);
         await trackCase(ctx, name);
         await soar.ui.agenticAssistantMonitor.huntRow(name).scrollIntoViewIfNeeded();
@@ -123,3 +133,10 @@ export default chapter('03-assistants-gaps', {
     },
   },
 });
+
+/** A failure's evidence kept under <repo>/.docubot/failures/<step>.evidence.json (the repo root is two levels up). */
+function keepHuntEvidence(step: string, hunt: string, evidence: unknown): void {
+  const dir = join(__dirname, '..', '..', '.docubot', 'failures');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${step}.evidence.json`), JSON.stringify({ step, hunt, at: new Date().toISOString(), ...(evidence as object) }, null, 2));
+}

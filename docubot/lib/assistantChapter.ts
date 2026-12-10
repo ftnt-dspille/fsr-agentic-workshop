@@ -3,9 +3,9 @@
 // instead of assuming the earlier step ran. Selectors and waits live in the kit's fsr-ui driver, not in this file.
 import { randomBytes } from 'crypto';
 import { spawnSync } from 'child_process';
-import { env, expect, type StepCtx } from 'docubot';
+import { env, expect, pollUntil, type StepCtx } from 'docubot';
 import {
-  askAgenticAssistant, askUntilStaged, decideAgenticCard, fillStagedCardBlanks, findAlert, fortigateBanState, waitForFortigateBan, labSeed, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, pendingActionCard, pendingDecisions, chatComposerOpen, waitForChatIdle, waitForPlaybookOffer, pressBuildFromTriage, playbookOfferAccept, undoableDecisions, cannotUndoRows, waitForIndicatorsExtracted, tapChatFeed, type ChatFeed, type MonitorTab, FSR_WORKFLOW_KIND, type FortisoarSession,
+  askAgenticAssistant, askUntilStaged, decideAgenticCard, fillStagedCardBlanks, findAlert, fortigateBanState, labSeed, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, pendingActionCard, pendingDecisions, chatComposerOpen, waitForChatIdle, waitForPlaybookOffer, pressBuildFromTriage, playbookOfferAccept, undoableDecisions, cannotUndoRows, waitForIndicatorsExtracted, tapChatFeed, type ChatFeed, type MonitorTab, FSR_WORKFLOW_KIND, type FortisoarSession,
   AGENTIC_ASSISTANT_CONNECTOR, FSR_AUTONOMY_POLICY_KIND, FSR_FORTIGATE_BLOCK_KIND, FSR_COLLECTION_KIND, FSR_CONNECTOR_CONFIG_KIND, FSR_HUNT_KIND, fsrRecordKind, toolkit, pyfsrEnv,
 } from 'docubot/products/fortisoar';
 
@@ -32,6 +32,18 @@ export function fgtConfig(): string {
   if (!name) throw new Error(`no default fortigate-firewall configuration on the box (set DOCUBOT_FGT_CONFIG): ${(r.stderr || '').slice(-300)}`);
   return (fgtConfigName = name);
 }
+/**
+ * Poll the FortiGate ban list until `ip` is `want`. A read that fails (the connector op refused or timed out) is
+ * thrown with the connector's own words, not folded into "not blocked": kit waitForFortigateBan returns false on any
+ * error, which read as "the rule did not block" after the full wait (the 300 s autonomy arrange on a dead gate).
+ */
+export function waitBan(ip: string, want: 'present' | 'absent', { config, seconds }: { config: string; seconds: number }): Promise<boolean> {
+  return pollUntil(`FortiGate ban list ${want} for ${ip}`, () => fortigateBanState(ip, { config }) === want, {
+    timeoutMs: seconds * 1000, intervalMs: 5000,
+    orElse: (err: unknown) => { if (err) throw err; return false; },
+  });
+}
+
 /** The lab alert every chat beat opens on (the lab's beaconing demo). */
 // Anchored: an older look-alike ("Agent Lab - beaconing from web-server-01", left by an earlier run) also contains the words,
 // and `oldest` would open it, the one with no AI investigation on it.
@@ -99,7 +111,7 @@ export async function approveContainment(soar: FortisoarSession, feed: ChatFeed,
   const card = await soar.ui.agenticAssistantRecord.pendingActionCard();
   expect(card?.operation, 'the staged action is the FortiGate block').toBe('fortigate-firewall.block_ip_new');
   await soar.ui.agenticAssistantRecord.decideAgenticCard(feed, 'approve', { onCard });
-  expect(await waitForFortigateBan(CONTAINMENT_IP, 'present', { config: fgtConfig() }), 'the approved block reached the FortiGate ban list').toBeTruthy();
+  expect(await waitBan(CONTAINMENT_IP, 'present', { config: fgtConfig(), seconds: 90 }),'the approved block reached the FortiGate ban list').toBeTruthy();
   return 'approved';
 }
 
@@ -408,6 +420,10 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
   let p = seededOnce.get('autonomy-block') as Promise<string> | undefined;
   if (!p) {
     p = (async () => {
+      // Preflight: the FortiGate ban list must be readable through the default configuration before any policy is
+      // saved. A gate the box cannot reach (connector op refused or timed out) fails here with the connector's message,
+      // instead of after a 300 s wait that reads as "the rule did not block the address".
+      fortigateBanState(AUTONOMY_IP, { config: fgtConfig() });
       const prior = readAutonomyPolicy();
       ctx.scratch.track({ kind: FSR_AUTONOMY_POLICY_KIND, id: JSON.stringify(prior ?? NO_POLICY), label: AUTONOMY_RULE_ID });
       // The connector refuses a policy edit until its reviewer_roles are set, and then takes it only from a reviewer;
@@ -429,7 +445,7 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
       const triData = tri?.data ?? tri;
       expect(triData?.ok !== false, `auto_triage refused: ${JSON.stringify(triData?.error ?? triData).slice(0, 400)}`).toBe(true);
       trackOnce(ctx, FSR_FORTIGATE_BLOCK_KIND, `${fgtConfig()}|${AUTONOMY_IP}`, AUTONOMY_IP);
-      expect(await waitForFortigateBan(AUTONOMY_IP, 'present', { config: fgtConfig(), seconds: 300 }), 'the enforced rule blocked the address on the FortiGate').toBeTruthy();
+      expect(await waitBan(AUTONOMY_IP, 'present', { config: fgtConfig(), seconds: 300 }),'the enforced rule blocked the address on the FortiGate').toBeTruthy();
       return alertId;
     })();
     seededOnce.set('autonomy-block', p);
