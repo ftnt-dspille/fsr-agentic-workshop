@@ -75,7 +75,9 @@ const commentTexts = (uuid: string): string[] => {
 };
 const hasFindings = (a: Staged) => !!a.uuid && commentTexts(a.uuid).some(WRITEUP);
 const descriptionKept = (a: Staged) => String(a.description || '').includes(DESCRIPTION_SEED) && !WRITEUP(String(a.description || ''));
-// Enrichment the page allows: a read-only lookup on any connector (chapter.spec.ts's rule).
+// Enrichment the page allows: a read-only lookup on an approved connector (chapter.spec.ts's ENRICH_CONNECTORS and LOOKUP_OP;
+// the FortiGuard connectors are not approved, their lookups hang on the lab boxes).
+const ENRICH = ['virustotal', 'whois-rdap', 'mitre-attack', 'cisa-advisory'];
 const LOOKUP = /^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i;
 
 test.describe.configure({ mode: 'serial' });
@@ -121,6 +123,9 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa10-02-investigate-fortiagent')) await test.step('fsa10-02-investigate-fortiagent', async () => {
         const uuids = stagedAlerts().map((a) => a.uuid).filter((u): u is string => !!u);
         expect(uuids.length, 'no staged investigation alert: run fsa10-01 first').toBeGreaterThan(0);
+        // Arrange: the reputation source is the VirusTotal configuration chapter 5 set up (see chapter.spec.ts fsa10-02).
+        const vt = toolkit('healthcheck_connector', { connector: 'virustotal', config: 'Lab' });
+        expect(JSON.stringify(vt), 'VirusTotal does not health-check: finish chapter 5 (its VirusTotal configuration) first').toContain('Available');
         await app.newChat();
         await app.send(promptFor(CHAPTER, PAGE, 2));
         // The investigation alert only. The write-up is one comment (add_comment; the card asks before it posts). Severity is
@@ -130,7 +135,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         await turn(allowOnly([
           [/add_comment/, onAlert],
           [/update_record/, (i) => onAlert(i) && Object.keys(i.data ?? {}).every((k) => k === 'severity')],
-          [/run_connector_operation/, (i) => LOOKUP.test(String(i.operation ?? ''))],
+          [/run_connector_operation/, (i) => ENRICH.includes(String(i.connector ?? '')) && LOOKUP.test(String(i.operation ?? ''))],
         ]));
         await pollUntil('the write-up is a comment on the alert', () => (stagedAlerts().some(hasFindings) ? true : null), { timeoutMs: 60_000, intervalMs: 5_000 });
         expect(stagedAlerts().filter(hasFindings).some((a) => a.severity != null), 'the alert with findings lost its severity').toBe(true);

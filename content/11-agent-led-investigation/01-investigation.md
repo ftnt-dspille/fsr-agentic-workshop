@@ -62,6 +62,8 @@ warrants it. Do not close the alert.
 
 Let the agent run. Its lookups only read, so they run without asking. Its write-up goes on the alert as a comment, so your coding agent's approval prompt asks you once before it posts. A good transcript shows each claim with the tool result behind it. It also states gaps, for example "no reputation connector is configured, so the destination is unverified."
 
+The reputation lookup on this box is VirusTotal, the connector you configured in chapter 5. The FortiGuard connectors on this box do not answer from this lab. If a lookup hangs, stop the turn and ask the agent again with: "Use a reputation source that answers, and skip any that hang."
+
 {{% tabs groupid="agent" %}}
 {{% tab title="FortiAgent" %}}
 FortiAgent runs its lookups without asking, and asks once before it posts the write-up as a comment on the alert. Allow that comment once.
@@ -193,5 +195,6 @@ interesting part.
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Agent invents enrichment results | No suitable connector, so the model filled the gap | Say so, then ask again with: "only claim what a tool result shows; state gaps explicitly" |
+| A lookup hangs and the turn stops | The agent picked a FortiGuard connector, which cannot reach its service from this lab | Stop the turn and ask again with: "Use a reputation source that answers, and skip any that hang." |
 | investigate_alert errors | Native AI investigation is not set up on this box | Expected on a bare lab box. Skip section 6 |
 | Investigation stalls on large results | Tool output hit the size cap | Ask the agent to narrow its queries (for example `summary=true` and filters) |

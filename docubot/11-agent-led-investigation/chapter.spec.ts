@@ -160,24 +160,23 @@ const answerTail = (screen: string, marker: string): string => {
   return cut >= 0 ? screen.slice(cut) : screen;
 };
 
-/** The page: "enrich the destination with whatever configured connector fits". The lab box
- * has several configured connectors that fit, and agents legitimately shop them -- three
- * runs denied three different book-faithful choices (2026-12-01: virustotal, then
- * fortinet-fortiguard-threat-intelligence, then fortinet-fortiguard-ioc). The approval
- * framework requires each declared call to name its target, so declare one entry per
- * enrichment-capable connector; the shared check keeps every op a read-only lookup. */
-const ENRICH_CONNECTORS = [
-  'virustotal', 'fortinet-fortiguard-threat-intelligence', 'fortinet-fortiguard-ioc',
-  'fortinet-fortiguard-outbreak', 'whois-rdap', 'mitre-attack', 'cisa-advisory',
-] as const;
+/** The page: "enrich the destination with whatever configured connector fits". Indicator reputation on this box is VirusTotal
+ * (chapter 5 configures it; the arrange step at fsa10-02 proves it answers). The FortiGuard connectors are NOT approved: their
+ * lookups hang on the lab's 8.0.1 boxes (productapi.fortinet.com asks for a client certificate the connector does not present),
+ * so a call to one is declined and the agent goes on with the connectors that answer (decided 2026-12-10). The other
+ * read-only enrichment connectors stay declared. The approval framework requires each declared call to name its target,
+ * so declare one entry per connector; the shared check binds BOTH the connector and the op, because a call to an undeclared
+ * connector falls back to the first entry and an op-only check would approve a FortiGuard lookup. */
+const ENRICH_CONNECTORS = ['virustotal', 'whois-rdap', 'mitre-attack', 'cisa-advisory'] as const;
+const LOOKUP_OP = /^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i;
 const enrichEntries: Allowed[] = ENRICH_CONNECTORS.map((connector) => ({
   tool: 'run_connector_operation', args: { connector }, required: false,
   // soft: a declined guess (an op name the agent had to guess, e.g. whois_ip or a
   // list_operations_placeholder) reaches the agent as a decline message it learns from,
   // and the turn goes on -- enrichment is optional, so guessing must not fail the step
   // (2026-12-01: two runs died on optional enrichment guesses).
-  check: (a) => (/^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i.test(String(a.operation ?? ''))
-    ? undefined : 'only a read-only lookup is approved'),
+  check: (a) => (ENRICH_CONNECTORS.includes(a.connector) && LOOKUP_OP.test(String(a.operation ?? ''))
+    ? undefined : 'only a read-only lookup on an approved enrichment connector is approved'),
   soft: true,
 }));
 
@@ -307,6 +306,10 @@ export default chapter('11-agent-led-investigation', {
           // Severity is the one field the agent may change, and only on the investigation alert (never status: that would close it).
           // Lookups are read-only tools: they run without a card and need no entry.
           const refCheck = investigationRefCheck('the write-up');
+          // Arrange: the reputation source this page's lookups go to is the VirusTotal configuration chapter 5 set up. A turn with
+          // no answering reputation source only tests the gap wording, so refuse to start it when VirusTotal does not answer.
+          const vt = toolkit('healthcheck_connector', { connector: 'virustotal', config: 'Lab' });
+          expect(JSON.stringify(vt), 'VirusTotal does not health-check: finish chapter 5 (its VirusTotal configuration) first').toContain('Available');
           ({ held } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 2), [{
             tool: 'add_comment', args: { module: 'alerts' }, required: true, check: refCheck,
           }, {
