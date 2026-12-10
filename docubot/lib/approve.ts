@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Page } from '@playwright/test';
-import { buildExpect, type Expect, type PendingCall } from 'docubot/agents';
+import { buildExpect, governClaude, governedTurn, type Expect, type GovernedAllow, type GovernedRecord, type GovernedTolerate, type PendingCall } from 'docubot/agents';
 import { escapeRe, toolkitSkills } from 'docubot/products/fortisoar';
 import { env } from 'docubot';
 import { AGENT_CWD, startClaudeApproval } from './agentlab';
@@ -230,6 +230,44 @@ async function approvedTurnInner(run: ClaudeRun, prompt: string, allowed: Allowe
   }
   if (denied.length) throw new Error(`the policy denied ${denied.length} call(s): ${denied.map((e) => `${e.tool_name} ${JSON.stringify(e.tool_input).slice(0, 200)} (${e.verdict.reason})`).join('; ')}`);
   return approved;
+}
+
+/**
+ * The governedTurn form of approvedTurnOnce: one claude session, one turn, the same picture. The step declares its calls as
+ * GovernedAllow entries (exact tool names; `required: false` for an optional call), and a refused call fails the turn unless
+ * its tool is listed in `tolerateDeny` with a reason. Chapters move onto this one at a time; approvedTurnOnce stays for the rest.
+ */
+export async function governedTurnOnce(
+  page: Page,
+  prompt: string,
+  allow: GovernedAllow[],
+  o: { nudge?: string; timeoutMs?: number; tolerateDeny?: GovernedTolerate[]; snap?: (run: ClaudeRun) => ReturnType<typeof snapFrom> } & Parameters<typeof startClaude>[1] = {},
+): Promise<{ record: GovernedRecord; held: Awaited<ReturnType<typeof snapFrom>>; plain: string }> {
+  const run = await startClaude(page, o);
+  try {
+    const record = await governedTurn(governClaude(run.approval, run.session, run.policy), {
+      // A declared call with no args means "any arguments" (as in approvedTurnInner): undefined args crash the hook's matcher.
+      prompt, allow: allow.map((a) => ({ ...a, args: a.args ?? {} })), tolerateDeny: o.tolerateDeny, nudge: o.nudge, timeoutMs: o.timeoutMs,
+    });
+    return { record, held: await (o.snap ? o.snap(run) : snapFrom(run, prompt)), plain: run.real.term.plainScreen() };
+  } finally {
+    run.session.kill();
+  }
+}
+
+/**
+ * governedTurn inside a session the step already started (startClaude) and will picture itself (capture.agent(id, run.real)):
+ * the same turn as governedTurnOnce, without starting or killing the session.
+ */
+export async function governedTurnIn(
+  run: ClaudeRun,
+  prompt: string,
+  allow: GovernedAllow[],
+  o: { nudge?: string; timeoutMs?: number; tolerateDeny?: GovernedTolerate[] } = {},
+): Promise<GovernedRecord> {
+  return governedTurn(governClaude(run.approval, run.session, run.policy), {
+    prompt, allow: allow.map((a) => ({ ...a, args: a.args ?? {} })), tolerateDeny: o.tolerateDeny, nudge: o.nudge, timeoutMs: o.timeoutMs,
+  });
 }
 
 /**

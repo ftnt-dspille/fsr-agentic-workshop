@@ -33,7 +33,8 @@ import { env, expect, skipStep, test, SCRUB } from 'docubot';
 import { openPlaybookLogs, openRecord, waitCanvasStep, playbookLogsSideNav } from 'docubot/products/fortisoar';
 import { openPlaybookInCollection } from '../lib/playbook-open';
 import { laptopAgentReal } from '../lib/agentlab';
-import { approvedTurnOnce, type Allowed } from '../lib/approve';
+import { governedTurnOnce } from '../lib/approve';
+import type { GovernedAllow } from 'docubot/agents';
 import { alertNamed, FELL_BACK_TO_HANDS, yamlNames } from '../lib/fsr-lab';
 import { claimBox, ownedDelete } from '../lib/owned';
 import { queryRows, rows, toolkit } from 'docubot/products/fortisoar';
@@ -329,7 +330,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   // (lib/fsr-lab.ts): publish_playbook and run_playbook_yaml have no target argument (they act on the box the server is
   // configured for), so their check reads the playbook's name from the YAML.
   // Each call site wraps this in a literal test.step(id) so lint can see the step.
-  const gallery = async (id: string, n: number, prefix: string, playbook: string, allowed: Allowed[], check: () => void) => {
+  const gallery = async (id: string, n: number, prefix: string, playbook: string, allowed: GovernedAllow[], check: () => void) => {
       if (!AGENT) {
         skipStep(id, 'the agent designs this playbook; set SPEND_AI=1');
         return;
@@ -338,7 +339,14 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
       const started = new Date();
       try {
         const prompt = promptFor(CHAPTER, GALLERY, n);
-        const { held, plain } = await approvedTurnOnce(page, prompt, allowed, { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60 * 1000, tolerateDeny: /^(Bash|Monitor)$/ });
+        // Exact tool names the agent may poke without failing the turn (the deny message teaches it the right call).
+        const { held, plain } = await governedTurnOnce(page, prompt, allowed, {
+          nudge: 'Yes, go ahead.', timeoutMs: 15 * 60 * 1000,
+          tolerateDeny: [
+            { tool: 'Bash', reason: 'the agent sometimes reaches for a shell while it works; the deny message teaches it, and the declared calls are what the step judges' },
+            { tool: 'Monitor', reason: 'the agent sometimes waits on a run with a monitor; the effect checks read the box, not the wait' },
+          ],
+        });
         expect(plain).not.toMatch(FELL_BACK_TO_HANDS);
         // Triggers run server-side after the agent's last call: give them a moment.
         // pollUntil retries until check() stops throwing; the deadline fails loudly.
@@ -362,7 +370,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     expect(low.every((r) => val(r.status) === 'Open')).toBe(true);
   }));
 
-  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Phishing link', 'Extract IOCs', [{ tool: 'publish_playbook', anyTarget: true, required: 'publish', check: yamlNames('Extract IOCs') }, { tool: 'run_playbook_yaml', anyTarget: true, required: 'publish', check: yamlNames('Extract IOCs') }, alertNamed('Phishing link')], () => {
+  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Phishing link', 'Extract IOCs', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Extract IOCs') }, { tool: 'run_playbook_yaml', anyTarget: true, required: false, check: yamlNames('Extract IOCs') }, alertNamed('Phishing link')], () => {
     const rows = alertsLike('Phishing link');
     expect(rows.some((r) => r.sourceIp === '198.51.100.23'), `no 'Phishing link' alert carries the IP (${JSON.stringify(rows)}); an empty list means the alert is gone, not unparsed`).toBe(true);
   }));

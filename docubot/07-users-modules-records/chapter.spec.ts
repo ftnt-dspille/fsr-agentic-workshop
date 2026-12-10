@@ -39,7 +39,8 @@ import { laptopAgentReal } from '../lib/agentlab';
 import { claimBox, ownedRecords } from '../lib/owned';
 import { ensureDeviceInventory, grantModuleAccess } from '../lib/device-inventory';
 import { demoAlertRows } from '../lib/demo-alerts';
-import { approvedTurn, snapFrom, startClaude } from '../lib/approve';
+import { governedTurnIn, snapFrom, startClaude } from '../lib/approve';
+import type { GovernedAllow } from 'docubot/agents';
 import { LAB_READ_SHELL } from '../lib/lab-shell';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
 import { shouldRunStep } from 'docubot';
@@ -106,12 +107,14 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       const prompt = promptFor(CHAPTER, '01-bulk-triage', 1);
       const run = await startClaude(page, { bash: READ_SHELL });
       try {
-        await approvedTurn(run, prompt, [
-          { tool: 'update_record', args: { module: 'alerts' }, required: 'beacon', soft: true,
+        // Either write may make the two beacon changes: both are optional, and the turn must approve one of them.
+        const record = await governedTurnIn(run, prompt, [
+          { tool: 'update_record', args: { module: 'alerts' }, required: false, soft: true,
             check: (a: any) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
-          { tool: 'bulk_update_records', args: { module: 'alerts' }, required: 'beacon', soft: true,
+          { tool: 'bulk_update_records', args: { module: 'alerts' }, required: false, soft: true,
             check: (a: any) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: /^AskUserQuestion$/ });
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask which two alerts are the beacons; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
+        expect(record.calls.some((c) => c.decision === 'approved'), 'no beacon status change was approved').toBe(true);
         await capture.agent('fsa07-01-bulk-triage', run.real);
       } finally {
         run.session.kill();
@@ -152,12 +155,14 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       const prompt = promptFor(CHAPTER, '01-bulk-triage', 2);
       const run = await startClaude(page, { bash: READ_SHELL });
       try {
-        await approvedTurn(run, prompt, [
-          { tool: 'update_record', args: { module: 'alerts' }, required: 'close', soft: true,
+        // The close and the reason comment are the two writes; both are optional, and the turn must approve one of them.
+        const record = await governedTurnIn(run, prompt, [
+          { tool: 'update_record', args: { module: 'alerts' }, required: false, soft: true,
             check: (a: any) => (/Closed/.test(text(a.data)) ? undefined : 'the only status change this page makes is Closed') },
-          { tool: 'add_comment', args: { module: 'alerts' }, required: 'close', soft: true,
+          { tool: 'add_comment', args: { module: 'alerts' }, required: false, soft: true,
             check: (a: any) => (/Lisbon|conference|hotel/i.test(text(a.text ?? a.comment ?? a.data)) ? undefined : 'the comment gives the reason') },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: /^AskUserQuestion$/ });
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask before closing; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
+        expect(record.calls.some((c) => c.decision === 'approved'), 'no close or comment was approved').toBe(true);
         await capture.agent('fsa07-01b-close-false-positive', run.real);
       } finally {
         run.session.kill();
@@ -192,20 +197,22 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       const prompt = promptFor(CHAPTER, '02-create-a-module', 1);
       const run = await startClaude(page, { bash: READ_SHELL });
       try {
-        await approvedTurn(run, prompt, [
+        // The module and the test record are the writes this page allows; all are optional, and the turn must approve one of them.
+        const record: any = await governedTurnIn(run, prompt, [
           // A new module is provisioned; one that already exists is only checked, and the page's test record is then a plain write.
-          { tool: 'provision_module', args: { module: MODULE }, required: 'done' },
-          ...['create_record', 'upsert_record'].map((tool) => ({
-            tool, args: { module: MODULE }, required: 'done',
+          { tool: 'provision_module', args: { module: MODULE }, required: false },
+          ...['create_record', 'upsert_record'].map((tool): GovernedAllow => ({
+            tool, args: { module: MODULE }, required: false,
             check: (a: any) => (a.data?.hostname === 'build-server-01' ? undefined : 'the only record this page writes is build-server-01'),
           })),
-          // The page's one test write (get_or_create_record) is approved by the client prompt; the toolkit takes no confirm.
-          { tool: 'get_or_create_record', args: { module: MODULE }, required: 'done',
-            check: (a: any) => (a.data?.hostname === 'build-server-01' ? undefined : 'the only record this page writes is build-server-01') },
+          // get_or_create_record is not a tool the box's MCP server lists (the toolkit answers it as an alias of upsert_record),
+          // so declaring it made buildExpect refuse the whole step before the turn; the listed write tools above cover it.
         ], {
           nudge: 'Yes, go ahead and publish it.',
           timeoutMs: 600_000,
+          tolerateDeny: [{ tool: 'Bash', reason: 'read-only lab shell refuses exploration' }],
         });
+        expect(record.calls.some((c: any) => c.decision === 'approved'), 'no module or test record was approved').toBe(true);
         held = await snapFrom(run, prompt);
       } finally {
         run.session.kill();
