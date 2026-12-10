@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 PIP_RE = re.compile(r'pip install((?:\s+"[^"]+")+)')
-REQ_RE = re.compile(r'"([A-Za-z0-9_.\-]+)\s*(==|>=)\s*([0-9][0-9A-Za-z.\-]*)"')
+REQ_RE = re.compile(r'"([A-Za-z0-9_.\-]+)(?:\[[A-Za-z0-9_,]+\])?\s*(==|>=)\s*([0-9][0-9A-Za-z.\-]*)"')
 PROSE_RE = re.compile(r"([a-z][a-z0-9\-]+) \(([0-9]+\.[0-9]+\.[0-9]+) or newer\)")
 TOOLKIT = "fsr-agentic-toolkit"
 
