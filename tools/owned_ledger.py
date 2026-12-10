@@ -18,9 +18,12 @@ The TypeScript twin is docubot/lib/owned.ts (chapter 10 dashboards use it); both
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import shutil
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -51,8 +54,51 @@ def load() -> dict:
 
 
 def _save(data: dict) -> None:
+    """Write the whole ledger atomically (temp file + rename). Callers hold _locked() for their read-modify-write."""
     LEDGER.parent.mkdir(parents=True, exist_ok=True)
-    LEDGER.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    tmp = LEDGER.with_name(f"{LEDGER.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    os.replace(tmp, LEDGER)
+
+
+@contextlib.contextmanager
+def _locked(timeout: float = 30.0):
+    """An exclusive lock directory next to the ledger (the same protocol the kit's step-results writer uses, owned.json.lock
+    with a pid file): two agents on one box claim at once, and an unlocked read-modify-write lost the other's claim
+    (found live: 6 of 13 alert claims gone after a parallel pass). A lock whose owner pid is dead is taken over."""
+    lock = LEDGER.with_name(f"{LEDGER.name}.lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.time() + timeout
+    while True:
+        try:
+            os.mkdir(lock)
+            (lock / "pid").write_text(str(os.getpid()), encoding="utf-8")
+            break
+        except FileExistsError:
+            try:
+                owner = int((lock / "pid").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                owner = 0   # the owner is still writing its pid
+            if owner and not _pid_alive(owner):
+                shutil.rmtree(lock, ignore_errors=True)
+                continue
+            if time.time() > deadline:
+                raise TimeoutError(f"ledger lock {lock} held by pid {owner} for {timeout:.0f}s")
+            time.sleep(0.025)
+    try:
+        yield
+    finally:
+        shutil.rmtree(lock, ignore_errors=True)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
 
 
 def owned(box: str, kind: str) -> list[dict]:
@@ -63,20 +109,22 @@ def claim(box: str, kind: str, obj_id: str, name: str, **extra: str) -> bool:
     """Record one object as created by a run. Returns False when it was already recorded. `extra` keeps e.g. module=."""
     if kind not in KINDS:
         raise ValueError(f"unknown ledger kind {kind!r}")
-    data = load()
-    rows = data.setdefault(box, {}).setdefault(kind, [])
-    if any(r["id"] == obj_id for r in rows):
-        return False
-    rows.append({"id": obj_id, "name": name, **extra, "claimed": datetime.now(timezone.utc).isoformat(timespec="seconds")})
-    _save(data)
+    with _locked():
+        data = load()
+        rows = data.setdefault(box, {}).setdefault(kind, [])
+        if any(r["id"] == obj_id for r in rows):
+            return False
+        rows.append({"id": obj_id, "name": name, **extra, "claimed": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        _save(data)
     return True
 
 
 def forget(box: str, kind: str, obj_id: str) -> None:
-    data = load()
-    rows = data.get(box, {}).get(kind, [])
-    data.setdefault(box, {})[kind] = [r for r in rows if r["id"] != obj_id]
-    _save(data)
+    with _locked():
+        data = load()
+        rows = data.get(box, {}).get(kind, [])
+        data.setdefault(box, {})[kind] = [r for r in rows if r["id"] != obj_id]
+        _save(data)
 
 
 def matches(name: str, want: str, prefix: bool) -> bool:

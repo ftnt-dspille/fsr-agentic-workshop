@@ -37,9 +37,42 @@ export const boxKey = (): string => {
   return base ? hostOf(base) : 'default';
 };
 
+/** Write the whole ledger atomically (temp file + rename). Callers hold withLedgerLock() for their read-modify-write. */
 function write(led: Ledger): void {
   fs.mkdirSync(path.dirname(LEDGER), { recursive: true });
-  fs.writeFileSync(LEDGER, JSON.stringify(led, null, 1));
+  const tmp = `${LEDGER}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(led, null, 1));
+  fs.renameSync(tmp, LEDGER);
+}
+
+/**
+ * Run fn holding the ledger's lock directory (owned.json.lock with a pid file: the same protocol tools/owned_ledger.py
+ * takes). Two agents on one box claimed at once and an unlocked read-modify-write lost the other's claims; a lock whose
+ * owner pid is dead is taken over.
+ */
+function withLedgerLock<T>(fn: () => T, timeoutMs = 30_000): T {
+  const lock = `${LEDGER}.lock`;
+  fs.mkdirSync(path.dirname(LEDGER), { recursive: true });
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      fs.mkdirSync(lock);
+      fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      let owner = NaN;
+      try { owner = Number(fs.readFileSync(path.join(lock, 'pid'), 'utf8')); } catch { /* owner still writing its pid */ }
+      if (Number.isFinite(owner) && owner > 0 && !pidAlive(owner)) { fs.rmSync(lock, { recursive: true, force: true }); continue; }
+      if (Date.now() > deadline) throw new Error(`ledger lock ${lock} held by pid ${owner} for ${timeoutMs / 1000}s`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+  try { return fn(); } finally { fs.rmSync(lock, { recursive: true, force: true }); }
+}
+
+function pidAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; }
 }
 
 function read(): Ledger {
@@ -72,20 +105,24 @@ export function owned(kind: OwnedKind): Owned[] {
 
 /** Record an object as created by a run (idempotent). */
 export function claim(kind: OwnedKind, id: string, name: string, module?: string): void {
-  const led = read();
-  const rows = ((led[boxKey()] ??= {})[kind] ??= []);
-  if (rows.some((r) => r.id === id)) return;
-  rows.push({ id, name, ...(module ? { module } : {}), claimed: new Date().toISOString() });
-  write(led);
+  withLedgerLock(() => {
+    const led = read();
+    const rows = ((led[boxKey()] ??= {})[kind] ??= []);
+    if (rows.some((r) => r.id === id)) return;
+    rows.push({ id, name, ...(module ? { module } : {}), claimed: new Date().toISOString() });
+    write(led);
+  });
 }
 
 /** Drop an object from the ledger (after it is deleted). */
 export function forget(kind: OwnedKind, id: string): void {
-  const led = read();
-  const rows = led[boxKey()]?.[kind];
-  if (!rows) return;
-  led[boxKey()]![kind] = rows.filter((r) => r.id !== id);
-  write(led);
+  withLedgerLock(() => {
+    const led = read();
+    const rows = led[boxKey()]?.[kind];
+    if (!rows) return;
+    led[boxKey()]![kind] = rows.filter((r) => r.id !== id);
+    write(led);
+  });
 }
 
 // ---- box side: the verbs tools/owned_ledger.py implements, run through lab_setup.py (the one place the box's objects are
