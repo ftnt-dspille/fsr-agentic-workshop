@@ -115,8 +115,8 @@ function seedOpenCases(): void {
   claimRecords('incidents', 'name', OPEN_CASE, { prefix: true });
 }
 type OpenWork = { type: string; sources: string[]; expected: number; low: number; high: number };
-function openWorkRecount(): OpenWork {
-  return JSON.parse(execFileSync(PY(), ['-c', OPEN_WORK_PY, OPEN_WORK],
+function openWorkRecount(dashboard: string = OPEN_WORK): OpenWork {
+  return JSON.parse(execFileSync(PY(), ['-c', OPEN_WORK_PY, dashboard],
     { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 }));
 }
 
@@ -319,9 +319,10 @@ export default chapter('10-widgets-dashboards', {
         // The lab moves the count while the step runs (system playbooks raise alerts), so the number is read between two
         // recounts and matches the one just before or just after it (the rule fsa10-13 uses). A single recount read
         // before the number failed on a count that had moved by 8 (shown 102, recount 94).
-        const recountBefore = openWorkRecount();
+        // The tile the agent repaired lives on the Triage Board: recount THAT tile, not page 01's Open Work tile.
+        const recountBefore = openWorkRecount(soc.TRIAGE_DASH);
         const shown = await triageNumber(soar.page);
-        const recountAfter = openWorkRecount();
+        const recountAfter = openWorkRecount(soc.TRIAGE_DASH);
         const truth = String(recountAfter.expected) === shown ? recountAfter : recountBefore;
         await soar.shot('fsa10-40-break-the-widget-dashboard');
         await cap(ctx).agent('fsa10-40-break-the-widget', held);
