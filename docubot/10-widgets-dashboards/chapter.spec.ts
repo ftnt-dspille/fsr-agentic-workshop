@@ -95,10 +95,14 @@ const OPEN_WORK_CONFIG = { sources: [
   { module: 'incidents', query: { logic: 'AND', filters: [{ field: 'status', operator: 'nin', value: ['Resolved', 'Inactive'] }] } },
 ] };
 function ensureOpenWorkTile(): void {
-  if (soc.tilesOf(OPEN_WORK).some((t) => t.type.startsWith('openWorkCount') && Array.isArray(t.settings.sources))) return;
-  if (!soc.installedWidgets().some((w) => w.name === 'openWorkCount' && w.version === '1.0.1')) {
-    toolkit('deploy_widget', { path: OPEN_WORK_FIXTURE });
+  // The widget first, always: a tile can outlive its widget (a cleanup removed the widget, not the dashboard), and then it
+  // renders nothing whatever its filters say.
+  const has = () => soc.installedWidgets().some((w) => w.name === 'openWorkCount' && w.version === '1.0.1');
+  if (!has()) {
+    const r = toolkit('deploy_widget', { path: OPEN_WORK_FIXTURE });
+    if (!has()) throw new Error(`openWorkCount 1.0.1 is not installed after deploy_widget: ${JSON.stringify(r).slice(0, 400)}`);
   }
+  if (soc.tilesOf(OPEN_WORK).some((t) => t.type.startsWith('openWorkCount') && Array.isArray(t.settings.sources))) return;
   toolkit('place_widget', { dashboard: OPEN_WORK, widget: 'openWorkCount', version: '1.0.1', title: 'Open Work', config: OPEN_WORK_CONFIG });
   soc.claimDashboards([OPEN_WORK]);
 }
