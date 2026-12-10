@@ -287,3 +287,42 @@ class ModuleDeleteTests(LedgerTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResetAlertsDuplicateTests(LedgerTestCase):
+    """A demo alert with a second, unclaimed copy of the same name fails the reset: an agent may land on that copy."""
+
+    def reset(self, rows):
+        updates = []
+        client = mock.MagicMock()
+        client.records.return_value.update.side_effect = lambda uuid, data: updates.append(uuid)
+        named = lambda c, name: [r for r in rows if r["name"] == name]
+        out = io.StringIO()
+        with mock.patch.object(lab_setup, "alerts_named", side_effect=named), \
+                mock.patch.object(lab_setup, "cmd_seed", return_value=0), contextlib.redirect_stdout(out):
+            code = lab_setup.cmd_reset_alerts(client)
+        return code, out.getvalue(), updates
+
+    def claim_all(self, rows):
+        for r in rows:
+            owned_ledger.claim(BOX, "alert", r["uuid"], r["name"])
+
+    def demo_rows(self):
+        return [{"uuid": f"u{i}", "name": d["name"], "createDate": i} for i, d in enumerate(lab_setup.DEMO_ALERTS)]
+
+    def test_clean_box_passes(self):
+        rows = self.demo_rows()
+        self.claim_all(rows)
+        code, out, updates = self.reset(rows)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("NOT RESET", out)
+        self.assertEqual(sorted(updates), sorted(r["uuid"] for r in rows))
+
+    def test_unclaimed_copy_fails_and_is_not_touched(self):
+        rows = self.demo_rows()
+        self.claim_all(rows)
+        rows.append({"uuid": "stranger", "name": BEACON, "createDate": 99})
+        code, out, updates = self.reset(rows)
+        self.assertEqual(code, 1)
+        self.assertIn(f"NOT RESET: demo alert {BEACON!r} has a copy no run claimed", out)
+        self.assertNotIn("stranger", updates)

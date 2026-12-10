@@ -397,6 +397,25 @@ def cmd_tool_list_row(client) -> int:
     return 0
 
 
+def cmd_tool_list_row_remove(client) -> int:
+    """Remove the hello agent's row from TOOL_LIST, keeping every other row (idempotent).
+
+    The teardown of a step that added the row itself (fsa04-02-tool-list-row-saved on an ONLY run).
+    """
+    rec = existing_org_context(client).get(("INFRA_INFO", "TOOL_LIST"))
+    if rec is None:
+        print("tool-list-row-remove: no TOOL_LIST record; nothing to remove")
+        return 0
+    content = rec.get("content") or ""
+    if HELLO_TOOL_ROW not in content:
+        print("skip (absent): TOOL_LIST hello row")
+        return 0
+    kept = "\n".join(line for line in content.split("\n") if line.strip() != HELLO_TOOL_ROW)
+    client.put(rec["@id"], data={"content": kept.rstrip() + "\n"})
+    print("removed: TOOL_LIST hello row")
+    return 0
+
+
 def cmd_org_context(client) -> int:
     """Create the shipped org-context records (idempotent by category+subCategory).
 
@@ -637,10 +656,13 @@ def cmd_reset_alerts(client) -> int:
     failed = 0
     kept: dict[str, dict] = {}
     doomed: list[dict] = []
+    unclaimed_dupes: set[str] = set()
     for name in sorted({r["name"] for r in claimed.values()}):
         for r in sorted(alerts_named(client, name), key=lambda r: r.get("createDate") or 0):
             if str(r.get("uuid")) not in claimed:
                 print(f"left alone (no run claimed it): {name}")
+                if name in demo:
+                    unclaimed_dupes.add(name)
                 continue
             if name in demo and name not in kept:
                 kept[name] = r
@@ -655,6 +677,12 @@ def cmd_reset_alerts(client) -> int:
             print(f"FAILED delete: {r.get('name')}: {exc}")
             failed += 1
     if any(n not in kept for n in demo) and cmd_seed(client):
+        failed += 1
+    for n in sorted(unclaimed_dupes):
+        # A second copy with the same name is what an agent may find first: the reset would report success while the
+        # chapter's prompt lands on a copy it never reopened.
+        print(f"NOT RESET: demo alert {n!r} has a copy no run claimed. Claim it (lab_setup.py claim alert {n!r}) "
+              "or remove it by hand, then reset again.")
         failed += 1
     for n in demo:
         if not any(str(r.get("uuid")) in claimed for r in alerts_named(client, n)):
@@ -1167,6 +1195,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("seed", help="create the demo alerts (idempotent)")
     sub.add_parser("org-context", help="create the shipped org-context records, e.g. TOOL_LIST (idempotent)")
     sub.add_parser("tool-list-row", help="add the hello agent's row to TOOL_LIST, keeping the defaults (idempotent)")
+    sub.add_parser("tool-list-row-remove", help="remove the hello agent's row from TOOL_LIST, keeping the others (idempotent)")
     sub.add_parser("install-agent", help="import the chapter-4 hello agent bundle (idempotent)")
     sub.add_parser("mcp-server", help="register the shipped external MCP servers (idempotent)")
     sub.add_parser("records", help="seed records from static/examples/records (idempotent)")
@@ -1223,6 +1252,8 @@ def _run(args, env: dict[str, str]) -> int:
         return cmd_org_context(client)
     if args.cmd == "tool-list-row":
         return cmd_tool_list_row(client)
+    if args.cmd == "tool-list-row-remove":
+        return cmd_tool_list_row_remove(client)
     if args.cmd == "install-agent":
         return cmd_install_agent(client)
     if args.cmd == "mcp-server":
