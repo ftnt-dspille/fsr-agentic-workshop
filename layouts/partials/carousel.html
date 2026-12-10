@@ -2,7 +2,7 @@
 {{- $carouselName := .name -}}{{- $width := .width -}}{{- $height := .height -}}{{- $autoplay := .autoplay -}}{{- $Page := .page -}}
 {{- $slides := slice -}}
 {{- with .parts -}}{{- $id := . -}}{{- $dir := path.Join "content" $Page.File.Dir -}}{{- $n := 0 -}}{{- range readDir $dir -}}{{- if findRE (printf "^%s-part[0-9]+\\.png$" $id) .Name -}}{{- $n = add $n 1 -}}{{- end -}}{{- end -}}{{- range $i, $_ := seq $n -}}{{- $slides = $slides | append (dict "image" (printf "%s-part%d.png" $id .) "caption" (printf "Part %d of %d" . $n)) -}}{{- end -}}{{- if and (eq $n 0) (fileExists (path.Join $dir (printf "%s.png" $id))) -}}{{- $slides = slice (dict "image" (printf "%s.png" $id) "caption" "") -}}{{- end -}}{{- else -}}{{- with index $Page.Params $carouselName -}}{{- $slides = . -}}{{- end -}}{{- end -}}
-<div><div id="carousel{{ $carouselName | anchorize }}">{{- range $slides -}}<div><div><img src="{{ .image }}" alt="{{ .caption }}" style="max-width: {{ $width }}; max-height: {{ $height }}; width: auto; height: auto;" /></div>{{ with .caption }}<div style="text-align: center"><b>{{ . }}</b></div>{{ end }}</div>{{- end -}}</div></div>
+<div><div id="carousel{{ $carouselName | anchorize }}">{{- range $slides -}}<div><div><img src="{{ if or (hasPrefix .image "/") (hasPrefix .image "http") }}{{ .image }}{{ else }}{{ relURL (printf "%s%s" (replace $Page.File.Dir "\\" "/") .image) }}{{ end }}" alt="{{ .caption }}" style="max-width: {{ $width }}; max-height: {{ $height }}; width: auto; height: auto;" /></div>{{ with .caption }}<div style="text-align: center"><b>{{ . }}</b></div>{{ end }}</div>{{- end -}}</div></div>
 <script>
   tns({
     container: "#carousel{{ $carouselName | anchorize }}",
