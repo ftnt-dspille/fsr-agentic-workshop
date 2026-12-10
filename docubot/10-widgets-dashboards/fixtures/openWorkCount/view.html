@@ -9,7 +9,7 @@
   <div data-ng-if="!needsConfig && !loading">
     <div data-ng-if="total !== null" style="font-size: 48px; line-height: 1.1;" data-testid="openWorkCount-count">{{ total }}</div>
     <div data-ng-if="total === null" class="text-danger" data-testid="openWorkCount-error">None of the configured modules could be counted.</div>
-    <div data-ng-repeat="row in rows" style="font-size: 12px; color: #666;" data-testid="openWorkCount-row">
+    <div data-ng-repeat="row in rows" style="font-size: 12px; opacity: 0.7;" data-testid="openWorkCount-row">
       <span>{{ row.module }}: </span><span data-ng-if="row.count !== null">{{ row.count }}</span><span data-ng-if="row.count === null" class="text-danger">failed - {{ row.error }}</span>
     </div>
     <div data-ng-if="failed > 0 && total !== null" class="text-warning" style="font-size: 12px;" data-testid="openWorkCount-partial">Total is partial: {{ failed }} module(s) failed.</div>
