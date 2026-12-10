@@ -114,7 +114,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
             check: (a: any) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
           { tool: 'bulk_update_records', args: { module: 'alerts' }, required: false, soft: true,
             check: (a: any) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask which two alerts are the beacons; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), rearrange: () => labSeed('reset-alerts'), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask which two alerts are the beacons; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
         expect(record.calls.some((c) => c.decision === 'approved'), 'no beacon status change was approved').toBe(true);
         await capture.agent('fsa07-01-bulk-triage', kept.real);
       } finally {
@@ -164,7 +164,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
             check: (a: any) => (/Closed/.test(text(a.data)) ? undefined : 'the only status change this page makes is Closed') },
           { tool: 'add_comment', args: { module: 'alerts' }, required: false, soft: true,
             check: (a: any) => (/Lisbon|conference|hotel/i.test(text(a.text ?? a.comment ?? a.data)) ? undefined : 'the comment gives the reason') },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask before closing; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), rearrange: () => labSeed('reset-alerts'), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask before closing; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
         expect(record.calls.some((c) => c.decision === 'approved'), 'no close or comment was approved').toBe(true);
         await capture.agent('fsa07-01b-close-false-positive', kept.real);
       } finally {
@@ -218,6 +218,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
           nudge: 'Yes, go ahead and publish it.',
           timeoutMs: 600_000,
           fresh: () => startClaude(page, { bash: READ_SHELL }),
+          rearrange: () => { if (moduleExists(MODULE)) ownedDelete('module', MODULE); },
           onKeep: (r: any) => { kept = r; },
           tolerateDeny: [{ tool: 'Bash', reason: 'read-only lab shell refuses exploration' }],
         });

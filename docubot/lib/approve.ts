@@ -269,6 +269,8 @@ export async function governedTurnIn(
     fresh?: () => Promise<ClaudeRun>;
     /** Called with the run whose take was kept (the clean one): capture its terminal, not the first run's. */
     onKeep?: (kept: ClaudeRun) => void;
+    /** Put the box back before a retake (kit governedTurn): a writing take is never retaken without it. */
+    rearrange?: () => unknown | Promise<unknown>;
   } = {},
 ): Promise<GovernedRecord> {
   const runs = new Map<unknown, ClaudeRun>();
@@ -276,6 +278,7 @@ export async function governedTurnIn(
   runs.set(first, run);
   return governedTurn(first, {
     prompt, allow: allow.map((a) => ({ ...a, args: a.args ?? {} })), tolerateDeny: o.tolerateDeny, nudge: o.nudge, timeoutMs: o.timeoutMs,
+    rearrange: o.rearrange,
     fresh: o.fresh && (async () => {
       const r = await o.fresh!();
       const s = governClaude(r.approval, r.session, r.policy);

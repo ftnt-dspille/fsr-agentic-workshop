@@ -73,6 +73,45 @@ console.log(gone);})().catch(e=>{console.error(String(e));process.exit(1)})`;
   return Number(r.stdout.trim()) || 0;
 }
 
+/** KEY=VALUE lines of an env file, quotes stripped (FSR_* only: the box address and its login). */
+function boxEnv(file: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    const m = line.match(/^\s*(?:export\s+)?(FSR_[A-Z_]+)\s*=\s*(.*?)\s*$/);
+    if (!m) continue;
+    let v = m[2];
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    out[m[1]] = v;
+  }
+  return out;
+}
+
+/**
+ * Point FortiAgent's lab server at THIS run's box. Chapter 6 adds the server once with the box coordinates of the run that
+ * added it, stored as secrets; every later chapter reused them, so a run against another box sent the agent's tools to the
+ * old one (live: ch07 checked one box's alerts while the agent changed another's). Each run rewrites the lab registry and
+ * the server's FSR_* variables from DOCUBOT_FSR_ENV_FILE, then restarts the server so it reconnects with them.
+ */
+function syncLabServerBox(bin: string, log: (m: string) => void): void {
+  const envFile = process.env.DOCUBOT_FSR_ENV_FILE;
+  if (!envFile) throw new Error('DOCUBOT_FSR_ENV_FILE is not set: cannot point the FortiAgent lab server at the run\'s box');
+  const file = path.resolve(envFile);
+  const vars = boxEnv(file);
+  if (!vars.FSR_BASE_URL) throw new Error(`${path.basename(file)} names no FSR_BASE_URL`);
+  const reg = path.join(os.homedir(), '.docubot', 'fsa-lab-instances.toml');
+  fs.mkdirSync(path.dirname(reg), { recursive: true });
+  fs.writeFileSync(reg, `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(file)}\n`, { mode: 0o600 });
+  type Row = { id: string; userConfig?: { command?: string } };
+  const rows = (JSON.parse(fa(['mcp', 'list', '--json'])) as Row[]).filter((s) => String(s.userConfig?.command || '') === bin);
+  for (const s of rows) {
+    const envArgs = Object.entries({ ...vars, PYFSR_INSTANCES: reg }).flatMap(([k, v]) => ['--env', `${k}=${v}`]);
+    fa(['mcp', 'update', s.id, ...envArgs]);
+    fa(['mcp', 'disable', s.id]);
+    fa(['mcp', 'enable', s.id]);
+    log(`preflight: lab server ${s.id} now targets ${new URL(vars.FSR_BASE_URL).host}`);
+  }
+}
+
 export function prepareFortiagent(log: (m: string) => void): string {
   const bin = pageToolkitBin();
   const runtime = path.join(os.homedir(), 'Library', 'Application Support', 'ftnt-ai-agent-harness', 'engine', 'runtime.json');
@@ -100,6 +139,7 @@ export function prepareFortiagent(log: (m: string) => void): string {
     return r;
   });
   expect(sk.status, `skills --install --client fortiagent: ${sk.stdout}${sk.stderr}`).toBe(0);
+  phase(log, 'lab server box', 30_000, () => syncLabServerBox(bin, log));
   const id = phase(log, 'lab server ready', 60_000, () => {
     type Row = { id: string; enabled?: boolean; status?: string; userConfig?: { command?: string } };
     const mine = (): Row[] => (JSON.parse(fa(['mcp', 'list', '--json'])) as Row[]).filter((s) => s.enabled !== false && String(s.userConfig?.command || '') === bin);
