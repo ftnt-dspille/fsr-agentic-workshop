@@ -208,8 +208,14 @@ export const allowOnly = (rules: Array<[RegExp, (i: Record<string, any>) => bool
 const isToolkitRead = (tool: string) => toolkitReadTools().has(tool.replace(/^.*__/, ''));
 
 /** A question card: take the option the agent marks (Recommended); anything else is declined by the driver's policy. */
+/**
+ * The answer a student would take: the option the agent marks "(Recommended)", else the one it marks "(default)"
+ * (FortiAgent's role question marks "Full App Permissions (default)" and nothing else; dismissing it ended the turn
+ * with no module made). No marked option: undefined, so the card is declined.
+ */
 export const recommended = async (q: { options: { label: string }[] }) =>
-  (q.options.some((o) => /Recommended/i.test(o.label)) ? { answer: /Recommended/i } : undefined);
+  (q.options.some((o) => /Recommended/i.test(o.label)) ? { answer: /Recommended/i }
+    : q.options.some((o) => /\(default\)/i.test(o.label)) ? { answer: /\(default\)/i } : undefined);
 
 /** What FortiAgent and the agent print for a call the person declined or cancelled (tool rows and reply prose). */
 export const SHOWS_A_REFUSAL = /\b(?:was|were|got|been) (?:denied|declined|cancell?ed|rejected)\b|\b(?:denied|declined) at the approval\b|\bdeclined (?:a|one|the) step\b|\bstep declined\b|\boperation was denied\b|\bcheck denied\b|\byou (?:denied|declined|cancell?ed)\b/i;
