@@ -6,7 +6,10 @@ const LAB_FOLDER = String.raw`(?:/private)?/var/folders/[\w/-]+(?:\.[\w-]+)*/age
 const REL = String.raw`(?!/|~|\.\.)[\w./*-]+`;
 const PATH = String.raw`(?:${REL}|${LAB_FOLDER})`;
 
-export const LAB_READ_SHELL = { segments: [
+export const LAB_READ_SHELL = {
+  // What a refused agent reads (and a picture may show): short, no regular expression.
+  describe: 'this lab shell only allows read-only commands such as ls, cat and head',
+  segments: [
   String.raw`ls(?: -[a-zA-Z]+)?(?: ${PATH})*(?: 2>/dev/null)?(?: \| head(?: -\d+)?)?`,
   String.raw`pwd`,
   // cat takes one or more lab-relative (or lab-folder) names; a glob stays inside the folder.

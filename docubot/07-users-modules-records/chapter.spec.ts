@@ -36,8 +36,8 @@
 import { env, expect, test, SCRUB } from 'docubot';
 import { clearGridFilter, filterGridRow, goToModuleList, openRecord } from 'docubot/products/fortisoar';
 import { laptopAgentReal } from '../lib/agentlab';
-import { claimBox, ownedRecords } from '../lib/owned';
-import { ensureDeviceInventory, grantModuleAccess } from '../lib/device-inventory';
+import { claimBox, ownedDelete, ownedRecords } from '../lib/owned';
+import { ensureDeviceInventory } from '../lib/device-inventory';
 import { demoAlertRows } from '../lib/demo-alerts';
 import { governedTurnIn, snapFrom, startClaude } from '../lib/approve';
 import type { GovernedAllow } from 'docubot/agents';
@@ -106,6 +106,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       // to go ahead. A wrong pick is declined softly, so the agent retries on the right one.
       const prompt = promptFor(CHAPTER, '01-bulk-triage', 1);
       const run = await startClaude(page, { bash: READ_SHELL });
+      let kept = run;
       try {
         // Either write may make the two beacon changes: both are optional, and the turn must approve one of them.
         const record = await governedTurnIn(run, prompt, [
@@ -113,11 +114,12 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
             check: (a: any) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
           { tool: 'bulk_update_records', args: { module: 'alerts' }, required: false, soft: true,
             check: (a: any) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask which two alerts are the beacons; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask which two alerts are the beacons; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
         expect(record.calls.some((c) => c.decision === 'approved'), 'no beacon status change was approved').toBe(true);
-        await capture.agent('fsa07-01-bulk-triage', run.real);
+        await capture.agent('fsa07-01-bulk-triage', kept.real);
       } finally {
         run.session.kill();
+        kept.session.kill();
       }
     } else {
       // Same mechanism without the agent: one update per matching alert.
@@ -154,6 +156,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       // The close and the comment are the two writes this page allows; a question from the agent is declined and the turn nudged on.
       const prompt = promptFor(CHAPTER, '01-bulk-triage', 2);
       const run = await startClaude(page, { bash: READ_SHELL });
+      let kept = run;
       try {
         // The close and the reason comment are the two writes; both are optional, and the turn must approve one of them.
         const record = await governedTurnIn(run, prompt, [
@@ -161,11 +164,12 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
             check: (a: any) => (/Closed/.test(text(a.data)) ? undefined : 'the only status change this page makes is Closed') },
           { tool: 'add_comment', args: { module: 'alerts' }, required: false, soft: true,
             check: (a: any) => (/Lisbon|conference|hotel/i.test(text(a.text ?? a.comment ?? a.data)) ? undefined : 'the comment gives the reason') },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask before closing; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
+        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask before closing; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
         expect(record.calls.some((c) => c.decision === 'approved'), 'no close or comment was approved').toBe(true);
-        await capture.agent('fsa07-01b-close-false-positive', run.real);
+        await capture.agent('fsa07-01b-close-false-positive', kept.real);
       } finally {
         run.session.kill();
+        kept.session.kill();
       }
     } else {
       toolkit('update_record', { module: 'alerts', ref: target.uuid, data: { status: 'Closed', closureReason: 'False Positive', closureNotes: 'User at a conference in Lisbon; sign-in from the hotel.' } });
@@ -193,9 +197,12 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       // earlier runs' copies so a rerun does not add a duplicate.
       // A module an earlier run left without role grants is repaired first (provision_module is idempotent): the owned-
       // records cleanup reads the module as the lab login, and every role was "read denied" on it.
-      if (moduleExists(MODULE)) { grantModuleAccess(); ownedRecords(MODULE, 'hostname', 'build-server-01'); }
+      // Leftovers of an earlier run are torn down first, so the student's chat creates the module fresh (not "already exists, holds 5
+      // records"). The ledger names what this chapter made: ownedDelete throws on a module it did not claim and deletes nothing.
+      if (moduleExists(MODULE)) ownedDelete('module', MODULE);
       const prompt = promptFor(CHAPTER, '02-create-a-module', 1);
       const run = await startClaude(page, { bash: READ_SHELL });
+      let kept = run;
       try {
         // The module and the test record are the writes this page allows; all are optional, and the turn must approve one of them.
         const record: any = await governedTurnIn(run, prompt, [
@@ -210,12 +217,15 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
         ], {
           nudge: 'Yes, go ahead and publish it.',
           timeoutMs: 600_000,
+          fresh: () => startClaude(page, { bash: READ_SHELL }),
+          onKeep: (r: any) => { kept = r; },
           tolerateDeny: [{ tool: 'Bash', reason: 'read-only lab shell refuses exploration' }],
         });
         expect(record.calls.some((c: any) => c.decision === 'approved'), 'no module or test record was approved').toBe(true);
-        held = await snapFrom(run, prompt);
+        held = await snapFrom(kept, prompt);
       } finally {
         run.session.kill();
+        kept.session.kill();
       }
     } else if (!moduleExists(MODULE)) {
       toolkit('provision_module', {

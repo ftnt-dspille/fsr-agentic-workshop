@@ -198,5 +198,92 @@ class FailureReasonTests(LedgerTestCase):
         self.assertIn("lab_setup claim failed: ValueError: Invalid isoformat string", out.getvalue())
 
 
+class ModuleDeleteTests(LedgerTestCase):
+    """The module delete: drop the orphaned tables when the instance has an appliance profile, else the non-dropping delete;
+    and the owned-delete read-back is what the box lists, never what the delete calls implied."""
+
+    class _Admin:
+        def __init__(self, fail_drop: bool):
+            self.calls: list[bool] = []
+            self.fail_drop = fail_drop
+
+        def delete_module(self, module, drop_orphan_tables, publish, remove_from_nav):
+            self.calls.append(drop_orphan_tables)
+            if drop_orphan_tables and self.fail_drop:
+                raise ValueError("FAILED delete module: drop_orphan_tables=True needs a client built from an instance registry alias "
+                                 "with an [instances.<alias>.appliance] SSH profile")
+
+    class _Client:
+        def __init__(self, admin):
+            self.modules_admin = admin
+
+    def test_no_appliance_profile_falls_back_to_the_non_dropping_delete(self):
+        admin = self._Admin(fail_drop=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            lab_setup.delete_module(self._Client(admin), "device_inventory")
+        self.assertEqual(admin.calls, [True, False])
+        self.assertIn("orphaned tables are kept", out.getvalue())
+
+    def test_with_a_profile_the_dropping_delete_is_used_alone(self):
+        admin = self._Admin(fail_drop=False)
+        lab_setup.delete_module(self._Client(admin), "device_inventory")
+        self.assertEqual(admin.calls, [True])
+
+    def test_other_errors_are_not_swallowed(self):
+        class Boom(self._Admin):
+            def delete_module(self, *a, **k):
+                raise RuntimeError("the box refused the delete")
+        with self.assertRaises(RuntimeError):
+            lab_setup.delete_module(self._Client(Boom(False)), "device_inventory")
+
+    def test_an_unclaimed_module_is_refused_before_any_delete(self):
+        self.put("module", "device_inventory", "device_inventory")
+        def gone(client, kind, obj_id):
+            raise RuntimeError("drop refused")
+        with mock.patch.object(lab_setup, "_delete_one", side_effect=gone):
+            code, out = self.run_verb(lab_setup.cmd_owned_delete, "module", "device_inventory", False)
+        # claimed-free box: the module is unclaimed here, so the step refuses before any delete (the ledger's rule)
+        self.assertEqual(code, 1)
+        self.assertIn("REFUSED", out)
+
+    def test_read_back_is_real_when_a_claimed_module_fails_to_delete(self):
+        self.put("module", "device_inventory", "device_inventory")
+        owned_ledger.claim(BOX, "module", "device_inventory", "device_inventory")
+        def fails(client, kind, obj_id):
+            raise RuntimeError("drop refused")
+        with mock.patch.object(lab_setup, "_delete_one", side_effect=fails):
+            code, out = self.run_verb(lab_setup.cmd_owned_delete, "module", "device_inventory", False)
+        self.assertEqual(code, 1)
+        self.assertIn("still present on the box: ['device_inventory']", out)
+
+    def test_read_back_none_present_after_a_failed_call_is_reported_as_read(self):
+        self.put("module", "device_inventory", "device_inventory")
+        owned_ledger.claim(BOX, "module", "device_inventory", "device_inventory")
+        def gone_but_raised(client, kind, obj_id):
+            self.box.clear()
+            raise RuntimeError("cleanup warning")
+        with mock.patch.object(lab_setup, "_delete_one", side_effect=gone_but_raised):
+            code, out = self.run_verb(lab_setup.cmd_owned_delete, "module", "device_inventory", False)
+        self.assertEqual(code, 1)
+        self.assertIn("read back: none present, but 1 delete call(s) failed", out)
+
+    def test_an_unreadable_box_is_an_unknown_result_not_an_empty_list(self):
+        self.put("module", "device_inventory", "device_inventory")
+        owned_ledger.claim(BOX, "module", "device_inventory", "device_inventory")
+        calls = {"n": 0}
+        def read(client, kind, name, prefix):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return [r for r in self.box if r["kind"] == kind and r["name"] == name]
+            raise ConnectionError("box unreachable")
+        with mock.patch.object(lab_setup, "_live", side_effect=read), \
+                mock.patch.object(lab_setup, "_delete_one", side_effect=lambda c, k, i: self.box.clear()):
+            code, out = self.run_verb(lab_setup.cmd_owned_delete, "module", "device_inventory", False)
+        self.assertEqual(code, 1)
+        self.assertIn("could not read the box back", out)
+        self.assertNotIn("none present", out)
+
+
 if __name__ == "__main__":
     unittest.main()

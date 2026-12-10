@@ -263,10 +263,27 @@ export async function governedTurnIn(
   run: ClaudeRun,
   prompt: string,
   allow: GovernedAllow[],
-  o: { nudge?: string; timeoutMs?: number; tolerateDeny?: GovernedTolerate[] } = {},
+  o: {
+    nudge?: string; timeoutMs?: number; tolerateDeny?: GovernedTolerate[];
+    /** A new Claude session for a retake: a take that showed a refused call is not kept (kit governedTurn). */
+    fresh?: () => Promise<ClaudeRun>;
+    /** Called with the run whose take was kept (the clean one): capture its terminal, not the first run's. */
+    onKeep?: (kept: ClaudeRun) => void;
+  } = {},
 ): Promise<GovernedRecord> {
-  return governedTurn(governClaude(run.approval, run.session, run.policy), {
+  const runs = new Map<unknown, ClaudeRun>();
+  const first = governClaude(run.approval, run.session, run.policy);
+  runs.set(first, run);
+  return governedTurn(first, {
     prompt, allow: allow.map((a) => ({ ...a, args: a.args ?? {} })), tolerateDeny: o.tolerateDeny, nudge: o.nudge, timeoutMs: o.timeoutMs,
+    fresh: o.fresh && (async () => {
+      const r = await o.fresh!();
+      const s = governClaude(r.approval, r.session, r.policy);
+      runs.set(s, r);
+      return s;
+    }),
+    // The picture hook is always set: a take with a refused call is never a keeper (the kit retakes it, or fails the turn).
+    shot: (_record, session) => { o.onKeep?.(runs.get(session) ?? run); },
   });
 }
 

@@ -718,8 +718,16 @@ def _live(client, kind: str, name: str, prefix: bool) -> list[dict]:
 
 
 def delete_module(client, module: str) -> None:
-    """Delete a module the way the old toolkit call did: drop its orphaned tables, publish, and remove its nav entry."""
-    client.modules_admin.delete_module(module, drop_orphan_tables=True, publish=True, remove_from_nav=True)
+    """Delete a module: drop its orphaned tables, publish, and remove its nav entry. Dropping the tables needs an SSH appliance
+    profile (pyfsr: an [instances.<alias>.appliance] entry). An instance without one gets the non-dropping delete instead: the
+    module is removed and its orphaned tables are kept, which is said out loud, never silently."""
+    try:
+        client.modules_admin.delete_module(module, drop_orphan_tables=True, publish=True, remove_from_nav=True)
+    except Exception as exc:
+        if "appliance" not in str(exc).lower():
+            raise
+        print(f"note: {module}: no appliance SSH profile on this instance, so the orphaned tables are kept (non-dropping delete)")
+        client.modules_admin.delete_module(module, drop_orphan_tables=False, publish=True, remove_from_nav=True)
 
 
 def _delete_one(client, kind: str, obj_id: str) -> None:
@@ -886,11 +894,19 @@ def cmd_owned_delete(client, kind: str, name: str, prefix: bool) -> int:
     for row in owned_ledger.owned(BOX, kind):   # claimed, matched by name, already gone from the box
         if owned_ledger.matches(row["name"], name, prefix) and row["id"] not in gone:
             owned_ledger.forget(BOX, kind, row["id"])
-    left = _live(client, kind, name, prefix)
-    if left or failed:
-        print(f"owned-delete {kind} {name!r}: still present: {[r['name'] for r in left]}, {failed} failed")
+    # The read-back is the proof: what the box lists now, never what the delete calls implied. A read that fails is a failure.
+    try:
+        left = _live(client, kind, name, prefix)
+    except Exception as exc:
+        print(f"owned-delete {kind} {name!r}: could not read the box back ({exc}); the result is unknown")
         return 1
-    print(f"owned-delete {kind} {name!r}: {len(live)} removed, none left")
+    if left:
+        print(f"owned-delete {kind} {name!r}: still present on the box: {[r['name'] for r in left]}, {failed} delete call(s) failed")
+        return 1
+    if failed:
+        print(f"owned-delete {kind} {name!r}: read back: none present, but {failed} delete call(s) failed (see above)")
+        return 1
+    print(f"owned-delete {kind} {name!r}: {len(live)} removed; read back: none present")
     return 0
 
 
