@@ -36,3 +36,49 @@ Approvals, usage and cost, sessions and the audit trail for the Agentic Assistan
 ![The Agentic Assistant Monitor showing handled cases, agent turns, tokens and cost over time](built-ai-agentic-assistant-monitor.png?height=500px)
 
 [Agentic Assistant Monitor on soarshelf](https://soarshelf.cse-fortisoar.com/items/agentic-assistant-monitor)
+
+### Multi-module count
+
+One tile that counts open records across several modules, with a total and a line for each module.
+
+![A tile titled Open records showing a total of 12, with 4 alerts, 1 incident and 7 indicators](built-ai-multi-module-count.png)
+
+[Multi-module count on soarshelf](https://soarshelf.cse-fortisoar.com/items/multi-module-count)
+
+### ZTPF automation step graph
+
+The steps of one ZTPF run as a row of nodes, each marked queued, running, done or failed as the run moves on.
+
+![The ZTPF automation step graph for one running device, with six steps from extract to firmware confirmation](built-ai-ztpf-automation-graph.png)
+
+[ZTPF automation step graph on soarshelf](https://soarshelf.cse-fortisoar.com/items/ztpf-automation-graph)
+
+### ZTPF run report
+
+A report of ZTPF automation runs: totals for run groups, steps and failures, a time-scale filter and the run list.
+
+![The ZTPF automation run report with run group and step totals and a list of runs](built-ai-ztpf-run-report.png)
+
+[ZTPF run report on soarshelf](https://soarshelf.cse-fortisoar.com/items/ztpf-run-report)
+
+### FortiEDR command timeline
+
+The commands behind an EDR event, in order, with the signals on each step and a graph view.
+
+[FortiEDR command timeline on soarshelf](https://soarshelf.cse-fortisoar.com/items/fortiedr-command-timeline)
+
+### Soarshelf updates
+
+A table of the soarshelf items installed on the box, with the latest version of each and an update button where one is due.
+
+![The Soarshelf Updates table listing installed items, their installed and latest versions, and status](built-ai-soarshelf-updater.png?height=500px)
+
+[Soarshelf Updates on soarshelf](https://soarshelf.cse-fortisoar.com/items/soarshelf-updater)
+
+### Agentic Assistant
+
+The assistant drawer on a playbook. Ask it to explain, change or add a step, and it writes the playbook YAML beside the chat.
+
+![The Agentic Assistant drawer editing the Action - Asset Mitigation playbook, with its YAML beside the chat](built-ai-agentic-assistant.png?height=500px)
+
+[Agentic Assistant on soarshelf](https://soarshelf.cse-fortisoar.com/items/agentic-assistant)
