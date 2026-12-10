@@ -5,7 +5,7 @@ weight: 20
 description: "Two steps put the lab settings and alerts on your FortiSOAR box before you start."
 ---
 
-The labs work on settings and alerts that you do not build yourself. A script puts the settings on your box (a configured code-snippet connector, custom code execution, and the autonomy policy). Your own agent creates the nine lab alerts from a prompt on this page. Do both once, before chapter 2. You need Python 3.10 or later and an administrator login to your box.
+The labs work on settings and alerts that you do not build yourself. A script puts the settings on your box (a configured code-snippet connector, custom code execution, and the autonomy policy). Your own agent creates the nine lab alerts from a prompt on this page. Do both once, before chapter 2. You need Python 3.11 or later and an administrator login to your box.
 
 1. Get the workshop files and install the toolkit (it brings the pyfsr library the script uses):
 
@@ -13,7 +13,7 @@ The labs work on settings and alerts that you do not build yourself. A script pu
    git clone https://github.com/ftnt-dspille/fsr-agentic-workshop.git
    cd fsr-agentic-workshop
    python3 -m venv .venv && source .venv/bin/activate
-   pip install "fsr-agentic-toolkit==0.4.32" "pyfsr>=0.38.6"
+   pip install "fsr-agentic-toolkit==0.4.32" "pyfsr>=0.38.9"
    ```
 
 2. Register your box with pyfsr. It asks for the URL and how you sign in, checks that the login works, and only then saves it under the name `lab`:

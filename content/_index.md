@@ -32,7 +32,7 @@ For **Part 1** (in the FortiSOAR UI):
 For **Part 2** (on your own workstation), check each of these before chapter 6:
 
 - A FortiSOAR instance (8.0.1 or later), reachable over the network from your workstation, and a FortiSOAR user login for the agent (you create a dedicated one in chapter 6).
-- **Python 3.10 or later.** Check: `python3 --version`.
+- **Python 3.11 or later.** Check: `python3 --version`.
 - **A coding agent.** Claude Code is the primary path: install it and sign in with an Anthropic account that has credits or a subscription (Part 2 makes real model calls). Check: `claude --version`. Codex or OpenCode also work if you prefer.
 - **On FortiSOC?** Part 2 runs on a FortiSOC tenant with an API key in place of a user login. A few steps that need a
   user session (a Content Hub install and a connector upload) move to the FortiSOC UI, and each page says where. Part 1

@@ -12,11 +12,11 @@ Your agent connects to FortiSOAR through the fsr-agentic-toolkit MCP server. The
 
 <!-- step: fsa06-02-install-tooling manual: installs tooling on the learner workstation, not on the box -->
 
-You need Python 3.10 or later. If you did chapter 1 on this machine, the toolkit is already in the workshop's `.venv`: activate it (`source .venv/bin/activate`) and go to section 2. Otherwise make a virtual environment first, because many systems refuse a `pip install` outside one:
+You need Python 3.11 or later. If you did chapter 1 on this machine, the toolkit is already in the workshop's `.venv`: activate it (`source .venv/bin/activate`) and go to section 2. Otherwise make a virtual environment first, because many systems refuse a `pip install` outside one:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install "fsr-agentic-toolkit==0.4.32" "pyfsr>=0.38.6"
+pip install "fsr-agentic-toolkit==0.4.32" "pyfsr>=0.38.9"
 ```
 
 ## 2. Check the box registration
