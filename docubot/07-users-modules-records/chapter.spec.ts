@@ -149,7 +149,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       .filter((r) => FALSE_POSITIVE.test(String(r.name)));
     if (!find().some((r) => /\bOpen\b/.test(text(r.status)))) labSeed('reset-alerts');
     const target = find()[0];
-    expect(target, 'the j.okafor demo alert is missing: run lab_setup.py prepare').toBeTruthy();
+    expect(target, 'the j.okafor demo alert is missing: paste the alerts prompt from the prepare page again').toBeTruthy();
     if (RUN_AGENT) {
       // The close and the comment are the two writes this page allows; a question from the agent is declined and the turn nudged on.
       const prompt = promptFor(CHAPTER, '01-bulk-triage', 2);

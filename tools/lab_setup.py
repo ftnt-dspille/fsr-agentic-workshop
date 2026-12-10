@@ -1056,10 +1056,12 @@ def cmd_autonomy_policy(client) -> int:
 
 
 def cmd_prepare(client) -> int:
-    """One command for a student's own box: everything the labs expect but do not build."""
-    rc = cmd_seed(client)
-    rc |= cmd_seed(client, INVESTIGATION_ALERTS)
-    rc |= cmd_code_snippet(client)
+    """The settings the labs need on a student's box: code-snippet, custom code execution, the autonomy policy, then check.
+
+    The lab alerts are NOT created here. The prepare page gives the student a prompt for their own agent to create them
+    (the same fields as DEMO_ALERTS and INVESTIGATION_ALERTS); check reports whether they are there.
+    """
+    rc = cmd_code_snippet(client)
     rc |= cmd_autonomy_policy(client)
     print()
     cmd_check(client)
@@ -1073,8 +1075,13 @@ def cmd_check(client) -> int:
     print(f"demo alerts: {present}/{len(DEMO_ALERTS)} present")
     for spec in DEMO_ALERTS:
         print(f"  [{'x' if spec['name'] in have else ' '}] {spec['name']}")
-    if present < len(DEMO_ALERTS):
-        print("  -> run: python3 tools/lab_setup.py seed")
+    inv_have = existing_alert_names(client, [spec["name"] for spec in INVESTIGATION_ALERTS])
+    inv_present = sum(1 for spec in INVESTIGATION_ALERTS if spec["name"] in inv_have)
+    print(f"chapter 3 alerts: {inv_present}/{len(INVESTIGATION_ALERTS)} present")
+    for spec in INVESTIGATION_ALERTS:
+        print(f"  [{'x' if spec['name'] in inv_have else ' '}] {spec['name']}")
+    if present < len(DEMO_ALERTS) or inv_present < len(INVESTIGATION_ALERTS):
+        print("  -> the missing alerts: paste the alerts prompt from the prepare page into your agent (it skips the ones present)")
     try:
         has = bool(client.connectors.configurations("code-snippet"))
     except Exception:  # noqa: BLE001 - not installed reads the same as unconfigured
@@ -1140,7 +1147,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--instance", help="pyfsr instance name in ~/.pyfsr/instances.toml")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check", help="report readiness, change nothing")
-    sub.add_parser("prepare", help="student one-shot: demo alerts, chapter 3 alerts, code-snippet, then check (idempotent)")
+    sub.add_parser("prepare", help="student settings: code-snippet, custom code execution, autonomy policy, then check (idempotent; the alerts come from the prompt)")
     sub.add_parser("seed", help="create the demo alerts (idempotent)")
     sub.add_parser("org-context", help="create the shipped org-context records, e.g. TOOL_LIST (idempotent)")
     sub.add_parser("tool-list-row", help="add the hello agent's row to TOOL_LIST, keeping the defaults (idempotent)")

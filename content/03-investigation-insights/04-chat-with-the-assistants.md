@@ -112,7 +112,7 @@ The **Agentic Assistant Monitor** dashboard shows the assistant's turns, tokens 
 <!-- capture: fsa03-24-agentic-assistant-monitor -->
 ![fsa03-24-agentic-assistant-monitor](fsa03-24-agentic-assistant-monitor.png?height=600px)
 
-Open the **Autonomy** tab. The lab's shadow autonomy policy (seeded by `tools/lab_setup.py prepare`) evaluates every containment action and records what it would have done next to what you actually decided. For an approved action that ran, it offers a one-click **Undo** that runs the paired unblock on the FortiGate.
+Open the **Autonomy** tab. The lab's shadow autonomy policy (set up by `tools/lab_setup.py prepare`) evaluates every containment action and records what it would have done next to what you actually decided. For an approved action that ran, it offers a one-click **Undo** that runs the paired unblock on the FortiGate.
 
 <!-- step: fsa03-26-agentic-assistant-executed -->
 

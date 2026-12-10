@@ -8,7 +8,7 @@ description: "Have the agent pick up the alerts that matter and close a false po
 
 It is the start of your shift and the queue is full. In the FortiSOAR UI you would open each alert, change it, and save it. Here you tell the agent what you want in plain words. It finds the right alerts and makes the changes, and you check the result in FortiSOAR.
 
-The alerts come from `lab_setup.py prepare` ([Prepare Your Box](../01-intro/02-prepare-your-box.html)). If **Incidents** > **Alerts** shows none when you search for `beacon`, run `prepare` again first.
+The alerts come from the alerts prompt on [Prepare Your Box](../01-intro/02-prepare-your-box.html). If **Incidents** > **Alerts** shows none when you search for `beacon`, paste that prompt into your agent again. It creates only the alerts that are missing.
 
 ## 1. Take the malware alerts
 
@@ -101,5 +101,5 @@ The agent closes the alert as a false positive with your reason in the closure n
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | **ToolDisabled: read-only mode** | `FSR_MCP_READONLY=1` is set in the agent's MCP config | Remove it from the env block, then restart the agent |
-| The agent found no beaconing alerts | The lab alerts are missing or no longer Open | Run `python3 tools/lab_setup.py reset-alerts` |
+| The agent found no beaconing alerts | The lab alerts are missing or no longer Open | Paste the alerts prompt from [Prepare Your Box](../01-intro/02-prepare-your-box.html) again for any that are missing. For an alert that is no longer Open, open it and set **Status** to **Open**. |
 | The agent asks which alerts you mean | Your box has more alerts that match | Answer it: name the two hosts again. Asking is the right behaviour |
