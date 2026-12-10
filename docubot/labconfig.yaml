@@ -16,6 +16,12 @@ contentHygiene: true
 # For a private workstation overlay, copy the real device values to
 # docubot/labconfig.local.yaml. It is gitignored and merged automatically, so
 # normal runs do not need DOCUBOT_SOAR_* command-line overrides.
+# Run settings every chapter run needs (applied by make chapter / make retake; the real environment still wins).
+env:
+  DOCUBOT_PYTHON: ../.page-venv/bin/python   # the toolkit the pages pin (make page-venv)
+  DOCUBOT_AGENT_SHOTS: "1"                   # agent pictures are real terminal shots
+  FORTIAGENT_QUIT_OPEN_APP: "1"              # quit a FortiAgent app left open before a FortiAgent step
+
 devices:
   # The FortiSOAR box UI. product: fortisoar gives the WAF-safe browser, the 8.0
   # login + EULA gate and the AngularJS helpers (see docubot src/devices/fortisoar.ts).
