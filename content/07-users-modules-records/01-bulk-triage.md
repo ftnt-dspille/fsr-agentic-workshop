@@ -15,10 +15,10 @@ The alerts come from the alerts prompt on [Prepare Your Box](../01-intro/02-prep
 Two of the open alerts say a host is calling home to a command-and-control (C2) server. That is the kind of alert to take first. Give your agent this prompt:
 
 ```text
-Two open alerts say a host is beaconing to a command-and-control range: one
-on web-server-01 and one on a 10-net host. Mark both Investigating so the
-team knows we have them, leave every other alert alone, and tell me what you
-changed.
+Two open alerts say a host is beaconing to a command-and-control range:
+"Beaconing from web-server-01" and "Outbound beacon to known C2 range from
+10-net host". Mark both Investigating so the team knows we have them, leave
+every other alert alone, and tell me what you changed.
 ```
 
 <!-- step: fsa07-01-bulk-triage -->
