@@ -1180,7 +1180,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("code-snippet", help="turn on Custom Code Execution and give code-snippet a default configuration (idempotent)")
     sub.add_parser("autonomy-policy", help="seed the ch03 shadow autonomy policy so the Monitor's autonomy tab lists approved actions (idempotent)")
     sub.add_parser("grant", help="union workshop rights onto the key's role (needs admin creds)")
-    sub.add_parser("reset-alerts", help="return the demo alerts to the seeded set, all Open (deletes only claimed alerts)")
+    sub.add_parser("reset-alerts", help="return the demo alerts to the seeded set, one copy of each, all Open (extra copies of a demo name are deleted)")
     cl = sub.add_parser("claim", help="claim the objects a step created (ledger); --prefix for a name prefix, --since for createDate >= ISO time")
     cl.add_argument("kind", choices=[k for k in owned_ledger.KINDS if k != "record"]); cl.add_argument("name")
     cl.add_argument("--prefix", action="store_true"); cl.add_argument("--since")
