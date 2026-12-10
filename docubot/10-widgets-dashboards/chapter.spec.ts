@@ -364,7 +364,15 @@ sources = [s for s in (cfg.get("sources") or cfg.get("modules") or []) if isinst
 COUNT = [{"operator": "countdistinct", "field": "*", "alias": "total"}]
 def count(module, query):
     q = query if isinstance(query, dict) else {}
-    body = {"logic": q.get("logic") or "AND", "filters": q.get("filters") or [], "aggregates": COUNT}
+    # /api/query drops a filter without a "type" and counts everything (no error): type every filter.
+    def typed(f):
+        f = dict(f)
+        if "filters" in f: f["filters"] = [typed(x) for x in f["filters"]]; return f
+        v = f.get("value")
+        iri = (isinstance(v, str) and v.startswith("/api/3/")) or (isinstance(v, list) and v and all(isinstance(x, str) and x.startswith("/api/3/") for x in v))
+        f.setdefault("type", "object" if iri else "primitive")
+        return f
+    body = {"logic": q.get("logic") or "AND", "filters": [typed(f) for f in (q.get("filters") or [])], "aggregates": COUNT}
     rows = c.post(f"/api/query/{module}", data=body).get("hydra:member") or [{}]
     return int(rows[0].get("total") or 0)
 def bounds():
