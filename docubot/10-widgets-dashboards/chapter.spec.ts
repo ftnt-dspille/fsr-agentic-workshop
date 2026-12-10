@@ -365,7 +365,8 @@ sources = [s for s in (cfg.get("sources") or cfg.get("modules") or []) if isinst
 COUNT = [{"operator": "countdistinct", "field": "*", "alias": "total"}]
 def count(module, query):
     q = query if isinstance(query, dict) else {}
-    # /api/query drops a filter without a "type" and counts everything (no error): type every filter.
+    # /api/query drops filters when the body has no "logic" (counts everything, no error); "logic" is always sent and
+    # every filter is typed, as pyfsr QueryDefinition documents.
     def typed(f):
         f = dict(f)
         if "filters" in f: f["filters"] = [typed(x) for x in f["filters"]]; return f
