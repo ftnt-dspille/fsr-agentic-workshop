@@ -1,10 +1,9 @@
 // Chapter 6, FortiAgent steps (pages 01a, 02, 03): the desktop app driven over CDP with docubot's FortiagentApp.
 //
-// The app is launched by FortiagentApp.open({ launch: true }) with --remote-debugging-port, and quit at the end of each
-// step. One FortiAgent run per machine: the read-only steps (fsa06-14 to fsa06-16b) hold ~/.docubot/fortiagent-rule.lock
-// through withFortiagentLock; the approval steps (fsa06-18, fsa06-19) run under withFortiagentApp, which forces the
-// FortiSOAR Change rule to Ask and FortiAI Auto mode off for the turn, reads both back and restores them. Both wait for a
-// held lock and never break it.
+// The app is attached to (FortiagentApp.open({ launch: true }) attaches to a running FortiAgent, or launches it with
+// --remote-debugging-port) and is left open after each step. Up to DOCUBOT_FORTIAGENT_MAX_SESSIONS FortiAgent sessions run at
+// once; the approval steps (fsa06-18, fsa06-19) run under withFortiagentApp, which forces the FortiSOAR Change rule to Ask and
+// FortiAI Auto mode off for the turn, reads both back and restores them when the last session out is done.
 //
 // The MCP server is the toolkit the other tabs use: the command and env come from the same `init --claude-code` snippet
 // (writeClaudeMcpJson), so FortiAgent signs in as the workshop login. The approval turns are DECLINED (the "Phishing reported
@@ -22,9 +21,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { chapter, env, expect, promptFor, type Capture, type StepCtx } from 'docubot';
-import { FortiagentApp, withFortiagentApp, withFortiagentLock, waitForFortiagentLock } from 'docubot/agents';
+import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
 import { alertsNamed, boxHost, boxIdentity, toolkitVenvMasks, writeClaudeMcpJson } from 'docubot/products/fortisoar';
-import { finishFortiagent } from '../lib/fortiagent-page';
 import { ownedDelete } from '../lib/owned';
 
 const FA = env.value('FORTIAGENT_BIN', '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent');
@@ -85,7 +83,7 @@ function addServer(): void {
   expect(ids, 'the server id the Change rule names').toEqual([SERVER_ID]);
 }
 
-/** The read-only steps: the app opened under the FortiAgent lock, closed after the step. */
+/** The read-only steps: the app opened (attached, or launched when none runs), closed after the step; it stays open. */
 /** Hide the operator's own rows of a FortiAgent list (a student has none of them). On screen only: nothing is saved, and the
  * app closes after the step, so nothing is put back. */
 async function hideRows(rows: ReturnType<FortiagentApp['page']['locator']>): Promise<void> {
@@ -96,15 +94,13 @@ const operatorServerRows = (page: FortiagentApp['page']) => page.getByRole('list
   .filter({ has: page.getByRole('button', { name: 'Remove MCP server' }) })
   .filter({ hasNot: page.getByText(NAME, { exact: true }) });
 async function readOnly<T>(fn: (app: FortiagentApp) => Promise<T>): Promise<T> {
-  return waitForFortiagentLock(() => withFortiagentLock(async () => {
-    const app = await FortiagentApp.open({ launch: true, dismissUpdateNotice: true, log });
-    try {
-      return await fn(app);
-    } finally {
-      await app.cleanup();
-      await app.close();
-    }
-  }, { log }), { log });
+  const app = await FortiagentApp.open({ launch: true, dismissUpdateNotice: true, log });
+  try {
+    return await fn(app);
+  } finally {
+    await app.cleanup();
+    await app.close();
+  }
 }
 
 /** The picture labels every FortiAgent step shares: the box's host, login and name are masked (see the step bodies). */
@@ -258,24 +254,22 @@ export default chapter('06-setup-agent', {
         const { showAs } = pictureMasks();
         const who = boxIdentity();
         if (!servers().length) addServer();   // arrange: the server the chat talks to
-        await withFortiagentLock(async () => {
-          const app = await FortiagentApp.open({ launch: true, dismissUpdateNotice: true, log });
-          try {
-            await app.newChat();
-            const state = await app.turn(WHOAMI, { decision: 'decline', timeoutMs: 6 * 60_000 });
-            expect(state).toBe('idle');
-            const text = await app.windowText();
-            // Effect, not the tool's name: FortiAgent's transcript shows "Ran 1 Fortisoar call" and never the tool name, so the
-            // answer must carry the login id and the version, which only the whoami call returns.
-            expect(text, 'the answer names the box login').toContain(who.loginid);
-            expect(text, 'a read never asks').not.toMatch(/Allow FortiAgent to run/i);
-            expect(await app.lastReply(), 'the answer names the box version').toMatch(/8\.\d+\.\d+/);
-            await fullCapture(ctx).shot(app.page, 'fsa06-17-fortiagent-whoami', { showAs, scrubSkip: ['date-or-time'] });
-          } finally {
-            await app.cleanup();
-            await app.close();
-          }
-        }, { log });
+        const app = await FortiagentApp.open({ launch: true, dismissUpdateNotice: true, log });
+        try {
+          await app.newChat();
+          const state = await app.turn(WHOAMI, { decision: 'decline', timeoutMs: 6 * 60_000 });
+          expect(state).toBe('idle');
+          const text = await app.windowText();
+          // Effect, not the tool's name: FortiAgent's transcript shows "Ran 1 Fortisoar call" and never the tool name, so the
+          // answer must carry the login id and the version, which only the whoami call returns.
+          expect(text, 'the answer names the box login').toContain(who.loginid);
+          expect(text, 'a read never asks').not.toMatch(/Allow FortiAgent to run/i);
+          expect(await app.lastReply(), 'the answer names the box version').toMatch(/8\.\d+\.\d+/);
+          await fullCapture(ctx).shot(app.page, 'fsa06-17-fortiagent-whoami', { showAs, scrubSkip: ['date-or-time'] });
+        } finally {
+          await app.cleanup();
+          await app.close();
+        }
       },
     },
 
@@ -287,7 +281,7 @@ export default chapter('06-setup-agent', {
         const { showAs } = pictureMasks();
         ownedDelete('alert', APPROVAL_NAME);
         try {
-          await waitForFortiagentLock(() => withFortiagentApp(SERVER_ID, 'prompt', async (app, proof) => {
+          await withFortiagentApp(SERVER_ID, 'prompt', async (app, proof) => {
             try {
               await app.newChat();
               await proof.assertManual();
@@ -301,10 +295,9 @@ export default chapter('06-setup-agent', {
             } finally {
               await app.cleanup();
             }
-          }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
+          }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } });
         } finally {
           ownedDelete('alert', APPROVAL_NAME);
-          await finishFortiagent();
         }
       },
     },
@@ -316,7 +309,7 @@ export default chapter('06-setup-agent', {
         const { showAs } = pictureMasks();
         ownedDelete('alert', APPROVAL_NAME);
         try {
-          await waitForFortiagentLock(() => withFortiagentApp(SERVER_ID, 'prompt', async (app, proof) => {
+          await withFortiagentApp(SERVER_ID, 'prompt', async (app, proof) => {
             try {
               await app.newChat();
               await proof.assertManual();
@@ -335,10 +328,9 @@ export default chapter('06-setup-agent', {
             } finally {
               await app.cleanup();
             }
-          }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
+          }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } });
         } finally {
           ownedDelete('alert', APPROVAL_NAME);
-          await finishFortiagent();
         }
       },
     },

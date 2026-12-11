@@ -6,9 +6,9 @@
 // One step at a time: DOCUBOT_ONLY_STEPS=<id>. fsa10-30 and fsa10-40 need the widgets of the steps before them on the box.
 import { claimRecords, ownedDeleteRecords } from '../lib/owned';
 import { anyStepSelected, env, expect, test, shouldRunStep, promptFor } from 'docubot';
-import { withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
+import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, finishFortiagent } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp } from '../lib/fortiagent-page';
 import * as soc from '../lib/soc-widgets';
 
 const OPEN_CASE = 'Open case';
@@ -45,7 +45,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
   const server = prepareFortiagent(log);
   soc.ensureFortiagentToolGroup();
 
-  await waitForFortiagentLock(() => withFortiagentApp(server, 'prompt', async (app, proof) => {
+  await withFortiagentApp(server, 'prompt', async (app, proof) => {
     try {
       await proof.assertManual();
 
@@ -193,6 +193,5 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
     } finally {
       await app.cleanup();
     }
-  }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
-  await finishFortiagent();
+  }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } });
 });

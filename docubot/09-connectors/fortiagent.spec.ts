@@ -14,9 +14,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { FortiagentApp, newestChat, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
+import { FortiagentApp, newestChat, withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text } from '../lib/fortiagent-page';
 
 const CHAPTER = '09-connectors';
 const HUB = 'whois-rdap';
@@ -111,7 +111,7 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
   const shot = fortiagentShot(capture);
   const server = prepareFortiagent(log);
 
-  await waitForFortiagentLock(() => withFortiagentApp(server, 'prompt', async (app, proof) => {
+  await withFortiagentApp(server, 'prompt', async (app, proof) => {
     // An offer of extra work the prompt did not ask for ("Run a test call?") is skipped; any other question takes the recommended answer.
     const skipExtras: typeof recommended = async (q, n) =>
       (q.options.some((o) => /^skip/i.test(o.label)) ? { answer: /^skip/i } : recommended(q, n));
@@ -296,6 +296,5 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
     } finally {
       await app.cleanup();
     }
-  }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
-  await finishFortiagent();
+  }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } });
 });

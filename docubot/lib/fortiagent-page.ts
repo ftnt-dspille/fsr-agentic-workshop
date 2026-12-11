@@ -12,8 +12,6 @@ import { boxHost, boxIdentity, toolkitVenvMasks } from 'docubot/products/fortiso
 import './pageToolkit';
 import { toolkitReadTools } from './toolkit-reads';
 
-// Every FortiAgent spec leaves the app open for the next one (see finishFortiagent); FORTIAGENT_QUIT_AFTER=1 opts out.
-if (process.env.FORTIAGENT_QUIT_AFTER !== '1') process.env.FORTIAGENT_KEEP_OPEN ??= '1';
 
 const FA = process.env.FORTIAGENT_BIN || '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent';
 
@@ -192,13 +190,6 @@ export function restoreOtherServers(log: (m: string) => void = console.log): voi
   log(`fa-restore: turned ${ids.join(', ') || 'nothing'} back on`);
 }
 
-/**
- * End of a FortiAgent spec. The app stays open (with its debug port) for the next spec: a relaunch cost ~35 s plus ~10 s on the
- * first turn (live 1.0.2). FORTIAGENT_QUIT_AFTER=1 quits it normally (never a kill).
- */
-export async function finishFortiagent(): Promise<void> {
-  if (process.env.FORTIAGENT_QUIT_AFTER === '1') await FortiagentApp.quitApp();
-}
 
 /** The step's own writes, and nothing else: tool name plus a check on the engine's real input. */
 // A read (the toolkit marks it readOnlyHint) is always approved: a step lists only the writes it allows.
