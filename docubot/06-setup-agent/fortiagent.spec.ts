@@ -86,10 +86,10 @@ function addServer(): void {
 }
 
 /** The read-only steps: the app opened under the FortiAgent lock, closed after the step. */
-/** Hide the operator's own rows of a FortiAgent list (a student has none of them) for one picture; returns the undo. */
-async function hideRows(page: FortiagentApp['page'], rows: ReturnType<FortiagentApp['page']['locator']>): Promise<() => Promise<void>> {
-  await rows.evaluateAll((els) => els.forEach((e) => { (e as HTMLElement).dataset.docubotHidden = '1'; (e as HTMLElement).style.display = 'none'; }));
-  return async () => { await page.evaluate(() => document.querySelectorAll<HTMLElement>('[data-docubot-hidden]').forEach((e) => { e.style.display = ''; delete e.dataset.docubotHidden; })); };
+/** Hide the operator's own rows of a FortiAgent list (a student has none of them). On screen only: nothing is saved, and the
+ * app closes after the step, so nothing is put back. */
+async function hideRows(rows: ReturnType<FortiagentApp['page']['locator']>): Promise<void> {
+  await rows.evaluateAll((els) => els.forEach((e) => { (e as HTMLElement).style.display = 'none'; }));
 }
 /** The operator's MCP server rows: every configured row that is not the student's. */
 const operatorServerRows = (page: FortiagentApp['page']) => page.getByRole('listitem')
@@ -152,7 +152,7 @@ export default chapter('06-setup-agent', {
         const tk = toolkitServer();
         const w = app.page;
         await app.settings('MCP servers');
-        const showRows = await hideRows(w, operatorServerRows(w));
+        await hideRows(operatorServerRows(w));
         await w.getByRole('button', { name: 'Add an MCP server' }).click();
         await w.getByRole('button', { name: 'Local command' }).click();
         await w.getByPlaceholder('e.g. Jira').fill(NAME);
@@ -174,8 +174,6 @@ export default chapter('06-setup-agent', {
           return { h, a, b };
         };
         const viewport = () => w.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
-        // FortiAgent's page starts with no emulated viewport: restore to the window's own size then.
-        const origVp = w.viewportSize() ?? await w.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
         let m = await measure();
         let vp = await viewport();
         const bottom = (x: { b: { y: number; height: number } }) => x.b.y + x.b.height + pad;
@@ -188,12 +186,7 @@ export default chapter('06-setup-agent', {
         const { h, a, b } = m;
         const left = Math.max(0, h.x - pad), top = Math.max(0, h.y - pad);
         const clip = { x: left, y: top, width: a.x + a.width + pad - left, height: b.y + b.height + pad - top };
-        try {
-          await capture.shotClip(w, 'fsa06-15-fortiagent-add-mcp-form', clip, { ocrAllow: ['/Users/student'], expect: [/Add an MCP server/i, /Arguments \(one per line\)/i, /Environment variables/i, /Add server/i] });
-        } finally {
-          if (origVp) await w.setViewportSize(origVp);
-          await showRows();
-        }
+        await capture.shotClip(w, 'fsa06-15-fortiagent-add-mcp-form', clip, { ocrAllow: ['/Users/student'], expect: [/Add an MCP server/i, /Arguments \(one per line\)/i, /Environment variables/i, /Add server/i] });
         // The picture shows the form; the add itself goes through the CLI (same values, stored as secrets), so no password is
         // ever typed into the window that is being photographed.
         await w.keyboard.press('Escape');
@@ -216,14 +209,10 @@ export default chapter('06-setup-agent', {
         const rows = app.page.getByRole('listitem').filter({ has: app.page.getByRole('button', { name: 'Remove MCP server' }) });
         const row = rows.filter({ has: app.page.getByText(NAME, { exact: true }) }).first();
         await row.waitFor({ timeout: 120_000 });
-        const showRows = await hideRows(app.page, operatorServerRows(app.page));
-        try {
-          await expect(row, 'the student row is in the window').toBeInViewport();
-          const labHosts = app.page.getByText(/\.(fortidemo|fortilab)\.fortinet\.com/);
-          await fullCapture(ctx).shot(app.page, 'fsa06-16-fortiagent-mcp-list', { showAs, scrubSkip: ['date-or-time'], highlight: [row], mask: [labHosts] });
-        } finally {
-          await showRows();
-        }
+        await hideRows(operatorServerRows(app.page));
+        await expect(row, 'the student row is in the window').toBeInViewport();
+        const labHosts = app.page.getByText(/\.(fortidemo|fortilab)\.fortinet\.com/);
+        await fullCapture(ctx).shot(app.page, 'fsa06-16-fortiagent-mcp-list', { showAs, scrubSkip: ['date-or-time'], highlight: [row], mask: [labHosts] });
         await app.closeSettings();
       });
     },
@@ -251,16 +240,12 @@ export default chapter('06-setup-agent', {
           const re = new RegExp(src);
           for (const e of els as HTMLElement[]) {
             const title = (e.querySelector('h3, h4, [class*="font-medium"], [class*="font-semibold"]')?.textContent ?? '').trim();
-            if (title && !re.test(title)) { e.dataset.docubotHidden = '1'; e.style.display = 'none'; }
+            if (title && !re.test(title)) { e.style.display = 'none'; }
           }
         }, toolkitName.source);
         // The list scrolls inside the dialog: start it at the top so the dialog's heading and the first skills are on the picture.
         await dlg.evaluate((d) => d.querySelectorAll<HTMLElement>('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }));
-        try {
-          await fullCapture(ctx).shot(app.page, 'fsa06-16b-fortiagent-skills', { showAs, scrubSkip: ['date-or-time'], highlight: [playbooks] });
-        } finally {
-          await app.page.evaluate(() => document.querySelectorAll<HTMLElement>('[data-docubot-hidden]').forEach((e) => { e.style.display = ''; delete e.dataset.docubotHidden; }));
-        }
+        await fullCapture(ctx).shot(app.page, 'fsa06-16b-fortiagent-skills', { showAs, scrubSkip: ['date-or-time'], highlight: [playbooks] });
         await app.page.keyboard.press('Escape');
       });
     },
