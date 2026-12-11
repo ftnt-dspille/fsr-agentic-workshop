@@ -17,7 +17,7 @@
 // and reads the group back. The group's seed member is never touched. The scan alert is the scenario's shared record
 // and is not created or deleted by this chapter.
 //
-// Run one spec through Playwright (never `docubot run`):
+// Run one spec through Playwright:
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 12-fabric-integrations
 import { request, test, chromium } from '@playwright/test';
 import { chapter, env, expect, pollUntil, promptFor, skipStep, type StepCtx } from 'docubot';

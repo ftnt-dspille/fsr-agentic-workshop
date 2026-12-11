@@ -7,7 +7,7 @@
 // CHAPTER=10-widgets-dashboards` re-checks an assertion change offline.
 //
 // Needs a toolkit release with place_widget and verify_widget render (the page's note).
-// Run one spec through Playwright (never `docubot run`):
+// Run one spec through Playwright:
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 10-widgets-dashboards/chapter
 import { claimRecords, ownedDeleteRecords } from '../lib/owned';
 import { chapter, env, promptFor, type Capture, type StepCtx } from 'docubot';

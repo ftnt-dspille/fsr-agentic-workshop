@@ -7,8 +7,7 @@
 // case after one paid run), and skips the rest with a log line, never a fake pass.
 //
 // Migrated from tools/e2e/captures/ch03.spec.js. Live-only (needs the box).
-// Verify one spec at a time through Playwright (never `docubot run`, which
-// starts every spec):
+// Verify one spec at a time through Playwright:
 //   DOCUBOT_TARGET=<repo> FSR_ENV_FILE=<repo>/.env.lab \
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   --tsconfig=<kit>/tsconfig.json <repo>/docubot/03-investigation-insights/chapter.spec.ts

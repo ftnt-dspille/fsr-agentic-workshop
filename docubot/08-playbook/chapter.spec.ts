@@ -17,8 +17,7 @@
 //     artifact (static/examples/playbooks) when the agent is NOT building it.
 //
 // Live-only (needs the box; agent steps also need DOCUBOT_MCP_CONFIG). Verify
-// one spec at a time through Playwright (never `docubot run`, which starts
-// every spec):
+// one spec at a time through Playwright:
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 FSR_ENV_FILE=<repo>/.env.lab \
 //   FSR_PYTHON=<python with the toolkit> DOCUBOT_MCP_CONFIG=<repo>/.agent-lab/.mcp.json \
 //   PATH=<claude 2.1.321 pin dir>:$PATH ENABLE_TOOL_SEARCH=false \

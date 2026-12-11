@@ -18,7 +18,7 @@
 // Independently, the TUI approval and setup shots need DOCUBOT_AGENT_SHOTS=1 (and
 // DOCUBOT_PYTHON=<python with the toolkit>): they are pictures of an agent, not a spend.
 //
-// Verify one spec at a time through Playwright (never `docubot run`, which starts every spec):
+// Verify one spec at a time through Playwright:
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //     --tsconfig=<kit>/tsconfig.json <repo>/docubot/06-setup-agent/chapter.spec.ts
 // The LIVE agent turns need three more facts, each diagnosed the hard way:
