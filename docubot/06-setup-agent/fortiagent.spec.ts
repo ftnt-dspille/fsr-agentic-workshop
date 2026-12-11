@@ -198,12 +198,14 @@ export default chapter('06-setup-agent', {
       await readOnly(async (app) => {
         expect(fa(['mcp', 'list']), 'the engine reads the server connected').toMatch(/FortiSOAR[^\n]*\b(connected|ready)\b/i);
         await app.settings('MCP servers');
-        // Our row is the one running the toolkit binary (the operator's own rows carry their endpoints and home paths: they
-        // are not shown on the picture).
+        // The student's row is the one named FortiSOAR (matched by its name: the FortiSOC row's path also carries the toolkit name).
+        // Every other row is the operator's own (endpoints, home paths, other services) and is masked on the picture.
         const rows = app.page.getByRole('listitem').filter({ has: app.page.getByRole('button', { name: 'Remove MCP server' }) });
-        const row = rows.filter({ hasText: 'fsr-agentic-toolkit' }).first();
+        const row = rows.filter({ has: app.page.getByText(NAME, { exact: true }) }).first();
         await row.waitFor({ timeout: 120_000 });
-        const others = await rows.filter({ hasText: /\/Users\/|https?:\/\// }).filter({ hasNotText: 'fsr-agentic-toolkit' }).all();
+        // The list is taller than the window: scroll the student's row into the picture; the rows scrolled out are not on it.
+        await row.scrollIntoViewIfNeeded();
+        const others = await rows.filter({ hasNot: app.page.getByText(NAME, { exact: true }) }).all();
         await fullCapture(ctx).shot(app.page, 'fsa06-16-fortiagent-mcp-list', { showAs, scrubSkip: ['date-or-time'], highlight: [row], mask: others });
         await app.closeSettings();
       });
