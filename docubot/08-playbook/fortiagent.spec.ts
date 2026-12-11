@@ -9,7 +9,7 @@
 // Cleanup is ledger-backed (lib/owned.ts): a step deletes only what a run claimed, and an unclaimed object with the same
 // name makes the step throw.
 //
-// Run one step at a time while building (never `docubot run`):
+// Run one step at a time while building:
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa08-01-compile-yaml-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/08-playbook/fortiagent.spec.ts

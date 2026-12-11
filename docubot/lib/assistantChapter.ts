@@ -392,6 +392,22 @@ export function readAutonomyPolicy(): { rules?: Array<{ id?: string }>; [k: stri
 /** What teardown writes back when the box had no policy: one that is off and has no rules. */
 const NO_POLICY = { version: 1, enabled: false, mode: 'shadow', rules: [] };
 
+/**
+ * The auto_triage result as one line: the verdict's disposition, confidence and summary, the connector's reasons
+ * (why: no_verdict, needs_review, awaiting_approval, ...) and the stop reason. Read from the op's own result fields
+ * (ops_autonomy.auto_triage returns verdict and why), never inferred from the block.
+ */
+export function describeTriage(triData: any): string {
+  const d = triData ?? {};
+  if (d.skipped) return `skipped (${String(d.skipped)})`;
+  const v = d.verdict ?? null;
+  const disposition = v?.disposition ?? 'none';
+  const confidence = typeof v?.confidence === 'number' ? v.confidence.toFixed(2) : 'n/a';
+  const why = Array.isArray(d.why) && d.why.length ? d.why.join(',') : 'none';
+  const summary = v?.summary ? String(v.summary).slice(0, 160) : '';
+  return `disposition=${disposition} confidence=${confidence} reason=${why} stop=${d.stop_reason ?? 'n/a'}${summary ? ` summary="${summary}"` : ''}`;
+}
+
 /** The one enforce-mode rule the run needs: a true-positive verdict on an external address blocks it on the FortiGate. */
 export function enforcedBlockPolicy(): Record<string, unknown> {
   return {
@@ -444,8 +460,13 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
       const tri = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: iri } });
       const triData = tri?.data ?? tri;
       expect(triData?.ok !== false, `auto_triage refused: ${JSON.stringify(triData?.error ?? triData).slice(0, 400)}`).toBe(true);
+      // The verdict the enforce rule reads (disposition must be true_positive): logged to the run and carried into the
+      // failure message, so a block that never comes says what the triage decided.
+      const triage = describeTriage(triData);
+      console.log(`[autonomy] auto_triage verdict: ${triage}`);
       trackOnce(ctx, FSR_FORTIGATE_BLOCK_KIND, `${fgtConfig()}|${AUTONOMY_IP}`, AUTONOMY_IP);
-      expect(await waitBan(AUTONOMY_IP, 'present', { config: fgtConfig(), seconds: 300 }),'the enforced rule blocked the address on the FortiGate').toBeTruthy();
+      expect(await waitBan(AUTONOMY_IP, 'present', { config: fgtConfig(), seconds: 300 }),
+        `the enforced rule blocked the address on the FortiGate (auto_triage: ${triage})`).toBeTruthy();
       return alertId;
     })();
     seededOnce.set('autonomy-block', p);

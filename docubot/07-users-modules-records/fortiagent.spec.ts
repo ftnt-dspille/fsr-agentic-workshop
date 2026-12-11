@@ -10,7 +10,7 @@
 // back and restored. Every card is declined unless it is the exact scratch target of the step (allow below); "Always" and
 // "Allow for this thread" are never pressed. Spends FortiAI turns: SPEND_AI=1.
 //
-// Run one step at a time while building (never `docubot run`):
+// Run one step at a time while building:
 //   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa07-02-create-module-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/07-users-modules-records/fortiagent.spec.ts

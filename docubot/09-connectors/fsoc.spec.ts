@@ -9,7 +9,7 @@
 // Read-only: the New API Key form is filled and DISCARDED (never saved), the Content Hub is searched, and the
 // Upload Connector panel is opened with no file chosen. Nothing is created, so there is no scratch.
 //
-// Run one spec through Playwright (never `docubot run`):
+// Run one spec through Playwright:
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //     --tsconfig=<kit>/tsconfig.json <repo>/docubot/09-connectors/fsoc.spec.ts
 import { chapter } from 'docubot';
