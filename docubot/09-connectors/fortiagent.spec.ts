@@ -45,7 +45,7 @@ const DADJOKE = 'dad-joke';
 // FortiAgent keeps a chat's files in its own scratch folder (one per chat), so the build page's three prompts share ONE chat.
 const sessionDir = (id: string) => path.join(os.homedir(), 'Library', 'Application Support', 'ftnt-ai-agent-harness', 'sessions', id);
 // Shell cards: every segment (split on && or ;) must be the page's own pyfsr command, a cd, or a read-only look: help, which,
-// ls/cat/head/diff/wc, git status/diff. A segment may end in 2>&1 and pipe into head/tail only. Live 2026-12-03: a declined
+// ls/cat/head/diff/wc, git status/diff. A segment may end in 2>&1 and pipe into head/tail only. Seen live: a declined
 // `which pyfsr; pyfsr --help 2>&1 | head -50` sent the agent to the toolkit's own scaffold (field base_url, not the page's server).
 // One argument: a bare word or a quoted string (the agent passes --description "..."); `$`, backticks and newlines are refused
 // for the whole command, and ; | & > inside quotes are ignored by the splitter only because quoted text is blanked first.

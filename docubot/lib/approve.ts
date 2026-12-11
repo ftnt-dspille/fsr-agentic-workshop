@@ -107,7 +107,7 @@ export async function startClaude(page: Page, o: { bash?: string | Array<string 
     mcpConfig: config, cwd, isolation: 'operator-login', callRunMs: 15 * 60 * 1000, cols: o.cols ?? 100, rows: o.rows ?? 90,
     // Deferred tool loading: best-effort off. A settings file env block is the knob's
     // documented home, but on 2.1.33x a session --settings file did NOT disable tool
-    // search in practice (2026-12-01: a bare hallucinated McpTaskCheck still reached the
+    // search in practice (seen live: a bare hallucinated McpTaskCheck still reached the
     // hook). The specs therefore also tolerate these denies (SHELL_POKES) -- the deny
     // message teaches the agent either way. The operator's own settings are untouched.
     env: { ENABLE_TOOL_SEARCH: 'false' },

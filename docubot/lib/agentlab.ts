@@ -77,7 +77,7 @@ shortVenvLink();
 //
 // claudeMd pins the student-laptop fiction: the agent works from the page's prompt plus this note.
 // Without it the agent reads the capturing operator's global instructions as "lab setup" context and
-// improvises box plumbing the book never asks for (twice on 2026-12-01: an SSH key append to the
+// improvises box plumbing the book never asks for (seen live twice: an SSH key append to the
 // operator's own ~/.ssh/authorized_keys, which a plain turn rightly refuses to approve).
 const lab = createAgentLab({
   name: 'fsa-workshop',
@@ -113,7 +113,7 @@ export const { AGENT_CWD, CODEX_HOME, agentScreen, codexScreen, startAgent, agen
 
 /**
  * The lab's real-terminal shots box the lab's terms by default. The kit's shellReal/runReal leave redaction OFF unless a
- * shot opts in, and a shot that did not opt in printed the box's real host (2026-12-05: fsa06-02). The lab is public, so
+ * shot opts in, and a shot that did not opt in printed the box's real host (seen live: fsa06-02). The lab is public, so
  * every real shell shot redacts the box unless it says otherwise (`redact: false`).
  */
 type RealOpts = Parameters<typeof lab.shellReal>[3];
