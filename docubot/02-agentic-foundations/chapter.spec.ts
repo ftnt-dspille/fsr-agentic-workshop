@@ -18,8 +18,7 @@
 // it is gone; a run that died leaves its ledger, and the next run's sweep
 // removes exactly that alert.
 //
-// Live-only (needs the box). Verify one spec at a time through Playwright
-// (never `docubot run`, which starts every spec):
+// Live-only (needs the box). Verify one spec at a time through Playwright:
 //   DOCUBOT_TARGET=<repo> DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   --tsconfig=<kit>/tsconfig.json <repo>/docubot/02-agentic-foundations/chapter.spec.ts

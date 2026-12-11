@@ -31,7 +31,7 @@
 // Needs the ch07 module (device_inventory), ch08 playbook ("Tag
 // Alerts"), and the ch10 §8 approval playbook ("Contain IP (with Approval)",
 // deployed from static/examples/playbooks/).
-// Run one spec through Playwright (never `docubot run`):
+// Run one spec through Playwright:
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 11-agent-led-investigation
 import { chapter, env, expect, pollUntil, promptFor, skipStep, spendAllowed, type Capture, type StepCtx } from 'docubot';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, HEARTBEAT_SCHEDULE, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
