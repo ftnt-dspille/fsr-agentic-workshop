@@ -44,7 +44,7 @@ app = mcp.streamable_http_app()
 
 The tool returns `status`, `result` and `error`. FortiSOAR agents expect this shape.
 
-Download the example folder, [`/examples/mcp-servers/weather-lab/`](/examples/mcp-servers/weather-lab/). It holds `server.py`, `requirements.txt` and a `README.md`. Copy the folder to the box, then run these commands in it:
+Download the example folder: [`server.py`](/examples/mcp-servers/weather-lab/server.py), [`requirements.txt`](/examples/mcp-servers/weather-lab/requirements.txt) and [`README.md`](/examples/mcp-servers/weather-lab/README.md). Copy the folder to the box, then run these commands in it:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate

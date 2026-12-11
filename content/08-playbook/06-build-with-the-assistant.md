@@ -6,7 +6,7 @@ description: "The Agentic Assistant on the Playbook Designer turns a plain-Engli
 ---
 
 {{% notice info %}}
-**On FortiSOC:** the Agentic Assistant needs FortiSOAR 8.0.1, and FortiSOC tenants do not run it yet. Skip this page; [chapter 9](../09-connectors.html) works on FortiSOC.
+**On FortiSOC:** the Agentic Assistant needs FortiSOAR 8.0.1, and FortiSOC tenants do not run it yet. Skip this page; [chapter 9](../09-connectors/) works on FortiSOC.
 {{% /notice %}}
 
 Page 5 used your coding agent, outside FortiSOAR. The Agentic Assistant is inside FortiSOAR: the same launcher you met in chapter 3 also lives on the **Playbook Designer**. You describe what the playbook should do; the assistant compiles the steps, shows you the plan, and puts the result on your canvas. It never saves or runs anything on its own: the playbook reaches the box only through the **Apply** you click, and it is not published until you do that yourself (page 1).
