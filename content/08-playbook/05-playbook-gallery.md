@@ -151,7 +151,7 @@ FortiAgent asks before each sample alert and before the run. Allow each one once
 ![fsa08-08-sweep-part1](fsa08-08-sweep-part1.png?height=600px)
 
 <!-- capture: fsa08-08-sweep-part2 -->
-![fsa08-08-sweep-part2](fsa08-08-sweep-part2.png)
+![fsa08-08-sweep-part2](fsa08-08-sweep-part2.png?height=600px)
 
 {{% /tab %}}
 {{% /tabs %}}

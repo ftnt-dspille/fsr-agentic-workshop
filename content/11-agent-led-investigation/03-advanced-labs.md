@@ -40,10 +40,15 @@ FortiAgent asks before it calls the registered server's tool. Click **Allow once
 <!-- step: fsa10-04-registered-mcp-tool-fortiagent -->
 <!-- capture: fsa10-04-registered-mcp-tool-fortiagent -->
 ![fsa10-04-registered-mcp-tool-fortiagent](fsa10-04-registered-mcp-tool-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-04-registered-mcp-tool-part1 -->
+![fsa10-04-registered-mcp-tool-part1](fsa10-04-registered-mcp-tool-part1.png?height=600px)
+
 <!-- capture: fsa10-04-registered-mcp-tool-part2 -->
+![fsa10-04-registered-mcp-tool-part2](fsa10-04-registered-mcp-tool-part2.png)
+
 {{< carousel parts="fsa10-04-registered-mcp-tool" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
@@ -100,7 +105,11 @@ playbooks:
 <!-- step: fsa10-05-repair-playbook -->
 
 <!-- capture: fsa10-05-repair-playbook-part1 -->
+![fsa10-05-repair-playbook-part1](fsa10-05-repair-playbook-part1.png?height=600px)
+
 <!-- capture: fsa10-05-repair-playbook-part2 -->
+![fsa10-05-repair-playbook-part2](fsa10-05-repair-playbook-part2.png)
+
 {{< carousel parts="fsa10-05-repair-playbook" autoplay="false" height="600px" >}}
 
 debug_playbook_run names the failing step and the doubled reference. repair_playbook removes the extra `/api/3/alerts/` prefix and checks the result. It applies only fixes it can make mechanically. Anything else, it reports as a change for you to make by hand.
@@ -123,7 +132,11 @@ is clean.
 <!-- step: fsa10-06-review-connector -->
 
 <!-- capture: fsa10-06-review-connector-part1 -->
+![fsa10-06-review-connector-part1](fsa10-06-review-connector-part1.png?height=600px)
+
 <!-- capture: fsa10-06-review-connector-part2 -->
+![fsa10-06-review-connector-part2](fsa10-06-review-connector-part2.png)
+
 {{< carousel parts="fsa10-06-review-connector" autoplay="false" height="600px" >}}
 
 Both checks read the connector folder only, so nothing on the box changes. Turning off TLS certificate verification (`verify=False`) is a common shortcut in connector code. The scan flags it.
@@ -153,10 +166,12 @@ Send the prompt in a new FortiAgent chat, and send the next three prompts in the
 
 <!-- capture: fsa10-07-schedule-and-prove-create-fortiagent -->
 ![fsa10-07-schedule-and-prove-create-fortiagent](fsa10-07-schedule-and-prove-create-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-07-schedule-and-prove-create -->
 ![fsa10-07-schedule-and-prove-create](fsa10-07-schedule-and-prove-create.png)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -175,12 +190,17 @@ This prompt only reads, so FortiAgent asks nothing.
 
 <!-- step: fsa10-07-schedule-and-prove-fortiagent -->
 <!-- capture: fsa10-07-schedule-and-prove-fortiagent-part1 -->
+![fsa10-07-schedule-and-prove-fortiagent-part1](fsa10-07-schedule-and-prove-fortiagent-part1.png?height=600px)
+
 <!-- capture: fsa10-07-schedule-and-prove-fortiagent-part2 -->
+![fsa10-07-schedule-and-prove-fortiagent-part2](fsa10-07-schedule-and-prove-fortiagent-part2.png)
+
 {{< carousel parts="fsa10-07-schedule-and-prove-fortiagent" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-07-schedule-and-prove -->
-![fsa10-07-schedule-and-prove](fsa10-07-schedule-and-prove.png?height=600px)
+![fsa10-07-schedule-and-prove](fsa10-07-schedule-and-prove.png)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -205,12 +225,17 @@ FortiAgent asks before it publishes the fix: approve it.
 
 <!-- step: fsa10-07b-fix-inactive-fortiagent -->
 <!-- capture: fsa10-07b-fix-inactive-fortiagent-part1 -->
+![fsa10-07b-fix-inactive-fortiagent-part1](fsa10-07b-fix-inactive-fortiagent-part1.png?height=600px)
+
 <!-- capture: fsa10-07b-fix-inactive-fortiagent-part2 -->
+![fsa10-07b-fix-inactive-fortiagent-part2](fsa10-07b-fix-inactive-fortiagent-part2.png)
+
 {{< carousel parts="fsa10-07b-fix-inactive-fortiagent" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-07b-fix-inactive -->
 ![fsa10-07b-fix-inactive](fsa10-07b-fix-inactive.png)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -236,12 +261,17 @@ FortiAgent asks before it publishes the fix and before it deletes the schedule: 
 
 <!-- step: fsa10-07c-fix-failing-run-fortiagent -->
 <!-- capture: fsa10-07c-fix-failing-run-fortiagent-part1 -->
+![fsa10-07c-fix-failing-run-fortiagent-part1](fsa10-07c-fix-failing-run-fortiagent-part1.png?height=600px)
+
 <!-- capture: fsa10-07c-fix-failing-run-fortiagent-part2 -->
+![fsa10-07c-fix-failing-run-fortiagent-part2](fsa10-07c-fix-failing-run-fortiagent-part2.png?height=600px)
+
 {{< carousel parts="fsa10-07c-fix-failing-run-fortiagent" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-07c-fix-failing-run -->
 ![fsa10-07c-fix-failing-run](fsa10-07c-fix-failing-run.png)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -268,10 +298,12 @@ Send the prompt in a new FortiAgent chat. FortiAgent asks before it publishes th
 <!-- step: fsa10-13-trigger-build-fortiagent -->
 <!-- capture: fsa10-13-trigger-build-fortiagent -->
 ![fsa10-13-trigger-build-fortiagent](fsa10-13-trigger-build-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-13-trigger-build -->
 ![fsa10-13-trigger-build](fsa10-13-trigger-build.png)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -298,10 +330,12 @@ FortiAgent asks before it publishes the fix and before it creates the new alert:
 <!-- step: fsa10-13b-trigger-fix-fortiagent -->
 <!-- capture: fsa10-13b-trigger-fix-fortiagent -->
 ![fsa10-13b-trigger-fix-fortiagent](fsa10-13b-trigger-fix-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-13b-trigger-fix -->
 ![fsa10-13b-trigger-fix](fsa10-13b-trigger-fix.png)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -328,10 +362,12 @@ Send the prompt in a new FortiAgent chat. FortiAgent asks before it publishes th
 <!-- step: fsa10-14-connector-build-fortiagent -->
 <!-- capture: fsa10-14-connector-build-fortiagent -->
 ![fsa10-14-connector-build-fortiagent](fsa10-14-connector-build-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-14-connector-build -->
-![fsa10-14-connector-build](fsa10-14-connector-build.png?height=600px)
+![fsa10-14-connector-build](fsa10-14-connector-build.png)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -356,10 +392,12 @@ FortiAgent asks before it changes the configuration, publishes the fix and creat
 <!-- step: fsa10-14b-connector-fix-fortiagent -->
 <!-- capture: fsa10-14b-connector-fix-fortiagent -->
 ![fsa10-14b-connector-fix-fortiagent](fsa10-14b-connector-fix-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-14b-connector-fix -->
 ![fsa10-14b-connector-fix](fsa10-14b-connector-fix.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -386,10 +424,12 @@ Send the prompt in a new FortiAgent chat. FortiAgent shows its plan and asks bef
 <!-- step: fsa10-15-picklist-build-fortiagent -->
 <!-- capture: fsa10-15-picklist-build-fortiagent -->
 ![fsa10-15-picklist-build-fortiagent](fsa10-15-picklist-build-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-15-picklist-build -->
-![fsa10-15-picklist-build](fsa10-15-picklist-build.png?height=600px)
+![fsa10-15-picklist-build](fsa10-15-picklist-build.png)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -414,10 +454,12 @@ FortiAgent asks before it publishes the fix and creates the new review: approve 
 <!-- step: fsa10-15b-picklist-fix-fortiagent -->
 <!-- capture: fsa10-15b-picklist-fix-fortiagent -->
 ![fsa10-15b-picklist-fix-fortiagent](fsa10-15b-picklist-fix-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-15b-picklist-fix -->
 ![fsa10-15b-picklist-fix](fsa10-15b-picklist-fix.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -448,10 +490,15 @@ Send the prompt in a new FortiAgent chat. FortiAgent shows its plan and asks bef
 <!-- step: fsa10-08-plan-and-build-fortiagent -->
 <!-- capture: fsa10-08-plan-and-build-fortiagent -->
 ![fsa10-08-plan-and-build-fortiagent](fsa10-08-plan-and-build-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-08-plan-and-build-part1 -->
+![fsa10-08-plan-and-build-part1](fsa10-08-plan-and-build-part1.png?height=600px)
+
 <!-- capture: fsa10-08-plan-and-build-part2 -->
+![fsa10-08-plan-and-build-part2](fsa10-08-plan-and-build-part2.png)
+
 {{< carousel parts="fsa10-08-plan-and-build" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
@@ -485,12 +532,20 @@ Send the prompt in a new FortiAgent chat. The timeline only reads records, so Fo
 
 <!-- step: fsa10-09-record-forensics-fortiagent -->
 <!-- capture: fsa10-09-record-forensics-fortiagent-part1 -->
+![fsa10-09-record-forensics-fortiagent-part1](fsa10-09-record-forensics-fortiagent-part1.png?height=600px)
+
 <!-- capture: fsa10-09-record-forensics-fortiagent-part2 -->
+![fsa10-09-record-forensics-fortiagent-part2](fsa10-09-record-forensics-fortiagent-part2.png)
+
 {{< carousel parts="fsa10-09-record-forensics-fortiagent" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-09-record-forensics-part1 -->
+![fsa10-09-record-forensics-part1](fsa10-09-record-forensics-part1.png?height=600px)
+
 <!-- capture: fsa10-09-record-forensics-part2 -->
+![fsa10-09-record-forensics-part2](fsa10-09-record-forensics-part2.png)
+
 {{< carousel parts="fsa10-09-record-forensics" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
@@ -522,7 +577,11 @@ production.
 <!-- step: fsa10-10-staging-vs-production -->
 
 <!-- capture: fsa10-10-staging-vs-production-part1 -->
+![fsa10-10-staging-vs-production-part1](fsa10-10-staging-vs-production-part1.png?height=600px)
+
 <!-- capture: fsa10-10-staging-vs-production-part2 -->
+![fsa10-10-staging-vs-production-part2](fsa10-10-staging-vs-production-part2.png)
+
 {{< carousel parts="fsa10-10-staging-vs-production" autoplay="false" height="600px" >}}
 
 **You are done when:** the table lists real differences from both boxes, and the agent names at least one difference that would break a promoted playbook. If there is none, it says so.
@@ -623,6 +682,7 @@ Send the prompt in a new FortiAgent chat. FortiAgent asks before it starts the r
 <!-- step: fsa10-11b-approval-chat-fortiagent -->
 <!-- capture: fsa10-11b-approval-chat-fortiagent -->
 ![fsa10-11b-approval-chat-fortiagent](fsa10-11b-approval-chat-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 

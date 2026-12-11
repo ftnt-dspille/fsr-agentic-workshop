@@ -29,10 +29,12 @@ Send the same prompt in FortiAgent. It asks with an approval card before it crea
 <!-- step: fsa10-01-stage-alert-fortiagent -->
 <!-- capture: fsa10-01-stage-alert-fortiagent -->
 ![fsa10-01-stage-alert-fortiagent](fsa10-01-stage-alert-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-01-stage-alert -->
 ![fsa10-01-stage-alert](fsa10-01-stage-alert.png?height=600px)
+
 {{% /tab %}}
 {{% /tabs %}}
 
@@ -71,10 +73,15 @@ FortiAgent runs its lookups without asking, and asks once before it posts the wr
 <!-- step: fsa10-02-investigate-fortiagent -->
 <!-- capture: fsa10-02-investigate-fortiagent -->
 ![fsa10-02-investigate-fortiagent](fsa10-02-investigate-fortiagent.png?height=600px)
+
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-02-investigate-part1 -->
+![fsa10-02-investigate-part1](fsa10-02-investigate-part1.png?height=600px)
+
 <!-- capture: fsa10-02-investigate-part2 -->
+![fsa10-02-investigate-part2](fsa10-02-investigate-part2.png?height=600px)
+
 {{< carousel parts="fsa10-02-investigate" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
@@ -153,7 +160,11 @@ Starting the native investigation is a write, so your coding agent's approval pr
 <!-- step: fsa10-03-native-compare -->
 
 <!-- capture: fsa10-03-native-compare-part1 -->
+![fsa10-03-native-compare-part1](fsa10-03-native-compare-part1.png?height=600px)
+
 <!-- capture: fsa10-03-native-compare-part2 -->
+![fsa10-03-native-compare-part2](fsa10-03-native-compare-part2.png)
+
 {{< carousel parts="fsa10-03-native-compare" autoplay="false" height="600px" >}}
 
 The box has a third investigator: the **Agentic Assistant** you installed in

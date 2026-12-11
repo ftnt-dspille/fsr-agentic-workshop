@@ -49,7 +49,11 @@ The prompt says what "open" means for incidents, because incidents have no **Clo
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-13-dashboard-widget-part1 -->
+![fsa10-13-dashboard-widget-part1](fsa10-13-dashboard-widget-part1.png?height=600px)
+
 <!-- capture: fsa10-13-dashboard-widget-part2 -->
+![fsa10-13-dashboard-widget-part2](fsa10-13-dashboard-widget-part2.png?height=600px)
+
 {{< carousel parts="fsa10-13-dashboard-widget" autoplay="false" height="600px" >}}
 
 {{% /tab %}}

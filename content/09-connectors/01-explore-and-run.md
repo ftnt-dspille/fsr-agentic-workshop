@@ -63,7 +63,11 @@ Send the second prompt in the same FortiAgent chat. FortiAgent asks before it ru
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-02-run-operation-part1 -->
+![fsa09-02-run-operation-part1](fsa09-02-run-operation-part1.png?height=600px)
+
 <!-- capture: fsa09-02-run-operation-part2 -->
+![fsa09-02-run-operation-part2](fsa09-02-run-operation-part2.png)
+
 {{< carousel parts="fsa09-02-run-operation" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}

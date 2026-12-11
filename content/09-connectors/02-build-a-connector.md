@@ -37,8 +37,14 @@ Send the prompt in a new FortiAgent chat, and send the next two prompts in the s
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-03-scaffold-connector-part1 -->
+![fsa09-03-scaffold-connector-part1](fsa09-03-scaffold-connector-part1.png?height=600px)
+
 <!-- capture: fsa09-03-scaffold-connector-part2 -->
+![fsa09-03-scaffold-connector-part2](fsa09-03-scaffold-connector-part2.png?height=600px)
+
 <!-- capture: fsa09-03-scaffold-connector-part3 -->
+![fsa09-03-scaffold-connector-part3](fsa09-03-scaffold-connector-part3.png?height=600px)
+
 {{< carousel parts="fsa09-03-scaffold-connector" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}
@@ -110,8 +116,14 @@ Send the prompt in the same FortiAgent chat. Running an operation is a change ca
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-05-run-own-connector-joke-part1 -->
+![fsa09-05-run-own-connector-joke-part1](fsa09-05-run-own-connector-joke-part1.png?height=600px)
+
 <!-- capture: fsa09-05-run-own-connector-joke-part2 -->
+![fsa09-05-run-own-connector-joke-part2](fsa09-05-run-own-connector-joke-part2.png?height=600px)
+
 <!-- capture: fsa09-05-run-own-connector-joke-part3 -->
+![fsa09-05-run-own-connector-joke-part3](fsa09-05-run-own-connector-joke-part3.png?height=600px)
+
 {{< carousel parts="fsa09-05-run-own-connector-joke" autoplay="false" height="600px" >}}
 {{% /tab %}}
 {{% /tabs %}}

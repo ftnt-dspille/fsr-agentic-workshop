@@ -75,7 +75,7 @@ Send the prompt in a new FortiAgent chat. FortiAgent asks before the check and a
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa09-08-configure-safely -->
-![fsa09-08-configure-safely](fsa09-08-configure-safely.png?height=600px)
+![fsa09-08-configure-safely](fsa09-08-configure-safely.png)
 
 {{% /tab %}}
 {{% /tabs %}}

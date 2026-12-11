@@ -71,7 +71,7 @@ FortiAgent asks once before it changes the record. Allow it once.
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa07-03b-handover -->
-![fsa07-03b-handover](fsa07-03b-handover.png?height=600px)
+![fsa07-03b-handover](fsa07-03b-handover.png)
 
 {{% /tab %}}
 {{% /tabs %}}

@@ -101,7 +101,7 @@ Send the second prompt in the same FortiAgent chat. FortiAgent asks with an appr
 ![fsa08-02-publish-playbook-part1](fsa08-02-publish-playbook-part1.png?height=600px)
 
 <!-- capture: fsa08-02-publish-playbook-part2 -->
-![fsa08-02-publish-playbook-part2](fsa08-02-publish-playbook-part2.png)
+![fsa08-02-publish-playbook-part2](fsa08-02-publish-playbook-part2.png?height=600px)
 
 {{< carousel parts="fsa08-02-publish-playbook" autoplay="false" height="600px" >}}
 {{% /tab %}}

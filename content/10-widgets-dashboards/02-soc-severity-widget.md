@@ -31,20 +31,50 @@ FortiAgent asks before each step that writes: creating the widget's files, runni
 {{% /tab %}}
 {{% tab title="Claude Code" %}}
 <!-- capture: fsa10-20-severity-widget-part1 -->
+![fsa10-20-severity-widget-part1](fsa10-20-severity-widget-part1.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part2 -->
+![fsa10-20-severity-widget-part2](fsa10-20-severity-widget-part2.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part3 -->
+![fsa10-20-severity-widget-part3](fsa10-20-severity-widget-part3.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part4 -->
+![fsa10-20-severity-widget-part4](fsa10-20-severity-widget-part4.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part5 -->
+![fsa10-20-severity-widget-part5](fsa10-20-severity-widget-part5.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part6 -->
+![fsa10-20-severity-widget-part6](fsa10-20-severity-widget-part6.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part7 -->
+![fsa10-20-severity-widget-part7](fsa10-20-severity-widget-part7.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part8 -->
+![fsa10-20-severity-widget-part8](fsa10-20-severity-widget-part8.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part9 -->
+![fsa10-20-severity-widget-part9](fsa10-20-severity-widget-part9.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part10 -->
+![fsa10-20-severity-widget-part10](fsa10-20-severity-widget-part10.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part11 -->
+![fsa10-20-severity-widget-part11](fsa10-20-severity-widget-part11.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part12 -->
+![fsa10-20-severity-widget-part12](fsa10-20-severity-widget-part12.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part13 -->
+![fsa10-20-severity-widget-part13](fsa10-20-severity-widget-part13.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part14 -->
+![fsa10-20-severity-widget-part14](fsa10-20-severity-widget-part14.png?height=600px)
+
 <!-- capture: fsa10-20-severity-widget-part15 -->
+![fsa10-20-severity-widget-part15](fsa10-20-severity-widget-part15.png?height=600px)
+
 {{< carousel parts="fsa10-20-severity-widget" autoplay="false" height="600px" >}}
 
 {{% /tab %}}
