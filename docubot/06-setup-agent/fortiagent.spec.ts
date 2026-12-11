@@ -86,10 +86,30 @@ function addServer(): void {
 }
 
 /** The read-only steps: the app opened under the FortiAgent lock, closed after the step. */
+/** Hide the operator's own rows of a FortiAgent list (a student has none of them) for one picture; returns the undo. */
+async function hideRows(page: FortiagentApp['page'], rows: ReturnType<FortiagentApp['page']['locator']>): Promise<() => Promise<void>> {
+  await rows.evaluateAll((els) => els.forEach((e) => { (e as HTMLElement).dataset.docubotHidden = '1'; (e as HTMLElement).style.display = 'none'; }));
+  return async () => { await page.evaluate(() => document.querySelectorAll<HTMLElement>('[data-docubot-hidden]').forEach((e) => { e.style.display = ''; delete e.dataset.docubotHidden; })); };
+}
+/** The operator's MCP server rows: every configured row that is not the student's. */
+const operatorServerRows = (page: FortiagentApp['page']) => page.getByRole('listitem')
+  .filter({ has: page.getByRole('button', { name: 'Remove MCP server' }) })
+  .filter({ hasNot: page.getByText(NAME, { exact: true }) });
+// FortiAgent's default window (991 CSS px wide at its 1.2 zoom) is too narrow for the Settings cards: their right edge runs off
+// the window. Each picture is taken with the page laid out wider: an emulated 1536x1032 at the app's own 2x base scale (its
+// zoom keeps the picture at 2.4 px per CSS px). Electron has no window-bounds call over CDP, and the Playwright viewport would
+// drop the picture to 1x. The kit's zoomed shot clears the override after its picture, so it is set again per step.
+async function widenWindow(page: FortiagentApp['page']): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1536, height: 1032, deviceScaleFactor: 2, mobile: false });
+  await page.waitForFunction(() => window.innerWidth > 1200, undefined, { timeout: 10_000 });
+}
+
 async function readOnly<T>(fn: (app: FortiagentApp) => Promise<T>): Promise<T> {
   return waitForFortiagentLock(() => withFortiagentLock(async () => {
     const app = await FortiagentApp.open({ launch: true, dismissUpdateNotice: true, log });
     try {
+      await widenWindow(app.page);
       return await fn(app);
     } finally {
       await app.cleanup();
@@ -143,6 +163,7 @@ export default chapter('06-setup-agent', {
         const tk = toolkitServer();
         const w = app.page;
         await app.settings('MCP servers');
+        const showRows = await hideRows(w, operatorServerRows(w));
         await w.getByRole('button', { name: 'Add an MCP server' }).click();
         await w.getByRole('button', { name: 'Local command' }).click();
         await w.getByPlaceholder('e.g. Jira').fill(NAME);
@@ -182,6 +203,7 @@ export default chapter('06-setup-agent', {
           await capture.shotClip(w, 'fsa06-15-fortiagent-add-mcp-form', clip, { ocrAllow: ['/Users/student'], expect: [/Add an MCP server/i, /Arguments \(one per line\)/i, /Environment variables/i, /Add server/i] });
         } finally {
           if (origVp) await w.setViewportSize(origVp);
+          await showRows();
         }
         // The picture shows the form; the add itself goes through the CLI (same values, stored as secrets), so no password is
         // ever typed into the window that is being photographed.
@@ -199,14 +221,20 @@ export default chapter('06-setup-agent', {
         expect(fa(['mcp', 'list']), 'the engine reads the server connected').toMatch(/FortiSOAR[^\n]*\b(connected|ready)\b/i);
         await app.settings('MCP servers');
         // The student's row is the one named FortiSOAR (matched by its name: the FortiSOC row's path also carries the toolkit name).
-        // Every other row is the operator's own (endpoints, home paths, other services) and is masked on the picture.
+        // Every other row is the operator's own (endpoints, home paths, other services). A student's list holds only this row,
+        // so the operator's rows are hidden for the picture (the list does not scroll: they would push the student's row out
+        // of the window) and shown again after it. Any lab hostname still on the page is masked as a backstop.
         const rows = app.page.getByRole('listitem').filter({ has: app.page.getByRole('button', { name: 'Remove MCP server' }) });
         const row = rows.filter({ has: app.page.getByText(NAME, { exact: true }) }).first();
         await row.waitFor({ timeout: 120_000 });
-        // The list is taller than the window: scroll the student's row into the picture; the rows scrolled out are not on it.
-        await row.scrollIntoViewIfNeeded();
-        const others = await rows.filter({ hasNot: app.page.getByText(NAME, { exact: true }) }).all();
-        await fullCapture(ctx).shot(app.page, 'fsa06-16-fortiagent-mcp-list', { showAs, scrubSkip: ['date-or-time'], highlight: [row], mask: others });
+        const showRows = await hideRows(app.page, operatorServerRows(app.page));
+        try {
+          await expect(row, 'the student row is in the window').toBeInViewport();
+          const labHosts = app.page.getByText(/\.(fortidemo|fortilab)\.fortinet\.com/);
+          await fullCapture(ctx).shot(app.page, 'fsa06-16-fortiagent-mcp-list', { showAs, scrubSkip: ['date-or-time'], highlight: [row], mask: [labHosts] });
+        } finally {
+          await showRows();
+        }
         await app.closeSettings();
       });
     },
@@ -226,7 +254,24 @@ export default chapter('06-setup-agent', {
         const playbooks = dlg.getByText('playbook-authoring', { exact: true });
         await playbooks.waitFor({ timeout: 30_000 });
         await expect(dlg.getByText('docubot', { exact: true }), 'only the toolkit skills are listed').toHaveCount(0);
-        await fullCapture(ctx).shot(app.page, 'fsa06-16b-fortiagent-skills', { showAs, scrubSkip: ['date-or-time'], highlight: [playbooks] });
+        // The search also matches the operator's own skills that mention FortiSOAR (a student has only the toolkit's): the
+        // toolkit's skills are named in kebab-case or start with FortiSOAR, so every other card is hidden for the picture.
+        const toolkitName = /^(?:[a-z0-9]+(?:-[a-z0-9]+)+|[a-z0-9]+|FortiSOAR\b.*)$/;
+        const cards = dlg.getByRole('listitem');
+        await cards.evaluateAll((els, src) => {
+          const re = new RegExp(src);
+          for (const e of els as HTMLElement[]) {
+            const title = (e.querySelector('h3, h4, [class*="font-medium"], [class*="font-semibold"]')?.textContent ?? '').trim();
+            if (title && !re.test(title)) { e.dataset.docubotHidden = '1'; e.style.display = 'none'; }
+          }
+        }, toolkitName.source);
+        // The list scrolls inside the dialog: start it at the top so the dialog's heading and the first skills are on the picture.
+        await dlg.evaluate((d) => d.querySelectorAll<HTMLElement>('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }));
+        try {
+          await fullCapture(ctx).shot(app.page, 'fsa06-16b-fortiagent-skills', { showAs, scrubSkip: ['date-or-time'], highlight: [playbooks] });
+        } finally {
+          await app.page.evaluate(() => document.querySelectorAll<HTMLElement>('[data-docubot-hidden]').forEach((e) => { e.style.display = ''; delete e.dataset.docubotHidden; }));
+        }
         await app.page.keyboard.press('Escape');
       });
     },
