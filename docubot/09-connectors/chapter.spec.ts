@@ -52,7 +52,7 @@ test.describe.configure({ mode: 'serial' });
 const REL = String.raw`(?!/|~|\.\.)[\w./*-]+`;
 const PIPE = String.raw`(?: \| (?:head|tail|wc|grep|sort|uniq|cat)(?: -[a-zA-Z]+| -\d+| -n \d+| '[^']*'| "[^"$\x60\\\\]*"| [\w.*-]+)*)*`;
 // A look at the folder, in any shape the agent writes it: a read-only command (ls, cat, head, tail, wc, grep, find, file,
-// stat, tree, tar listing) with any arguments that hold no redirect, variable, command substitution or absolute/home/parent
+// stat, tree, tar listing) with any arguments that hold no redirect, variable, command substitution or absolute, ~-relative or parent
 // path, and a find that never acts (-exec, -execdir, -ok, -delete, -fprint*). A cd into the lab or connector folder.
 const SAFE_ARG = String.raw`(?:'[^']*'|"(?:[^"$\x60\\]|\\\|)*"|(?!/|~|\.\.)[^\s'"$\x60<>&|;()\\]+|\.\./\.claude/skills(?:/[\w.*-]+)*/?)`;   // the lab's own skills folder, read from the connector folder
 const READ_LOOK = [
@@ -131,7 +131,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     // running the old code, so the health check reads stale).
     fs.rmSync(conndir, { recursive: true, force: true });
     ownedDelete('connector', DADJOKE);
-    // 220 rows: the long build turn stretches the window past its height and the TUI repaints its transcript (the picture's guard refuses that; 2026-12-06 it stretched 180 to 194).
+    // 220 rows: the long build turn stretches the window past its height and the TUI repaints its transcript (the picture's guard refuses that; seen live it stretched 180 to 194).
     // The build works in the shell with pyfsr's connector commands (scaffold, package): pre-approve those, for this session only.
     const allowBefore = process.env.DOCUBOT_CLAUDE_ALLOW;
     process.env.DOCUBOT_CLAUDE_ALLOW = [allowBefore, 'Bash(pyfsr connector:*)', 'Edit', 'Write'].filter(Boolean).join(',');
@@ -149,7 +149,7 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
     expect(fs.readFileSync(path.join(conndir, 'operations.py'), 'utf8')).toContain('get_joke');
 
     // The deploy prompt configures `server` (the page's wording, the scaffold template's
-    // field). The agent's edit sometimes rewires the code to another key (2026-12-01: a
+    // field). The agent's edit sometimes rewires the code to another key (seen live: a
     // check_health that read a different field made the box healthcheck probe '/' and
     // fsa09-04's effect check fail, with the agent merely reporting the failure). The
     // page promises the scaffold keeps its server configuration field, so hold the
@@ -204,14 +204,14 @@ test('chapter 9 — connectors', async ({ gui, capture, page }) => {
       },
       ...configTools(DADJOKE),
     // rows 160: the turn's whole scrollback (packaging output, both dialogs, the closing
-    // install/config/health prose) must fit below the prompt for the snapshot (2026-12-01:
+    // install/config/health prose) must fit below the prompt for the snapshot (seen live:
     // the default 90 threw "the picture cannot start at the prompt"; ch11's precedent).
     ], { nudge: 'Yes, go ahead and install it.', keepCwd: true, bash: { segments: READ_LOOK }, rows: 160 });
     // The install writes the new files, but the box's long-lived integrations workers
     // keep serving the previously imported module (the ghost-bytecode bug -- the page's
     // own troubleshooting row "runs the old code after a reinstall"). On a lab box that
     // has seen earlier runs the healthcheck would otherwise grade the PREVIOUS scaffold
-    // (2026-12-01: correct code on disk, health still probing '/'). The supported
+    // (seen live: correct code on disk, health still probing '/'). The supported
     // SSH-free recycle is a republish; the configuration re-links to the republished
     // connector entity a moment later, so poll the healthcheck briefly.
     // The install answers before the box lists the new connector: wait for it, so the republish below never races the import.
