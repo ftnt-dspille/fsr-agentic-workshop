@@ -95,21 +95,10 @@ async function hideRows(page: FortiagentApp['page'], rows: ReturnType<Fortiagent
 const operatorServerRows = (page: FortiagentApp['page']) => page.getByRole('listitem')
   .filter({ has: page.getByRole('button', { name: 'Remove MCP server' }) })
   .filter({ hasNot: page.getByText(NAME, { exact: true }) });
-// FortiAgent's default window (991 CSS px wide at its 1.2 zoom) is too narrow for the Settings cards: their right edge runs off
-// the window. Each picture is taken with the page laid out wider: an emulated 1536x1032 at the app's own 2x base scale (its
-// zoom keeps the picture at 2.4 px per CSS px). Electron has no window-bounds call over CDP, and the Playwright viewport would
-// drop the picture to 1x. The kit's zoomed shot clears the override after its picture, so it is set again per step.
-async function widenWindow(page: FortiagentApp['page']): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1536, height: 1032, deviceScaleFactor: 2, mobile: false });
-  await page.waitForFunction(() => window.innerWidth > 1200, undefined, { timeout: 10_000 });
-}
-
 async function readOnly<T>(fn: (app: FortiagentApp) => Promise<T>): Promise<T> {
   return waitForFortiagentLock(() => withFortiagentLock(async () => {
     const app = await FortiagentApp.open({ launch: true, dismissUpdateNotice: true, log });
     try {
-      await widenWindow(app.page);
       return await fn(app);
     } finally {
       await app.cleanup();
