@@ -15,10 +15,10 @@
 //   DOCUBOT_ONLY_STEPS=fsa07-02-create-module-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/07-users-modules-records/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
-import { FortiagentApp, withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
+import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
 import { ensureDeviceInventory, grantModuleAccess } from '../lib/device-inventory';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, finishFortiagent } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text } from '../lib/fortiagent-page';
 import { claimBox, ownedDelete, ownedRecords } from '../lib/owned';
 import { demoAlertRows } from '../lib/demo-alerts';
 import { readOnlyLabCommand } from '../lib/lab-shell';
@@ -53,7 +53,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
   const shot = fortiagentShot(capture);
   const server = prepareFortiagent(log);
 
-  await waitForFortiagentLock(() => withFortiagentApp(server, 'prompt', async (app, proof) => {
+  await withFortiagentApp(server, 'prompt', async (app, proof) => {
     try {
       await proof.assertManual();
 
@@ -170,6 +170,5 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
     } finally {
       await app.cleanup();
     }
-  }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
-  await finishFortiagent();
+  }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } });
 });

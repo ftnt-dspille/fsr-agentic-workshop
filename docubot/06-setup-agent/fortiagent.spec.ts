@@ -1,34 +1,37 @@
-// Chapter 6, FortiAgent tabs (pages 01a, 02, 03): the desktop app driven over CDP with docubot's FortiagentApp.
+// Chapter 6, FortiAgent steps (pages 01a, 02, 03): the desktop app driven over CDP with docubot's FortiagentApp.
 //
-// The app is launched by FortiagentApp.open({ launch: true }) with --remote-debugging-port, and quit normally at the end.
-// One FortiAgent run per machine: phase 1 (read-only: settings, add the server, whoami) holds ~/.docubot/fortiagent-rule.lock
-// through withFortiagentLock; phase 2 (the write) runs under withFortiagentApp, which also forces the FortiSOAR Change rule to
-// Ask and FortiAI Auto mode off, reads both back and restores them. Both wait for a held lock and never break it.
+// The app is attached to (FortiagentApp.open({ launch: true }) attaches to a running FortiAgent, or launches it with
+// --remote-debugging-port) and is left open after each step. Up to DOCUBOT_FORTIAGENT_MAX_SESSIONS FortiAgent sessions run at
+// once; the approval steps (fsa06-18, fsa06-19) run under withFortiagentApp, which forces the FortiSOAR Change rule to Ask and
+// FortiAI Auto mode off for the turn, reads both back and restores them when the last session out is done.
 //
 // The MCP server is the toolkit the other tabs use: the command and env come from the same `init --claude-code` snippet
-// (writeClaudeMcpJson), so FortiAgent signs in as the workshop login. The approval turn is DECLINED (the "Phishing reported by a user" alert
-// is the scratch target, deleted before and after); "Always" and "Allow for this thread" are never pressed.
+// (writeClaudeMcpJson), so FortiAgent signs in as the workshop login. The approval turns are DECLINED (the "Phishing reported
+// by a user" alert is the scratch target, deleted before and after); "Always" and "Allow for this thread" are never pressed.
 //
-// Spends FortiAI turns: rides SPEND_AI=1 like the other agent turns.
-import { ownedDelete } from '../lib/owned';
-import { finishFortiagent } from '../lib/fortiagent-page';
+// Spend: the steps that talk to the assistant (fsa06-17 to fsa06-19) are spend 'ai' (DOCUBOT_SPEND_AI=1). The others
+// drive the app and the CLI only and spend nothing.
+//
+// Each step opens its own app. fsa06-18 and fsa06-19 each start their own approval turn, so running both costs two turns.
+//
+// Live-only. Verify one step at a time (never `docubot run`, which starts every spec):
+//   make chapter T=<repo> CH=06-setup-agent ONLY=fsa06-14-fortiagent-ready
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
-import { withFortiagentLock, waitForFortiagentLock } from 'docubot/agents';
-import { alertsNamed, boxHost, boxIdentity, labSeed, toolkitVenvMasks, writeClaudeMcpJson } from 'docubot/products/fortisoar';
+import { chapter, env, expect, promptFor, type Capture, type StepCtx } from 'docubot';
 import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
+import { alertsNamed, boxHost, boxIdentity, toolkitVenvMasks, writeClaudeMcpJson } from 'docubot/products/fortisoar';
+import { ownedDelete } from '../lib/owned';
 
-const FA = process.env.FORTIAGENT_BIN || '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent';
+const FA = env.value('FORTIAGENT_BIN', '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent');
 const NAME = 'FortiSOAR';
 const SERVER_ID = 'fortisoar';
 // Marks a server THIS spec added, so a rerun removes only its own and never the operator's.
 const OURS = path.join(os.homedir(), '.docubot', 'fsa06-fortiagent-server.json');
 const WHOAMI = 'Who am I logged in as on FortiSOAR, and what version is the box?';
 const APPROVAL_NAME = 'Phishing reported by a user';
-const IDS = ['fsa06-14-fortiagent-ready', 'fsa06-15-fortiagent-add-mcp-form', 'fsa06-16-fortiagent-mcp-list', 'fsa06-17-fortiagent-whoami', 'fsa06-18-fortiagent-approval', 'fsa06-19-fortiagent-declined'];
 const log = (m: string) => console.log(`[fsa06-fortiagent ${new Date().toISOString().slice(11, 19)}] ${m}`);
 
 function fa(args: string[]): string {
@@ -58,58 +61,104 @@ function clearOurServer(): void {
   fs.rmSync(OURS, { force: true });
 }
 
-test.describe.configure({ mode: 'serial' });
+/** Register the toolkit as the FortiSOAR server (the arrange for the steps that need it). */
+function addServer(): void {
+  clearOurServer();
+  const tk = toolkitServer();
+  // The lab's registry (agentlab.ts pins it): without it the server reads the operator's default pyfsr instance, another box.
+  // A stable file: the server outlives this step (later steps drive it), so a temp registry would vanish under it.
+  const envFile = env.value('DOCUBOT_FSR_ENV_FILE', '');
+  let labEnv: Record<string, string> = {};
+  if (envFile) {
+    const reg = path.join(os.homedir(), '.docubot', 'fsa-lab-instances.toml');
+    fs.mkdirSync(path.dirname(reg), { recursive: true });
+    fs.writeFileSync(reg, `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(path.resolve(envFile))}\n`, { mode: 0o600 });
+    labEnv = { PYFSR_INSTANCES: reg };
+  }
+  const envArgs = Object.entries({ ...tk.env, ...labEnv }).flatMap(([k, v]) => ['--env', `${k}=${v}`]);
+  fa(['mcp', 'add', NAME, ...envArgs, '--', tk.command, 'mcp']);
+  const ids = servers().map((s) => s.id);
+  fs.mkdirSync(path.dirname(OURS), { recursive: true });
+  fs.writeFileSync(OURS, JSON.stringify({ ids }));
+  expect(ids, 'the server id the Change rule names').toEqual([SERVER_ID]);
+}
 
-test('chapter 6 - fortiagent', async ({ capture }) => {
-  test.skip(!env.flag('SPEND_AI'), 'FortiAgent turns: set SPEND_AI=1');
-  test.skip(!IDS.some((id) => shouldRunStep(id)), 'no FortiAgent step selected');
-  test.setTimeout(40 * 60_000);
+/** The read-only steps: the app opened (attached, or launched when none runs), closed after the step; it stays open. */
+/** Hide the operator's own rows of a FortiAgent list (a student has none of them). On screen only: nothing is saved, and the
+ * app closes after the step, so nothing is put back. */
+async function hideRows(rows: ReturnType<FortiagentApp['page']['locator']>): Promise<void> {
+  await rows.evaluateAll((els) => els.forEach((e) => { (e as HTMLElement).style.display = 'none'; }));
+}
+/** The operator's MCP server rows: every configured row that is not the student's. */
+const operatorServerRows = (page: FortiagentApp['page']) => page.getByRole('listitem')
+  .filter({ has: page.getByRole('button', { name: 'Remove MCP server' }) })
+  .filter({ hasNot: page.getByText(NAME, { exact: true }) });
+async function readOnly<T>(fn: (app: FortiagentApp) => Promise<T>): Promise<T> {
+  const app = await FortiagentApp.open({ launch: true, dismissUpdateNotice: true, log });
+  try {
+    return await fn(app);
+  } finally {
+    await app.cleanup();
+    await app.close();
+  }
+}
+
+/** The picture labels every FortiAgent step shares: the box's host, login and name are masked (see the step bodies). */
+function pictureMasks(): { showAs: Record<string, string> } {
   const host = boxHost();
   const who = boxIdentity();
-  // The host label is masked too: the model's prose may shorten the host to its
-  // first dot-label (seen in a live whoami answer). Same guard as the kit's mask
-  // builders -- a short generic label ("soar") must never become a mask, or the
-  // product name disappears from every capture.
+  // The host label is masked too: the model's prose may shorten the host to its first dot-label. A short generic label
+  // ("soar") must never become a mask, or the product name disappears from every capture.
   const hostLabel = host.split('.')[0];
   const labelMask = hostLabel !== host && (hostLabel.includes('-') ? hostLabel.length >= 6 : hostLabel.length >= 8)
     ? { [hostLabel]: 'fortisoar.example.com' } : {};
-  // The venv pair goes FIRST: the venv dir sits under the home dir, and rewriteText
-  // applies pairs in insertion order -- the home rewrite would destroy the venv match.
-  // The mcp-list row then reads /your/venv/bin/fsr-agentic-toolkit, the placeholder the
-  // page's own snippet teaches.
-  const showAs = { ...Object.fromEntries(toolkitVenvMasks()), [os.homedir()]: '/Users/student',
-    [host]: 'fortisoar.example.com', [host.replace(/:\d+$/, '')]: 'fortisoar.example.com', ...labelMask, [who.loginid]: 'agentlab', [who.name]: 'Agent Lab' };
-  const shot = (app: FortiagentApp, id: string, o: Record<string, unknown> = {}) =>
-    capture.shot(app.page, id, { showAs, scrubSkip: ['date-or-time'], ...o });
+  // The venv pair goes FIRST: the venv dir sits under the home dir, and rewriteText applies pairs in insertion order.
+  return {
+    showAs: {
+      ...Object.fromEntries(toolkitVenvMasks()), [os.homedir()]: '/Users/student',
+      [host]: 'fortisoar.example.com', [host.replace(/:\d+$/, '')]: 'fortisoar.example.com', ...labelMask,
+      [who.loginid]: 'agentlab', [who.name]: 'Agent Lab',
+    },
+  };
+}
 
-  // Phase 1: read-only. Lock held, rules untouched.
-  await waitForFortiagentLock(() => withFortiagentLock(async () => {
-    const app = await FortiagentApp.open({ launch: true, dismissUpdateNotice: true, log });
-    try {
-      if (shouldRunStep('fsa06-14-fortiagent-ready')) await test.step('fsa06-14-fortiagent-ready', async () => {
+/** The capture object with the full picture API (shotClip is not on the chapter's narrow capture). */
+const fullCapture = (ctx: StepCtx): Capture => ctx.capture as unknown as Capture;
+
+export default chapter('06-setup-agent', {
+  devices: [],
+  policy: { scrubSkip: ['date-or-time'] },
+  stepTimeoutMs: 40 * 60_000,
+  steps: {
+    'fsa06-14-fortiagent-ready': async (ctx) => {
+      const { showAs } = pictureMasks();
+      await readOnly(async (app) => {
         await app.settings('FortiAI');
         const ready = app.page.getByText(/^ready$/i).first();
         await expect(ready, 'the FortiAI card reads ready').toBeVisible({ timeout: 60_000 });
-        await shot(app, 'fsa06-14-fortiagent-ready', { highlight: [ready] });
+        await fullCapture(ctx).shot(app.page, 'fsa06-14-fortiagent-ready', { showAs, scrubSkip: ['date-or-time'], highlight: [ready] });
         await app.closeSettings();
       });
+    },
 
-      if (shouldRunStep('fsa06-15-fortiagent-add-mcp-form')) await test.step('fsa06-15-fortiagent-add-mcp-form', async () => {
+    'fsa06-15-fortiagent-add-mcp-form': async (ctx) => {
+      const capture = fullCapture(ctx);
+      await readOnly(async (app) => {
         clearOurServer();
         const tk = toolkitServer();
         const w = app.page;
         await app.settings('MCP servers');
+        await hideRows(operatorServerRows(w));
         await w.getByRole('button', { name: 'Add an MCP server' }).click();
         await w.getByRole('button', { name: 'Local command' }).click();
         await w.getByPlaceholder('e.g. Jira').fill(NAME);
         // The student's path in the picture (an input value is out of showAs's reach); the real one is added below.
         await w.getByPlaceholder('/path/to/server or npx').fill(tk.command.replace(os.homedir(), '/Users/student'));
-        // The form's Arguments box (one per line). Its label was not read from a live window yet: verify on the first run.
+        // The form's Arguments box (one per line).
         await w.getByLabel(/Arguments/i).fill('mcp');
-        // The picture is the add form alone, from its heading down to the Add server button: the server rows above it
-        // (some carry other hosts and ports) fall outside the clip. The form sits at the bottom of the pane, so the
-        // window must be tall enough to draw the button: scroll it into view, grow the viewport when it is still below
-        // the window, and refuse to shoot a clip that reaches past the visible page (the grey band of the last take).
+        // The picture is the add form alone, from its heading down to the Add server button. The form sits at the bottom of the
+        // pane, so the window must be tall enough to draw the button: scroll it into view, grow the viewport when it is still
+        // below the window, and refuse to shoot a clip that reaches past the visible page.
         const heading = w.getByText('Add an MCP server', { exact: true });
         const args = w.getByLabel(/Arguments/i);
         const addBtn = w.getByRole('button', { name: 'Add server' });
@@ -121,8 +170,6 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
           return { h, a, b };
         };
         const viewport = () => w.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
-        // FortiAgent's page starts with no emulated viewport (viewportSize() is null): restore to the window's own size then.
-        const origVp = w.viewportSize() ?? await w.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
         let m = await measure();
         let vp = await viewport();
         const bottom = (x: { b: { y: number; height: number } }) => x.b.y + x.b.height + pad;
@@ -135,68 +182,44 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
         const { h, a, b } = m;
         const left = Math.max(0, h.x - pad), top = Math.max(0, h.y - pad);
         const clip = { x: left, y: top, width: a.x + a.width + pad - left, height: b.y + b.height + pad - top };
-        try {
-          await capture.shotClip(w, 'fsa06-15-fortiagent-add-mcp-form', clip, { ocrAllow: ['/Users/student'], expect: [/Add an MCP server/i, /Arguments \(one per line\)/i, /Environment variables/i, /Add server/i] });
-        } finally {
-          if (origVp) await w.setViewportSize(origVp);
-        }
-        // The picture shows the form; the add itself goes through the CLI (same values, stored as secrets), so no
-        // password is ever typed into the window that is being photographed.
+        await capture.shotClip(w, 'fsa06-15-fortiagent-add-mcp-form', clip, { ocrAllow: ['/Users/student'], expect: [/Add an MCP server/i, /Arguments \(one per line\)/i, /Environment variables/i, /Add server/i] });
+        // The picture shows the form; the add itself goes through the CLI (same values, stored as secrets), so no password is
+        // ever typed into the window that is being photographed.
         await w.keyboard.press('Escape');
         await app.closeSettings();
-        // The lab's registry (agentlab.ts pins it): without it the server reads the operator's default pyfsr instance, another box.
-        // A stable file: the server outlives this run (chapters 7-10 drive it), so a temp registry would vanish under it.
-        const envFile = process.env.DOCUBOT_FSR_ENV_FILE;
-        let labEnv: Record<string, string> = {};
-        if (envFile) {
-          const reg = path.join(os.homedir(), '.docubot', 'fsa-lab-instances.toml');
-          fs.mkdirSync(path.dirname(reg), { recursive: true });
-          fs.writeFileSync(reg, `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(path.resolve(envFile))}\n`, { mode: 0o600 });
-          labEnv = { PYFSR_INSTANCES: reg };
-        }
-        const envArgs = Object.entries({ ...tk.env, ...labEnv }).flatMap(([k, v]) => ['--env', `${k}=${v}`]);
-        fa(['mcp', 'add', NAME, ...envArgs, '--', tk.command, 'mcp']);
-        const ids = servers().map((s) => s.id);
-        fs.mkdirSync(path.dirname(OURS), { recursive: true });
-        fs.writeFileSync(OURS, JSON.stringify({ ids }));
-        expect(ids, 'the server id the Change rule names').toEqual([SERVER_ID]);
+        addServer();
       });
+    },
 
-      // Whoami before the list: FortiAgent shows a status only once a chat has started the server.
-      if (shouldRunStep('fsa06-17-fortiagent-whoami')) await test.step('fsa06-17-fortiagent-whoami', async () => {
-        await app.newChat();
-        // Read-only: any card that shows is declined (the default), and a card at all fails the step.
-        const state = await app.turn(WHOAMI, { decision: 'decline', timeoutMs: 6 * 60_000 });
-        expect(state).toBe('idle');
-        const text = await app.windowText();
-        // Effect, not the tool's name: FortiAgent's transcript shows "Ran 1
-        // Fortisoar call" and never the tool name, so a /whoami/ word match can
-        // never pass. The page promises the login id and the version, which only
-        // the whoami call returns.
-        expect(text, 'the answer names the box login').toContain(who.loginid);
-        expect(text, 'a read never asks').not.toMatch(/Allow FortiAgent to run/i);
-        expect(await app.lastReply(), 'the answer names the box version').toMatch(/8\.\d+\.\d+/);
-        await shot(app, 'fsa06-17-fortiagent-whoami');
-      });
-
-      if (shouldRunStep('fsa06-16-fortiagent-mcp-list')) await test.step('fsa06-16-fortiagent-mcp-list', async () => {
-        expect(fa(['mcp', 'list']), 'the engine reads the server connected').toMatch(/FortiSOAR[^\n]*\b(connected|ready)\b/i)   // 1.0.2 prints "ready"; earlier builds "connected";
+    // The list of the MCP servers, as FortiAgent shows them, plus the engine's own view of the server.
+    'fsa06-16-fortiagent-mcp-list': async (ctx) => {
+      const { showAs } = pictureMasks();
+      if (!servers().length) addServer();   // arrange: the server the picture names (fsa06-15 adds it in a full run)
+      await readOnly(async (app) => {
+        expect(fa(['mcp', 'list']), 'the engine reads the server connected').toMatch(/FortiSOAR[^\n]*\b(connected|ready)\b/i);
         await app.settings('MCP servers');
-        // Our row is the one running the toolkit binary (the operator's own rows
-        // carry their endpoints and home paths -- barred: a public capture shows
-        // the app's shape, not this machine's servers).
+        // The student's row is the one named FortiSOAR (matched by its name: the FortiSOC row's path also carries the toolkit name).
+        // Every other row is the operator's own (endpoints, home paths, other services). A student's list holds only this row,
+        // so the operator's rows are hidden for the picture (the list does not scroll: they would push the student's row out
+        // of the window) and shown again after it. Any lab hostname still on the page is masked as a backstop.
         const rows = app.page.getByRole('listitem').filter({ has: app.page.getByRole('button', { name: 'Remove MCP server' }) });
-        const row = rows.filter({ hasText: 'fsr-agentic-toolkit' }).first();
+        const row = rows.filter({ has: app.page.getByText(NAME, { exact: true }) }).first();
         await row.waitFor({ timeout: 120_000 });
-        const others = await rows.filter({ hasText: /\/Users\/|https?:\/\// }).filter({ hasNotText: 'fsr-agentic-toolkit' }).all();
-        await shot(app, 'fsa06-16-fortiagent-mcp-list', { highlight: [row], mask: others });
+        await hideRows(operatorServerRows(app.page));
+        await expect(row, 'the student row is in the window').toBeInViewport();
+        const labHosts = app.page.getByText(/\.(fortidemo|fortilab)\.fortinet\.com/);
+        await fullCapture(ctx).shot(app.page, 'fsa06-16-fortiagent-mcp-list', { showAs, scrubSkip: ['date-or-time'], highlight: [row], mask: [labHosts] });
         await app.closeSettings();
       });
+    },
 
-      // The toolkit's skills, as install filed them in FortiAgent: the Skills page, searched to FortiSOAR so only the toolkit's
-      // own skills show (the operator's other skills stay off the picture).
-      if (shouldRunStep('fsa06-16b-fortiagent-skills')) await test.step('fsa06-16b-fortiagent-skills', async () => {
-        const out = spawnSync(path.join(path.dirname(process.env.DOCUBOT_PYTHON ?? ''), 'fsr-agentic-toolkit'), ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8' });
+    // The toolkit's skills, as install filed them in FortiAgent: the Skills page, searched to FortiSOAR so only the toolkit's
+    // own skills show (the operator's other skills stay off the picture).
+    'fsa06-16b-fortiagent-skills': async (ctx) => {
+      const { showAs } = pictureMasks();
+      if (!servers().length) addServer();   // arrange: the server the skills belong to
+      await readOnly(async (app) => {
+        const out = spawnSync(path.join(path.dirname(env.value('DOCUBOT_PYTHON', '')), 'fsr-agentic-toolkit'), ['skills', '--install', '--client', 'fortiagent'], { encoding: 'utf8' });
         expect(out.status, `skills install for FortiAgent failed: ${out.stderr}`).toBe(0);
         await app.page.getByRole('link', { name: 'Skills', exact: true }).first().click();
         const dlg = app.page.getByRole('dialog', { name: 'Skills' });
@@ -205,51 +228,111 @@ test('chapter 6 - fortiagent', async ({ capture }) => {
         const playbooks = dlg.getByText('playbook-authoring', { exact: true });
         await playbooks.waitFor({ timeout: 30_000 });
         await expect(dlg.getByText('docubot', { exact: true }), 'only the toolkit skills are listed').toHaveCount(0);
-        await shot(app, 'fsa06-16b-fortiagent-skills', { highlight: [playbooks] });
+        // The search also matches the operator's own skills that mention FortiSOAR (a student has only the toolkit's): the
+        // toolkit's skills are named in kebab-case or start with FortiSOAR, so every other card is hidden for the picture.
+        const toolkitName = /^(?:[a-z0-9]+(?:-[a-z0-9]+)+|[a-z0-9]+|FortiSOAR\b.*)$/;
+        const cards = dlg.getByRole('listitem');
+        await cards.evaluateAll((els, src) => {
+          const re = new RegExp(src);
+          for (const e of els as HTMLElement[]) {
+            const title = (e.querySelector('h3, h4, [class*="font-medium"], [class*="font-semibold"]')?.textContent ?? '').trim();
+            if (title && !re.test(title)) { e.style.display = 'none'; }
+          }
+        }, toolkitName.source);
+        // The list scrolls inside the dialog: start it at the top so the dialog's heading and the first skills are on the picture.
+        await dlg.evaluate((d) => d.querySelectorAll<HTMLElement>('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }));
+        await fullCapture(ctx).shot(app.page, 'fsa06-16b-fortiagent-skills', { showAs, scrubSkip: ['date-or-time'], highlight: [playbooks] });
         await app.page.keyboard.press('Escape');
       });
-    } finally {
-      await app.cleanup();
-      await app.close();
-    }
-  }, { log }), { log });
+    },
 
-  // Phase 2: the write, declined. The rule is Ask and Auto mode off for the turn, both restored after.
-  if (!shouldRunStep('fsa06-18-fortiagent-approval') && !shouldRunStep('fsa06-19-fortiagent-declined')) return;
-  ownedDelete('alert', APPROVAL_NAME);
-  try {
-    await waitForFortiagentLock(() => withFortiagentApp(SERVER_ID, 'prompt', async (app, proof) => {
-      try {
-        await app.newChat();
-        await proof.assertManual();
-        await test.step('fsa06-18-fortiagent-approval', async () => {
-          const state = await app.turn(promptFor('06-setup-agent', '03-approve-every-write'), { timeoutMs: 6 * 60_000 });
-          expect(state, 'the write stopped at an approval card').toBe('sheet');
-          const sheet = (await app.approvalSheet())!;
-          expect(sheet.tool, 'FortiAgent picked create_record').toMatch(/create_record/);
-          expect(sheet.command).toContain(APPROVAL_NAME);
-          expect(sheet.options.map((o) => o.label).join('|')).toMatch(/Always/);   // shown, never pressed
-          await shot(app, 'fsa06-18-fortiagent-approval');
-        });
-        await test.step('fsa06-19-fortiagent-declined', async () => {
-          await app.decide('decline', { server: SERVER_ID, tool: 'create_record', args: { module: 'alerts' } });
-          // The model's reply after the decline; any further card is declined too.
-          for (let s = await app.waitTurn(4 * 60_000); s !== 'idle'; s = await app.waitTurn(4 * 60_000)) {
-            if (s === 'sheet') await app.decide('decline'); else await app.declineQuestion();
-          }
-          expect(alertsNamed(APPROVAL_NAME).length, 'the declined write created nothing').toBe(0);
-          // The reply owns the decline in its own words; live replies have said
-          // "not been created", "denied by user, so no alert was created".
-          expect(await app.lastReply(), 'the reply owns the decline')
-            .toMatch(/declin|denied|not (been )?created|wasn.t created|did not create|no [a-z ]{0,25}created/i);
-          await shot(app, 'fsa06-19-fortiagent-declined');
-        });
-      } finally {
-        await app.cleanup();
-      }
-    }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } }), { log });
-  } finally {
-    ownedDelete('alert', APPROVAL_NAME);
-    await finishFortiagent();
-  }
+    // Whoami: the app's own chat answers with the login and the version. FortiAgent shows a status only once a chat has
+    // started the server, so the chat is opened first. Read-only: any card that shows is declined, and a card at all fails.
+    'fsa06-17-fortiagent-whoami': {
+      spend: 'ai',
+      run: async (ctx): Promise<void> => {
+        const { showAs } = pictureMasks();
+        const who = boxIdentity();
+        if (!servers().length) addServer();   // arrange: the server the chat talks to
+        const app = await FortiagentApp.open({ launch: true, dismissUpdateNotice: true, log });
+        try {
+          await app.newChat();
+          const state = await app.turn(WHOAMI, { decision: 'decline', timeoutMs: 6 * 60_000 });
+          expect(state).toBe('idle');
+          const text = await app.windowText();
+          // Effect, not the tool's name: FortiAgent's transcript shows "Ran 1 Fortisoar call" and never the tool name, so the
+          // answer must carry the login id and the version, which only the whoami call returns.
+          expect(text, 'the answer names the box login').toContain(who.loginid);
+          expect(text, 'a read never asks').not.toMatch(/Allow FortiAgent to run/i);
+          expect(await app.lastReply(), 'the answer names the box version').toMatch(/8\.\d+\.\d+/);
+          await fullCapture(ctx).shot(app.page, 'fsa06-17-fortiagent-whoami', { showAs, scrubSkip: ['date-or-time'] });
+        } finally {
+          await app.cleanup();
+          await app.close();
+        }
+      },
+    },
+
+    // Phase 2: the write, declined. The rule is Ask and Auto mode off for the turn, both restored after. The approval card
+    // shows (and is pictured), not pressed. fsa06-19 starts its own turn, so the card is there whichever runs alone.
+    'fsa06-18-fortiagent-approval': {
+      spend: 'ai',
+      run: async (ctx): Promise<void> => {
+        const { showAs } = pictureMasks();
+        ownedDelete('alert', APPROVAL_NAME);
+        try {
+          await withFortiagentApp(SERVER_ID, 'prompt', async (app, proof) => {
+            try {
+              await app.newChat();
+              await proof.assertManual();
+              const state = await app.turn(promptFor('06-setup-agent', '03-approve-every-write'), { timeoutMs: 6 * 60_000 });
+              expect(state, 'the write stopped at an approval card').toBe('sheet');
+              const sheet = (await app.approvalSheet())!;
+              expect(sheet.tool, 'FortiAgent picked create_record').toMatch(/create_record/);
+              expect(sheet.command).toContain(APPROVAL_NAME);
+              expect(sheet.options.map((o) => o.label).join('|')).toMatch(/Always/);   // shown, never pressed
+              await fullCapture(ctx).shot(app.page, 'fsa06-18-fortiagent-approval', { showAs, scrubSkip: ['date-or-time'] });
+            } finally {
+              await app.cleanup();
+            }
+          }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } });
+        } finally {
+          ownedDelete('alert', APPROVAL_NAME);
+        }
+      },
+    },
+
+    // The same write, declined: the decision is recorded, no alert is created, and the model's reply owns the decline.
+    'fsa06-19-fortiagent-declined': {
+      spend: 'ai',
+      run: async (ctx): Promise<void> => {
+        const { showAs } = pictureMasks();
+        ownedDelete('alert', APPROVAL_NAME);
+        try {
+          await withFortiagentApp(SERVER_ID, 'prompt', async (app, proof) => {
+            try {
+              await app.newChat();
+              await proof.assertManual();
+              const state = await app.turn(promptFor('06-setup-agent', '03-approve-every-write'), { timeoutMs: 6 * 60_000 });
+              expect(state, 'the write stopped at an approval card').toBe('sheet');
+              await app.decide('decline', { server: SERVER_ID, tool: 'create_record', args: { module: 'alerts' } });
+              // The model's reply after the decline; any further card is declined too.
+              for (let s = await app.waitTurn(4 * 60_000); s !== 'idle'; s = await app.waitTurn(4 * 60_000)) {
+                if (s === 'sheet') await app.decide('decline'); else await app.declineQuestion();
+              }
+              expect(alertsNamed(APPROVAL_NAME).length, 'the declined write created nothing').toBe(0);
+              // The reply owns the decline in its own words.
+              expect(await app.lastReply(), 'the reply owns the decline')
+                .toMatch(/declin|denied|not (been )?created|wasn.t created|did not create|no [a-z ]{0,25}created/i);
+              await fullCapture(ctx).shot(app.page, 'fsa06-19-fortiagent-declined', { showAs, scrubSkip: ['date-or-time'] });
+            } finally {
+              await app.cleanup();
+            }
+          }, { launch: true, dismissUpdateNotice: true, log, rule: { log, read: 'allow' } });
+        } finally {
+          ownedDelete('alert', APPROVAL_NAME);
+        }
+      },
+    },
+  },
 });

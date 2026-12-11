@@ -5,9 +5,9 @@
 //   DOCUBOT_ONLY_STEPS=fsa11-05-enrich-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/12-fabric-integrations/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
-import { withFortiagentApp, waitForFortiagentLock } from 'docubot/agents';
+import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, finishFortiagent } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp } from '../lib/fortiagent-page';
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, namedLeft, removeNamed } from '../lib/fabric-labs';
 import { yamlNames } from '../lib/fsr-lab';
 
@@ -82,7 +82,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
   const shot = fortiagentShot(capture, { maskIps: true });
   const server = prepareFortiagent(log);
 
-  await waitForFortiagentLock(() => withFortiagentApp(server, 'prompt', async (app, proof) => {
+  await withFortiagentApp(server, 'prompt', async (app, proof) => {
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
       // The branch ADOM is named `branch` (lab A's FortiAnalyzer search); any other ADOM question takes the page's Recommended option.
       const labQuestion = async (q: { prompt: string; options: { label: string }[] }) =>
@@ -218,7 +218,6 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await shot(app, 'fsa11-08-crosscheck-fortiagent');
       });
     } finally {
-      await finishFortiagent();
     }
-  }, { log }));
+  }, { log });
 });

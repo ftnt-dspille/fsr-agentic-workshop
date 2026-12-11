@@ -54,7 +54,8 @@ export default chapter('03-assistants-gaps', {
         await soar.ui.agenticAssistantMonitor.runHuntNow(name);
         // The run goes through the scheduler: reload the list until the row reports an outcome.
         const done = await pollUntil('the hunt reports its last run', async () => {
-          await monitorAt(soar, origin(soar), 'queue');
+          // The hunt's row (last run, outcome, summary) lives on the Scheduled hunts tab; the Queue tab has no hunt rows.
+          await monitorAt(soar, origin(soar), 'hunts');
           const h = await soar.ui.agenticAssistantMonitor.readHunt(name);
           return h.outcome && h.outcome !== '-' ? h : false;
         }, {
