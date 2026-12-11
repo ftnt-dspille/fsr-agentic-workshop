@@ -59,6 +59,12 @@ Have FortiAgent running when you run `install`: it adds the **fortisoar** server
 <!-- capture: fsa06-16-fortiagent-mcp-list -->
 ![fsa06-16-fortiagent-mcp-list](fsa06-16-fortiagent-mcp-list.png?height=600px)
 
+If there is no `fortisoar` row (FortiAgent was closed when you ran `install`), add it by hand: in **Settings > MCP servers**, click **Add server**, name it `fortisoar`, set the command to the `fsr-agentic-toolkit` program in your virtual environment (`which fsr-agentic-toolkit` prints its path) and the argument to `mcp`.
+
+<!-- step: fsa06-15-fortiagent-add-mcp-form -->
+<!-- capture: fsa06-15-fortiagent-add-mcp-form -->
+![fsa06-15-fortiagent-add-mcp-form](fsa06-15-fortiagent-add-mcp-form.png?height=600px)
+
 Then click **Skills** in the sidebar and search for `FortiSOAR`. The toolkit's skills are listed, such as **playbook-authoring** and **debug-and-repair**. FortiAgent uses them by itself when a task fits.
 
 <!-- step: fsa06-16b-fortiagent-skills -->
