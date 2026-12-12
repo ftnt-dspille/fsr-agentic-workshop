@@ -295,7 +295,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
       // Effect: the one-call workflow answers, shows the step result, and cleans up.
       const probe = promptYaml('04-run-a-playbook-in-one-call', `collection: ${PROBE_COLLECTION}`, '\n\nTell me how it went');
       // The marker the probe's Capture step sets is read off the page: the page's wording is the one the reader sees
-      // (it was renamed probe-ok -> agent-lab-ok, and this check stayed on the old word: fsa08-05 failed on it).
+      // (a renamed marker once failed fsa08-05 when the check kept the old word).
       const marker = /probe_marker:\s*"([^"]+)"/.exec(probe)?.[1] ?? '';
       expect(marker, 'the page names the probe_marker its Capture step sets').toBeTruthy();
       const out = toolkit('run_playbook_yaml', { yaml_text: probe, cleanup: true });

@@ -10,6 +10,12 @@ import { expect } from 'docubot';
 import { FortiagentApp, type ApprovalSheet } from 'docubot/agents';
 import { boxHost, boxIdentity, toolkitVenvMasks } from 'docubot/products/fortisoar';
 import './pageToolkit';
+
+/** Two paths name the same program (a linked venv in another checkout counts as the same). */
+const sameFile = (a: string, b: string): boolean => {
+  if (a === b) return true;
+  try { return fs.realpathSync(a) === fs.realpathSync(b); } catch { return false; }
+};
 import { toolkitReadTools } from './toolkit-reads';
 
 
@@ -140,7 +146,7 @@ export function prepareFortiagent(log: (m: string) => void): string {
   phase(log, 'lab server box', 30_000, () => syncLabServerBox(bin, log));
   const id = phase(log, 'lab server ready', 60_000, () => {
     type Row = { id: string; enabled?: boolean; status?: string; userConfig?: { command?: string } };
-    const mine = (): Row[] => (JSON.parse(fa(['mcp', 'list', '--json'])) as Row[]).filter((s) => s.enabled !== false && String(s.userConfig?.command || '') === bin);
+    const mine = (): Row[] => (JSON.parse(fa(['mcp', 'list', '--json'])) as Row[]).filter((s) => s.enabled !== false && sameFile(String(s.userConfig?.command || ''), bin));
     let hit = mine();
     if (hit.length !== 1) {
       // Name every row the check saw, so the failure shows which server is missing, disabled or pointed at another venv.
