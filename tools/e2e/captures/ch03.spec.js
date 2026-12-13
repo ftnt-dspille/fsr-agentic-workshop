@@ -1,8 +1,7 @@
 "use strict";
 // Chapter 3 captures. The investigation screenshots show a FortiAI investigation on a
-// lab alert, so this spec spends tokens: it is gated by captures/lib/spend.js and skips
-// unless SPEND_AI=1 (balance check, floor, tokens spent reported). It is NOT run by the
-// workshop proof without SPEND_AI=1. Without a finished investigation the capture
+// lab alert, so this spec spends tokens: it checks the balance first (captures/lib/spend.js:
+// floor, tokens spent reported). Without a finished investigation the capture
 // refuses to run rather than photographing an empty tab.
 const path = require("path");
 const { test, expect } = require("@playwright/test");

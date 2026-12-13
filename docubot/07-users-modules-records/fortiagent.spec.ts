@@ -8,10 +8,10 @@
 //
 // Writes run under withFortiagentApp: the FortiSOAR Change rule is forced to Ask and FortiAI Auto mode off for the run, read
 // back and restored. Every card is declined unless it is the exact scratch target of the step (allow below); "Always" and
-// "Allow for this thread" are never pressed. Spends FortiAI turns: SPEND_AI=1.
+// "Allow for this thread" are never pressed. Spends FortiAI turns.
 //
 // Run one step at a time while building:
-//   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python FSR_ENV_FILE=<repo>/.env.lab \
+//   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa07-02-create-module-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/07-users-modules-records/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
@@ -47,7 +47,6 @@ const falsePositiveOrRecommended = async (q: { options: { label: string }[] }) =
 test.describe.configure({ mode: 'serial' });
 
 test('chapter 7 - fortiagent', async ({ capture }) => {
-  test.skip(!env.flag('SPEND_AI'), 'FortiAgent turns: set SPEND_AI=1');
   test.skip(!IDS.some((id) => shouldRunStep(id)), 'no FortiAgent step selected');
   test.setTimeout(60 * 60_000);
   const shot = fortiagentShot(capture);

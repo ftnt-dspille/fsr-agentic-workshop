@@ -9,7 +9,7 @@
 // (set per machine in the gitignored labconfig.local.yaml). Without DOCUBOT_REDTEAM_URL the fire steps skip.
 //
 // Spend gates: the agent turns on the laptop and the approval terminal are spend 'subscription'
-// (DOCUBOT_SPEND_SUBSCRIPTION=1 or DOCUBOT_SPEND_AI=1). Each approval names the one call it lets through:
+// (DOCUBOT_SPEND_SUBSCRIPTION=1). Each approval names the one call it lets through:
 // the Branch2 block and unblock on the scratch source the scan came from, and nothing else.
 //
 // Scratch: the containment is a member of the SOAR-Blocklist address group on Branch2. It is tracked the moment the

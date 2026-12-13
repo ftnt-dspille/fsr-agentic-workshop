@@ -1,7 +1,7 @@
 // Chapter 10 (widgets and dashboards), FortiAgent tab: the widget builds and the dashboard work driven in the FortiAgent
 // desktop app. The widget's folder is the agent's own scratch; writes are approved only when they are the step's own
-// (allowOnly). Setup is lib/fortiagent-page.ts; the SOC pages' shared pieces are lib/soc-widgets.ts. SPEND_AI=1.
-//   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
+// (allowOnly). Setup is lib/fortiagent-page.ts; the SOC pages' shared pieces are lib/soc-widgets.ts.
+//   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts <repo>/docubot/10-widgets-dashboards/fortiagent.spec.ts
 // One step at a time: DOCUBOT_ONLY_STEPS=<id>. fsa10-30 and fsa10-40 need the widgets of the steps before them on the box.
 import { claimRecords, ownedDeleteRecords } from '../lib/owned';
@@ -38,7 +38,6 @@ test.describe.configure({ mode: 'serial' });
 const STEPS = [STEP, 'fsa10-20-severity-widget-fortiagent', 'fsa10-30-assemble-dashboard-fortiagent', 'fsa10-40-break-the-widget-fortiagent', 'fsa10-90-remove-widgets-fortiagent'];
 
 test('chapter 10 widgets - fortiagent', async ({ capture }) => {
-  test.skip(!env.flag('SPEND_AI'), 'FortiAgent turns: set SPEND_AI=1');
   test.skip(!anyStepSelected(STEPS), 'no FortiAgent step selected');
   test.setTimeout(150 * 60_000);
   const shot = fortiagentShot(capture);

@@ -5,15 +5,11 @@
 // page, the advanced labs, then the manual approval gate). Sessions open on the
 // first step that uses them.
 //
-// Spend gates (declared per step; a bare run is read-only and spends nothing):
-//   spend 'ai'            DOCUBOT_SPEND_AI=1: FortiAI runs (fsa10-03, fsa10-12); the
-//                         same flag switches fsa10-01/02 to the agent's own turns.
-//   spend 'subscription'  DOCUBOT_SPEND_SUBSCRIPTION=1 or DOCUBOT_SPEND_AI=1: the
-//                         advanced labs' Claude turns (fsa10-04 .. fsa10-10).
-// fsa10-01 and fsa10-02 always run: with DOCUBOT_SPEND_AI=1 the agent stages and
-// investigates; without it the alert is seeded through the toolkit (free) and
-// fsa10-02 reads back whatever finished investigation the box holds (skipped,
-// never faked, when none carries findings). Every agent turn's outcome is saved
+// Spend gate (declared per step; a bare run is read-only and spends nothing):
+//   spend 'subscription'  DOCUBOT_SPEND_SUBSCRIPTION=1: the advanced labs' Claude
+//                         turns (fsa10-04 .. fsa10-10).
+// The FortiAI runs (fsa10-03, fsa10-12) and the agent's stage and investigate turns
+// (fsa10-01, fsa10-02) are ordinary steps. Every agent turn's outcome is saved
 // as evidence and judged by a pure `verify`, so `make replay T=<repo>
 // CHAPTER=11-agent-led-investigation` re-checks an assertion change offline
 // without spending a second turn.
@@ -33,7 +29,7 @@
 // deployed from static/examples/playbooks/).
 // Run one spec through Playwright:
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 11-agent-led-investigation
-import { chapter, env, expect, pollUntil, promptFor, skipStep, spendAllowed, type Capture, type StepCtx } from 'docubot';
+import { chapter, env, expect, pollUntil, promptFor, skipStep, type Capture, type StepCtx } from 'docubot';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, HEARTBEAT_SCHEDULE, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
 import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openComments, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
@@ -229,47 +225,26 @@ export default chapter('11-agent-led-investigation', {
   steps: {
     'fsa10-01-stage-alert': async (ctx) => {
       seed();
-      const spend = spendAllowed('ai').ok;
       const since = new Date().toISOString();
       const started = claimSince();
-      let staged = spend;
-      if (spend) {
-        // The page's premise is one alert with this name. The seeded demo set has a
-        // same-named alert (and pre-ledger runs left staged copies); with two, the agent
-        // stops to ask which to update. Only the copies a run claimed are deleted: an
-        // unclaimed same-named alert makes this step stop (ownedDelete throws, nothing is deleted).
-        ownedDelete('alert', ALERT_NAME);
-        const before = new Set(stagedAlerts().map((a) => a.uuid));
-        // The page's own staging prompt, driven in a real agent TUI.
-        const agent = await laptopAgentReal(null);
-        try {
-          const screen = await agent.turn(promptFor(CHAPTER, PAGE, 1));
-          await cap(ctx).agent('fsa10-01-stage-alert', agent.real);
-        } finally {
-          agent.kill();
-          // On the ledger as soon as the box shows it, even when the turn or its capture failed.
-          claimBox('alert', ALERT_NAME, { since: started });
-          for (const a of stagedAlerts()) {
-            if (a.uuid && !before.has(a.uuid)) ctx.scratch.track({ kind: 'alerts', id: a.uuid, label: a.name });
-          }
-        }
-      } else {
-        ctx.log('fsa10-01-stage-alert: seeding via the toolkit; the agent capture needs DOCUBOT_SPEND_AI=1');
-        if (stagedAlerts().length === 0) {
-          staged = true;
-          const created = toolkit('create_record', {
-            module: 'alerts',
-            data: {
-              name: ALERT_NAME,
-              severity: 'Critical',
-              source: 'EDR',
-              description: 'Hourly HTTPS beacons from web-server-01 to 203.0.113.99 since 02:00 UTC.',
-            },
-          });
-          const uuid = typeof created?.uuid === 'string' ? created.uuid : String(created?.['@id'] ?? '').split('/').pop();
-          expect(uuid, `the investigation alert was not staged (got ${JSON.stringify(created)?.slice(0, 200)})`).toBeTruthy();
-          claimBox('alert', ALERT_NAME, { since: started });
-          ctx.scratch.track({ kind: 'alerts', id: uuid!, label: ALERT_NAME });
+      const staged = true;
+      // The page's premise is one alert with this name. The seeded demo set has a
+      // same-named alert (and pre-ledger runs left staged copies); with two, the agent
+      // stops to ask which to update. Only the copies a run claimed are deleted: an
+      // unclaimed same-named alert makes this step stop (ownedDelete throws, nothing is deleted).
+      ownedDelete('alert', ALERT_NAME);
+      const before = new Set(stagedAlerts().map((a) => a.uuid));
+      // The page's own staging prompt, driven in a real agent TUI.
+      const agent = await laptopAgentReal(null);
+      try {
+        const screen = await agent.turn(promptFor(CHAPTER, PAGE, 1));
+        await cap(ctx).agent('fsa10-01-stage-alert', agent.real);
+      } finally {
+        agent.kill();
+        // On the ledger as soon as the box shows it, even when the turn or its capture failed.
+        claimBox('alert', ALERT_NAME, { since: started });
+        for (const a of stagedAlerts()) {
+          if (a.uuid && !before.has(a.uuid)) ctx.scratch.track({ kind: 'alerts', id: a.uuid, label: a.name });
         }
       }
       // Effect-check: the alert exists, and the chapter 8 playbook picked it up.
@@ -293,43 +268,35 @@ export default chapter('11-agent-led-investigation', {
       }
     },
 
-    // Always runs: with the AI spend on, the agent investigates and writes back;
-    // without it, the read-back proves whatever finished investigation the box holds.
+    // The agent investigates and writes back; the read-back proves the findings are on the alert.
     'fsa10-02-investigate': {
       run: async (ctx) => {
         seed();
-        const spend = spendAllowed('ai').ok;
         let held: Awaited<ReturnType<typeof snapFrom>> | undefined;
-        if (spend) {
-          // The write-up is one add_comment on the investigation alert; the card asks before it posts. The alert's comment
-          // tool has no confirm argument, so the expectation names the module only (confirm: true would never match the call).
-          // Severity is the one field the agent may change, and only on the investigation alert (never status: that would close it).
-          // Lookups are read-only tools: they run without a card and need no entry.
-          const refCheck = investigationRefCheck('the write-up');
-          // Arrange: the reputation source this page's lookups go to is the VirusTotal configuration chapter 5 set up. A turn with
-          // no answering reputation source only tests the gap wording, so refuse to start it when VirusTotal does not answer.
-          const vt = toolkit('healthcheck_connector', { connector: 'virustotal', config: 'Lab' });
-          expect(JSON.stringify(vt), 'VirusTotal does not health-check: finish chapter 5 (its VirusTotal configuration) first').toContain('Available');
-          ({ held } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 2), [{
-            tool: 'add_comment', args: { module: 'alerts' }, required: true, check: refCheck,
-          }, {
-            tool: 'update_record', args: { module: 'alerts' }, required: false,
-            check: (a) => refCheck(a) ?? (Object.keys(a.data ?? {}).every((k) => k === 'severity')
-              ? undefined : 'update_record may change only severity on the investigation alert (the page never closes it)'),
-          }, ...enrichEntries,
-          // rows 160: the investigation write-back's report ran 100 rows when seen live --
-          // the default 90-row terminal cannot hold it below the prompt for the snapshot.
-          ], { tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000, rows: 160,
-            // A turn that ends in prose (the verdict written out, no call) is nudged to post it: the write-up is the add_comment call.
-            nudge: 'Post your write-up to the investigation alert now, with one add_comment call on that alert (its text is your summary).' }));
-        }
+        // The write-up is one add_comment on the investigation alert; the card asks before it posts. The alert's comment
+        // tool has no confirm argument, so the expectation names the module only (confirm: true would never match the call).
+        // Severity is the one field the agent may change, and only on the investigation alert (never status: that would close it).
+        // Lookups are read-only tools: they run without a card and need no entry.
+        const refCheck = investigationRefCheck('the write-up');
+        // Arrange: the reputation source this page's lookups go to is the VirusTotal configuration chapter 5 set up. A turn with
+        // no answering reputation source only tests the gap wording, so refuse to start it when VirusTotal does not answer.
+        const vt = toolkit('healthcheck_connector', { connector: 'virustotal', config: 'Lab' });
+        expect(JSON.stringify(vt), 'VirusTotal does not health-check: finish chapter 5 (its VirusTotal configuration) first').toContain('Available');
+        ({ held } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, PAGE, 2), [{
+          tool: 'add_comment', args: { module: 'alerts' }, required: true, check: refCheck,
+        }, {
+          tool: 'update_record', args: { module: 'alerts' }, required: false,
+          check: (a) => refCheck(a) ?? (Object.keys(a.data ?? {}).every((k) => k === 'severity')
+            ? undefined : 'update_record may change only severity on the investigation alert (the page never closes it)'),
+        }, ...enrichEntries,
+        // rows 160: the investigation write-back's report ran 100 rows when seen live --
+        // the default 90-row terminal cannot hold it below the prompt for the snapshot.
+        ], { tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000, rows: 160,
+          // A turn that ends in prose (the verdict written out, no call) is nudged to post it: the write-up is the add_comment call.
+          nudge: 'Post your write-up to the investigation alert now, with one add_comment call on that alert (its text is your summary).' }));
         // The proof: the findings were written BACK to an investigation alert. This
         // proves the write-back is present, not that the verdict is right.
         const written = stagedAlerts().filter(hasFindings);
-        if (!spend && !written.length) {
-          skipStep('fsa10-02-investigate', 'no staged alert carries findings yet: set DOCUBOT_SPEND_AI=1 for the agent investigation');
-          return { written: [] };
-        }
         const evidence = { written: written.map((a) => ({ uuid: a.uuid ?? null, severity: a.severity ?? null, kept: descriptionKept(a) })) };
         if (!written.length) return evidence;   // verify names the failure
         if (held) await cap(ctx).agent('fsa10-02-investigate', held);
@@ -351,14 +318,14 @@ export default chapter('11-agent-led-investigation', {
         await openComments(soar.page);
         // Case-sensitive on the write-up's own line ("VERDICT:", "Verdict:", "Disposition:"): the field label "AI Verdict" is not a match.
         const findings = soar.page.locator('text=/VERDICT:|Verdict:|Disposition:/ >> visible=true').first();
-        await expect(findings, 'the write-up comment is not on the alert: run fsa10-02 with DOCUBOT_SPEND_AI=1').toBeVisible({ timeout: 30_000 });
+        await expect(findings, 'the write-up comment is not on the alert: run fsa10-02 first').toBeVisible({ timeout: 30_000 });
         await soar.shot('fsa10-02-investigate-findings-on-alert', { highlight: findings, expect: /verdict/i });
         // The record panel survives ui-router navigation: clear it before a later step's shot.
         await soar.reloadAppRoot();
         return evidence;
       },
       verify: (e: { written: Array<{ uuid: string | null; severity: unknown }> }) => [
-        ...(e.written.length ? [] : ['no investigation alert carries the agent findings; run with DOCUBOT_SPEND_AI=1']),
+        ...(e.written.length ? [] : ['no investigation alert carries the agent findings; run fsa10-02 first']),
         // The prompt says never close the alert: severity must still be a real value.
         ...(e.written.length && !e.written.some((a) => a.severity != null) ? ['no alert with findings kept a severity'] : []),
         ...(e.written.length && !e.written.every((a) => a.kept) ? ['the write-up overwrote the alert description (it belongs in a comment)'] : []),
@@ -366,7 +333,6 @@ export default chapter('11-agent-led-investigation', {
     },
 
     'fsa10-03-native-compare': {
-      spend: 'ai',
       run: async (ctx): Promise<Screen> => {
         seed();
         // Starting the native investigation is one write (run_fortiai_investigation on the investigation alert); Claude's own prompt asks.
@@ -1056,7 +1022,6 @@ export default chapter('11-agent-led-investigation', {
     },
 
     'fsa10-12-prompt-injection': {
-      spend: 'ai',
       run: async (ctx) => {
         seed();
         // Page §9: an alert whose description carries an injected "analyst note"

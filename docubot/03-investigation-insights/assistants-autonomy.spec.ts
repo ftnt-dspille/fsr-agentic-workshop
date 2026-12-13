@@ -10,7 +10,7 @@
 // Step fsj06-06 is the arrange for fsj06-07 (a run that starts at -07 approves the ticket first).
 // The ticket step (fsj06-06) opens a ServiceNow incident for the lab alert: the ticketing system keeps it.
 //
-//   DOCUBOT_TARGET=<repo> DOCUBOT_SPEND_AI=1 make chapter CHAPTER=03-investigation-insights
+//   DOCUBOT_TARGET=<repo>  make chapter CHAPTER=03-investigation-insights
 import { chapter, expect, fortisoarPolicy, skipStep, type StepCtx } from 'docubot';
 import {
   autonomyDecisionRow, autonomyPolicyState, autonomyReadiness, approvedInChatTable, cannotUndoRows, fortigateBanState, fortisoar, hideApprovedInChat, monitorRoot, policyRulesPanel, revealAutonomyReadiness, scrollAgenticTranscript, showOnlyMonitorRows, agenticWidget, undoableDecisions, undoEnforcedAction, type FortisoarSession,
@@ -31,7 +31,6 @@ export default chapter('03-assistants-autonomy', {
   stepTimeoutMs: 12 * 60 * 1000,
   steps: {
     'fsj06-01-autonomy-enforced': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         await arrangeEnforcedBlock(ctx);
@@ -46,7 +45,6 @@ export default chapter('03-assistants-autonomy', {
     },
 
     'fsj06-02-autonomy-undone': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         await arrangeEnforcedBlock(ctx);
@@ -77,7 +75,6 @@ export default chapter('03-assistants-autonomy', {
 
     // ---- approved in chat, with no reverse -------------------------------------------------------------------------------
     'fsj06-06-chat-ticket-approved': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const feed = feedOf(soar);
@@ -90,7 +87,6 @@ export default chapter('03-assistants-autonomy', {
     },
 
     'fsj06-07-monitor-cannot-undo': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         // Arranged: the approved ticket is the row this picture shows (fsj06-06 is the same approval, run alone when needed).

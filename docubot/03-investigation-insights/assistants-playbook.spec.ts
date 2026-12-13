@@ -2,12 +2,12 @@
 // accepts, and the playbook opens in the designer where the assistant can explain it and find its gaps. The journey
 // alert is seeded by the first beat that needs it (named with this run's token).
 //
-// Spend gate: every chat step is a model turn (spend 'ai', DOCUBOT_SPEND_AI=1). Every step opens what it needs:
+// Every chat step is a model turn. Every step opens what it needs:
 // the offer step arranges the triage, the designer steps open the saved playbook, and a playbook saved by this run
 // is on the scratch ledger, so the chapter's teardown deletes it and reads back that it is gone. The journey's alert
 // is created by the first beat that needs it (named with this run's token, tracked at creation).
 //
-//   DOCUBOT_TARGET=<repo> DOCUBOT_SPEND_AI=1 make chapter CHAPTER=03-investigation-insights
+//   DOCUBOT_TARGET=<repo>  make chapter CHAPTER=03-investigation-insights
 import { chapter, expect, fortisoarPolicy, type StepCtx } from 'docubot';
 import {
   askAgenticAssistant, designerComposerOpen, expandToolRow, fortisoar, hideAgenticYaml, newAgenticConversation, openAgentic, openAgenticAssistant, openPlaybook, playbookOfferAccept, runPlaybookQuickAction, scrollAgenticTranscript, agenticWidget, acceptPlaybookOffer, type FortisoarSession,
@@ -54,7 +54,6 @@ export default chapter('03-assistants-playbook', {
   stepTimeoutMs: 12 * 60_000,
   steps: {
     'fsj03-07-endpoint-pivot': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         await soar.ui.agenticAssistantRecord.openAgenticAssistant(origin(soar), 'alerts', await journeyAlert(ctx));
@@ -67,7 +66,6 @@ export default chapter('03-assistants-playbook', {
     },
 
     'fsj03-08-playbook-offer': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const vnc = await journeyAlert(ctx);
@@ -80,7 +78,6 @@ export default chapter('03-assistants-playbook', {
     },
 
     'fsj03-09-playbook-saved': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const vnc = await journeyAlert(ctx);
@@ -97,7 +94,6 @@ export default chapter('03-assistants-playbook', {
     },
 
     'fsj03-10-playbook-designer': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const pb = await savedPlaybook(ctx, soar, await journeyAlert(ctx));
@@ -107,7 +103,6 @@ export default chapter('03-assistants-playbook', {
     },
 
     'fsj03-12-designer-explain': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const pb = await savedPlaybook(ctx, soar, await journeyAlert(ctx));
@@ -121,7 +116,6 @@ export default chapter('03-assistants-playbook', {
     },
 
     'fsj03-13-designer-find-issues': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const pb = await savedPlaybook(ctx, soar, await journeyAlert(ctx));

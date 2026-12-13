@@ -21,7 +21,7 @@ help:
 	@echo "lint-strict      lint-steps --strict: also fails on pending captures"
 	@echo "e2e-install      install the browser proof harness (tools/e2e) dependencies"
 	@echo "workshop-proof   LIVE: reset-lab check, chapter specs, strict lint, hugo; writes tools/proof-report.md"
-	@echo "                 optional CHAPTER=07 (one chapter). SPEND_AI=1 enables FortiAI specs (costs tokens)"
+	@echo "                 optional CHAPTER=07 (one chapter)"
 	@echo "workshop-proof-report  rebuild tools/proof-report.md from the last run (no box)"
 
 # Selection: default runs prompts with no pass recorded for this text and box.

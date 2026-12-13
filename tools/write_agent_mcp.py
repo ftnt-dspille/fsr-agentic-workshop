@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the agent's .mcp.json for the docubot SPEND_AI runs, repeatably.
+"""Write the agent's .mcp.json for the docubot chapter runs, repeatably.
 
 The docubot chapter specs drive a real `claude` TUI whose only box access is
 the fsr-agentic-toolkit MCP server named via DOCUBOT_MCP_CONFIG. This builds
@@ -11,7 +11,7 @@ to a gitignored path (default .agent-lab/.mcp.json) with 0600 perms.
 Usage:
     python3 tools/write_agent_mcp.py --env-file .env.<box> [--out PATH]
 
-Then: DOCUBOT_MCP_CONFIG="$PWD/.agent-lab/.mcp.json" SPEND_AI=1 \
+Then: DOCUBOT_MCP_CONFIG="$PWD/.agent-lab/.mcp.json" \
       npx tsx ../docubot/src/cli.ts run . --chapter 08-playbook
 """
 import argparse

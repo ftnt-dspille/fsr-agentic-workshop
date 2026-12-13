@@ -1,19 +1,17 @@
 // Chapter 3 - investigation and insights: the built-in FortiAI investigation on a
 // lab alert, the AI Insights builder, and the verdict dashboard.
 //
-// Spend gate: running an investigation or executing an insight spends FortiAI
-// tokens. Those steps run only with SPEND_AI=1. Without it the spec still
-// captures an investigation that already finished on the lab alert (the common
-// case after one paid run), and skips the rest with a log line, never a fake pass.
+// Running an investigation or executing an insight spends FortiAI tokens. The
+// spec captures an investigation that already finished on the lab alert (the
+// common case after one paid run), and skips with a log line, never a fake pass,
+// when none has finished.
 //
 // Migrated from tools/e2e/captures/ch03.spec.js. Live-only (needs the box).
 // Verify one spec at a time through Playwright:
 //   DOCUBOT_TARGET=<repo> FSR_ENV_FILE=<repo>/.env.lab \
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   --tsconfig=<kit>/tsconfig.json <repo>/docubot/03-investigation-insights/chapter.spec.ts
-// Add SPEND_AI=1 for the paid investigation/insight steps; without it the spec
-// captures the investigation that already finished and skips the rest with a
-// log line. DOCUBOT_SEED=1 seeds the lab alert data the steps read.
+// DOCUBOT_SEED=1 seeds the lab alert data the steps read.
 import type { Page } from '@playwright/test';
 import { env, expect, test, skipStep } from 'docubot';
 import { executeInsight, findAlert, goToModuleList, openInsightBuilder, openTracePanel, openHypothesisQuestion, openQuestionTrace, readInvestigation, readVerdictTab, reinvestigate, selectDetailTab, waitForRecordSettled, addCardCountWidget, addChartWidget, addRow, enterEditMode, gotoDashboards, openOrCreateDashboard, saveDashboard, selectDashboard, type ChartWidgetSpec, type CardCountWidgetSpec, fillChartWidget, fillCardCountWidget, cancelBuilder, openOrgContextRecord, listRecords, readVerdictText, widgetTitles, finishedInvestigationOnAlert } from 'docubot/products/fortisoar';
@@ -25,7 +23,6 @@ import { anyStepSelected, shouldRunStep } from 'docubot';
 
 test.describe.configure({ mode: 'serial' });
 
-const SPEND = env.flag('SPEND_AI');
 const ALERT_RE = /^Beaconing from web-server-01$/i;   // anchored: a look-alike older copy is never the chapter's alert
 // Mask only truly sensitive values (the lab URL is caught by the scrub backstop).
 // On-screen dates are legitimate content, so the scan skips date-or-time; it still
@@ -33,15 +30,14 @@ const ALERT_RE = /^Beaconing from web-server-01$/i;   // anchored: a look-alike 
 const SKIP = SCRUB.dates;
 // Speed: start every chapter 3 investigation that has none at once (the box runs
 // up to three in parallel), so each test below finds its run done or nearly done
-// instead of starting it and waiting in turn. Only with SPEND_AI=1, and only when
-// a selected step needs an investigation.
+// instead of starting it and waiting in turn, when a selected step needs an investigation.
 const NEEDS_RUN = [
   'fsa03-01-investigation-tab', 'fsa03-02-hypotheses', 'fsa03-02b-next-steps', 'fsa03-03-alert-ai-fields',
   'fsa03-04-trace-steps', 'fsa03-08-benign-rerun', 'fsa03-08b-approved-rerun', 'fsa03-09-sourcedata-check',
   'fsa03-12-hypothesis-question', 'fsa03-13-question-trace',
 ];
 test.beforeAll(() => {
-  if (SPEND && anyStepSelected(NEEDS_RUN)) labSeed('start-investigations');
+  if (anyStepSelected(NEEDS_RUN)) labSeed('start-investigations');
 });
 // The alert record page shows record/correlation UUIDs, which the backstop reads as
 // key-like tokens. They are not secrets and the user wants them left visible, and an
@@ -66,8 +62,8 @@ test('chapter 3 - investigation', async ({ gui, capture }) => {
 
   // The one paid run for the chapter. Every capture below reuses its result.
   // not-run: start it and wait. running: a prior session's run is still in flight - just wait it out.
-  const found = await ensureInvestigation(soar, { spend: SPEND, label: 'investigation lab alert' });
-  if (!found) test.skip(true, 'no finished investigation and SPEND_AI is not set');
+  const found = await ensureInvestigation(soar, { spend: true, label: 'investigation lab alert' });
+  if (!found) test.skip(true, 'no finished investigation');
   const inv = found!;
   expect(inv.state, 'the investigation must reach a verdict before it is captured').toBe('done');
   expect(inv.hypotheses.length, 'a finished investigation lists hypotheses').toBeGreaterThan(0);
@@ -158,24 +154,16 @@ test('chapter 3 - ai insights', async ({ gui, capture }) => {
     await capture.shot(soar, 'fsa03-05-insight-plan', { target: modal, ...SKIP });
   });
 
-  // fsa03-10 generates the chain of thought and plan (LLM calls, so SPEND_AI=1).
+  // fsa03-10 generates the chain of thought and plan (LLM calls).
   // fsa03-06 then executes that same plan instead of generating a second one.
   let planReady = false;
   if (shouldRunStep('fsa03-10-read-plan')) await test.step('fsa03-10-read-plan', async () => {
-    if (!SPEND) {
-      skipStep('fsa03-10-read-plan', 'generating the chain of thought and plan spends FortiAI tokens; set SPEND_AI=1');
-      return;
-    }
     await generateInsight(soar, modal);
     planReady = true;
     await capture.shot(soar, 'fsa03-10-read-plan', { target: modal, ...SKIP });
   });
 
   if (shouldRunStep('fsa03-06-insight-card')) await test.step('fsa03-06-insight-card', async () => {
-    if (!SPEND) {
-      skipStep('fsa03-06-insight-card', 'Execute spends FortiAI tokens; set SPEND_AI=1');
-      return;
-    }
     if (planReady) await executeGenerated(soar, modal, { runMs: 5 * 60 * 1000 });
     else await executeInsight(soar, modal);
     await capture.shot(soar, 'fsa03-06-insight-card', { target: modal, ...SKIP });
@@ -184,8 +172,7 @@ test('chapter 3 - ai insights', async ({ gui, capture }) => {
 
 // Chapter 3 alerts for the benign verdict and the source-data SOP check. They are
 // seeded by tools/lab_setup.py investigation-alerts (kept out of the chapter 2 demo
-// set). Each run below spends FortiAI tokens only with SPEND_AI=1; otherwise it
-// captures a run that already finished and skips the rest.
+// Each run below spends FortiAI tokens; when no run has finished it skips the rest.
 const BENIGN_RE = /nightly backup push to backup-01/i;
 const SOURCE_RE = /C2 callback from dev-laptop-12/i;
 const NO_SOURCE_RE = /C2 callback from dev-laptop-13/i;
@@ -195,11 +182,11 @@ async function finishedRun(soar: Page, re: RegExp, search: string, label: string
   const run = await finishedInvestigationOnAlert(soar, re, {
     search,
     oldest: true,
-    spend: SPEND,
+    spend: true,
     label: `investigation ${label}`,
     hint: `stage the chapter 3 alerts first: tools/lab_setup.py investigation-alerts (${label})`,
   });
-  if (!run) test.skip(true, 'no finished investigation and SPEND_AI is not set');
+  if (!run) test.skip(true, 'no finished investigation');
   expect(run!.state, `${label}: the investigation must reach a verdict`).toBe('done');
 }
 
@@ -258,7 +245,6 @@ test('chapter 3 - benign verdict', async ({ gui, capture }) => {
       console.log(`[ch03] benign alert: reusing the after-result (${current.verdict}); no new investigation`);
       // ensureInvestigation/readInvestigation record their own reuse timing.
     } else {
-      if (!SPEND) test.skip(true, 'the alert has no after-result and SPEND_AI is not set');
       const after = await reinvestigate(soar);   // the driver records the run's timing
       expect(after.state, 'the re-run must reach a verdict').toBe('done');
       console.log(`[ch03] benign alert: before=${current.verdict} after=${after.verdict}`);

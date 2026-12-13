@@ -4,7 +4,7 @@
 //     parks any write on an approval card for the analyst.
 //   - Agentic Assistant Monitor: the lead's dashboard over the Agentic Assistant.
 //
-// Spend gate: every chat turn spends FortiAI tokens (spend 'ai', DOCUBOT_SPEND_AI=1). The launcher, monitor and
+// Every chat turn spends FortiAI tokens. The launcher, monitor and
 // pending-tab steps spend nothing. The containment request in fsa03-23 is always REJECTED: a capture never changes the
 // gate, and the step proves nothing was written. The approve lab (fsa03-25..27) asks the same thing in a fresh
 // conversation, approves the FortiGate block card, reads the effect back from the gate's ban list (never off the chat)
@@ -14,7 +14,7 @@
 // The lab alert is seeded (idempotent) by the first step that needs it. The approve lab's block is the only write.
 // Pictures that the widget docs use at widget scope (fsa03-63, fsa03-64) are taken in the same step as their turn.
 //
-//   DOCUBOT_TARGET=<repo> DOCUBOT_SPEND_AI=1 DOCUBOT_ONLY_STEPS=fsa03-25-agentic-assistant-approve \
+//   DOCUBOT_TARGET=<repo>  DOCUBOT_ONLY_STEPS=fsa03-25-agentic-assistant-approve \
 //     make chapter CHAPTER=03-investigation-insights
 import { chapter, expect, fortisoarPolicy, skipStep, type StepCtx } from 'docubot';
 import {
@@ -46,7 +46,6 @@ export default chapter('03-assistants', {
     },
 
     'fsa03-21-ai-assistant-answer': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const alertId = await labAlertId(soar);
@@ -66,7 +65,6 @@ export default chapter('03-assistants', {
     },
 
     'fsa03-22-agentic-assistant-triage': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const feed = feedOf(soar);
@@ -82,7 +80,6 @@ export default chapter('03-assistants', {
     },
 
     'fsa03-23-agentic-assistant-approval': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const feed = feedOf(soar);
@@ -113,7 +110,6 @@ export default chapter('03-assistants', {
     },
 
     'fsa03-25-agentic-assistant-approve': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const outcome = await approveContainment(soar, feedOf(soar), origin(soar), await labAlertId(soar), {
@@ -125,7 +121,6 @@ export default chapter('03-assistants', {
     },
 
     'fsa03-26-agentic-assistant-executed': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         // The lead's view of the same event: the Autonomy tab lists the executed block (arranged when it is not there).
@@ -138,7 +133,6 @@ export default chapter('03-assistants', {
     },
 
     'fsa03-27-agentic-assistant-undo': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         if (!(await ensureExecutedBlock(soar, feedOf(soar), origin(soar)))) {

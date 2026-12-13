@@ -5,7 +5,7 @@
 // tracked on the run's ledger at creation, and deleted at teardown with a read-back. The assistant is never asked to
 // change the gate; any card it proposes is declined here.
 //
-//   DOCUBOT_TARGET=<repo> DOCUBOT_SPEND_AI=1 \
+//   DOCUBOT_TARGET=<repo> \
 //     make chapter CHAPTER=03-investigation-insights
 import { chapter, expect, fortisoarPolicy, skipStep, type StepCtx } from 'docubot';
 import {
@@ -47,7 +47,6 @@ export default chapter('03-assistants-noc', {
     },
 
     'fsj04-02-noc-investigation': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         await investigate(soar, await nocAlertId(ctx));
@@ -57,7 +56,6 @@ export default chapter('03-assistants-noc', {
     },
 
     'fsj04-03-noc-tool-row-open': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         // Arranged: the investigation's tool calls are what this beat opens.
@@ -70,7 +68,6 @@ export default chapter('03-assistants-noc', {
     },
 
     'fsj04-04-noc-handover': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         await openChatOn(soar, origin(soar), await nocAlertId(ctx));

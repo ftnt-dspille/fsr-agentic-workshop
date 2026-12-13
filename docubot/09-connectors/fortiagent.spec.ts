@@ -4,8 +4,8 @@
 // shell command is its own card, approved only for pyfsr and writes inside dad-joke (shellOk). fsa09-08 sets the page's
 // secret on the server entry (mcp update --env) and unsets it after.
 //
-// Setup is lib/fortiagent-page.ts; writes are approved only when they are the step's own (allowOnly). SPEND_AI=1.
-//   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
+// Setup is lib/fortiagent-page.ts; writes are approved only when they are the step's own (allowOnly).
+//   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa09-01-discover-connectors-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/09-connectors/fortiagent.spec.ts
 import { claimBox, ownedDelete } from '../lib/owned';
@@ -105,7 +105,6 @@ const CONFIG_TOOLS = /setup_connector|upsert_connector_configuration|create_conn
 test.describe.configure({ mode: 'serial' });
 
 test('chapter 9 - fortiagent', async ({ capture }) => {
-  test.skip(!env.flag('SPEND_AI'), 'FortiAgent turns: set SPEND_AI=1');
   test.skip(!IDS.some((id) => shouldRunStep(id)), 'no FortiAgent step selected');
   test.setTimeout(60 * 60_000);
   const shot = fortiagentShot(capture);

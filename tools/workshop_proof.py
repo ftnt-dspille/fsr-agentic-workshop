@@ -17,8 +17,8 @@ Usage
     make workshop-proof FSR_ENV_FILE=... CHAPTER=07     # one chapter (cheap rerun)
     make workshop-proof-report                          # rebuild the report from the last run, no box
 
-Environment: FSR_ENV_FILE (required for phases 1-2), SOAR_KIT_DIR (UI specs), SPEND_AI=1 to
-allow FortiAI-spending specs (they are gated and skip otherwise; see captures/lib/spend.js).
+Environment: FSR_ENV_FILE (required for phases 1-2), SOAR_KIT_DIR (UI specs).
+FortiAI-spending specs check the token balance first (see captures/lib/spend.js).
 """
 
 from __future__ import annotations

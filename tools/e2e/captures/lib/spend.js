@@ -1,7 +1,6 @@
 "use strict";
 // Gate for specs that spend FortiAI tokens (investigations, insight runs, the lab
-// agent). Nothing spends unless SPEND_AI=1 is set in the environment, and the gate
-// fails closed: it refuses to run when it cannot read the token balance, when the
+// agent). The gate fails closed: it refuses to run when it cannot read the token balance, when the
 // balance is under the floor, or when the balance cannot be parsed.
 //
 // The balance is read from System > System Configuration > FortiAI: the sum of
@@ -9,12 +8,7 @@
 // before minus the balance after; the proof report prints them per spec.
 const { test } = require("@playwright/test");
 
-const FLOOR = Number(process.env.SPEND_AI_FLOOR || 100000);
-
-/** True only when the operator opted in for this run. */
-function spendEnabled() {
-  return process.env.SPEND_AI === "1";
-}
+const FLOOR = Number(process.env.FORTIAI_TOKEN_FLOOR || 100000);
 
 /**
  * Spendable tokens from the FortiAI page text: "Remaining Monthly Tokens" plus
@@ -44,14 +38,9 @@ async function readBalance(session) {
 }
 
 /**
- * Call at the top of a spend test. Skips (visibly, with the reason) unless
- * SPEND_AI=1. When enabled, refuses below the floor. Returns the starting balance.
+ * Call at the top of a spend test. Refuses below the floor. Returns the starting balance.
  */
 async function requireAiSpend(session, info = test.info()) {
-  if (!spendEnabled()) {
-    test.skip(true, "FortiAI spend gated: set SPEND_AI=1 to run (costs tokens)");
-    return null;
-  }
   const before = await readBalance(session);
   if (before === null) {
     throw new Error("FortiAI spend refused: the token balance could not be read (fails closed)");
@@ -72,4 +61,4 @@ async function reportSpend(session, before, info = test.info()) {
   return spent;
 }
 
-module.exports = { FLOOR, spendEnabled, parseBalance, requireAiSpend, reportSpend };
+module.exports = { FLOOR, parseBalance, requireAiSpend, reportSpend };

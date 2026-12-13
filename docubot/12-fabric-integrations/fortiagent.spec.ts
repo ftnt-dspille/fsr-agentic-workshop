@@ -1,7 +1,7 @@
 // Chapter 11, FortiAgent tabs: the four wide-fabric labs (pages 05 to 08) driven in the FortiAgent desktop app, with the same
 // effect checks as chapter.spec.ts. Writes are approved only when they are the step's own (allowOnly); anything else is declined.
-// Setup is lib/fortiagent-page.ts. SPEND_AI=1.
-//   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
+// Setup is lib/fortiagent-page.ts.
+//   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa11-05-enrich-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/12-fabric-integrations/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
@@ -76,7 +76,6 @@ const LOOKUP_ONLY = (i: Record<string, any>) => /^(query_ip|[a-z0-9_]*(search|lo
 test.describe.configure({ mode: 'serial' });
 
 test('chapter 11 - fortiagent', async ({ capture }) => {
-  test.skip(!env.flag('SPEND_AI'), 'FortiAgent turns: set SPEND_AI=1');
   test.skip(!IDS.some((id) => shouldRunStep(id)), 'no FortiAgent step selected');
   test.setTimeout(90 * 60_000);
   const shot = fortiagentShot(capture, { maskIps: true });

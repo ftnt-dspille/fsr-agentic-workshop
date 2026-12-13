@@ -162,7 +162,7 @@ steps nobody has written automation for yet. Each class has an automation path:
 | Agent-driven TUI (prompt Claude Code, read reply) | docubot `local` + `capture.screen` drives the real TUI; `agent-drive` proves the tool-call MANIFEST | none |
 | "Read / verify the result" judgment | reframe as an API effect-check (status changed, record written, verdict cites evidence) — stronger than eyeballing, matches "verify the write, not the card" | none |
 | Reach/inventory-dependent prerequisite | seed it in the CONFIGURE phase (orchestration.md), then the step is deterministic | none |
-| Spends LLM tokens | automated behind `SPEND_AI=1` (as `spend.js` already does) | opt-in spend |
+| Spends LLM tokens | automated, no spend gate | runs like any step |
 | Destructive / throwaway-box-only (JSON-trap) | automated, guarded to a disposable box via an env flag | opt-in box |
 
 Two classes stay automated-but-gated (paid, destructive) so they never fire by

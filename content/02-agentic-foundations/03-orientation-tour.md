@@ -136,7 +136,7 @@ A SOP (standard operating procedure) is the written rule your SOC uses for one a
 
 ## 6. Ask the assistant one read-only question
 
-<!-- step: fsa02-05-assistant-readonly manual: a FortiAI chat turn; spends tokens; automated when SPEND_AI=1 -->
+<!-- step: fsa02-05-assistant-readonly manual: a FortiAI chat turn; spends tokens -->
 
 1. Open the alert you created in step 1. Use the AI Assistant on that alert.
 2. Ask this question:

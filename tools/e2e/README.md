@@ -90,8 +90,8 @@ scan over the text inside the crop (IPv4, hostnames and URLs, e-mail, dates and
 times, key-like tokens, the box hostname and login name), and writes nothing when the
 scan finds anything. Screenshots are headless, so no URL bar appears.
 
-FortiAI-spending specs use `captures/lib/spend.js`: they skip unless `SPEND_AI=1`,
-refuse when the balance cannot be read or is under `SPEND_AI_FLOOR` (default 100000),
+FortiAI-spending specs use `captures/lib/spend.js`: they refuse when the balance
+cannot be read or is under `FORTIAI_TOKEN_FLOOR` (default 100000),
 and report the tokens spent per spec.
 
 ## Workshop proof

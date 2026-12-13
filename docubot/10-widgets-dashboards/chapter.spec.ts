@@ -2,7 +2,7 @@
 // and checks it on the page. The step proves the number on the tile against an independent recount of the tile's
 // own saved filters, and pictures the dashboard and the widget's settings form.
 //
-// Spend gate: spend 'subscription' (DOCUBOT_SPEND_SUBSCRIPTION=1 or DOCUBOT_SPEND_AI=1) for the Claude turn. Its
+// Spend gate: spend 'subscription' (DOCUBOT_SPEND_SUBSCRIPTION=1) for the Claude turn. Its
 // outcome is saved as evidence and judged by a pure `verify`, so `make replay T=<repo>
 // CHAPTER=10-widgets-dashboards` re-checks an assertion change offline.
 //

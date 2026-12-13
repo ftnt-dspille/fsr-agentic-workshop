@@ -3,10 +3,7 @@
 // the record lifecycle. Each step has two halves:
 //   1. the agent half (PRIMARY): a real Claude Code TUI turn driven by the
 //      page's OWN prompt (promptFor) and captured with capture.agent (a real
-//      terminal). It spends
-//      credits, so it runs when SPEND_AI=1 (the workshop-wide spend gate). With
-//      SPEND_AI unset the TUI captures are skipped (logged, not green) and the
-//      toolkit performs the write instead so the effect half still has work.
+//      terminal). It spends credits.
 //   2. the effect half: fsr-agentic-toolkit calls (the same tools the agent
 //      uses) that read the box and prove the write really happened. Always on.
 //      When the agent half is off, the effect half first performs the same write
@@ -15,7 +12,7 @@
 //
 // Live-only. Ported from tools/e2e/07-users-modules-records.spec.js (API proof)
 // and tools/e2e/captures/ch07.spec.js. Verify one spec at a time through Playwright:
-//   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_SEED=1 FSR_ENV_FILE=<repo>/.env.lab \
+//   DOCUBOT_TARGET=<repo>  DOCUBOT_SEED=1 FSR_ENV_FILE=<repo>/.env.lab \
 //   FSR_PYTHON=<python with the toolkit> DOCUBOT_MCP_CONFIG=<repo>/.agent-lab/.mcp.json \
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   --tsconfig=<kit>/tsconfig.json <repo>/docubot/07-users-modules-records/chapter.spec.ts
@@ -25,7 +22,7 @@
 // DOCUBOT_CLAUDE_ALLOW="mcp__fortisoar-lab__*" for the plain agent turns (fsa07-02's
 // governed approval flow answers its own prompts).
 //
-// Env: SPEND_AI=1 for the agent captures; DOCUBOT_SEED=1 seeds the demo
+// Env: DOCUBOT_SEED=1 seeds the demo
 // alerts (labSeed('seed')); DOCUBOT_MCP_CONFIG for the agent launches. The module and
 // records are CREATED by the agent in steps 02/03, so they are not pre-seeded.
 //
@@ -55,7 +52,6 @@ test.describe.configure({ mode: 'serial' });
 
 const CHAPTER = '07-users-modules-records';
 const MODULE = 'device_inventory';
-const RUN_AGENT = env.flag('SPEND_AI');
 // Read-only shell for the build steps (lib/lab-shell.ts): the agent lists and reads the lab folder it works in.
 const READ_SHELL = LAB_READ_SHELL;
 
@@ -84,7 +80,6 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
   if (env.flag('DOCUBOT_SEED')) await test.step('configure: seed prerequisites', async () => {
     labSeed('seed');
   });
-  if (!RUN_AGENT) console.log('[ch07] agent-TUI captures skipped: set SPEND_AI=1 (spends credits); effect checks still run');
 
   if (shouldRunStep('fsa07-01-bulk-triage')) await test.step('fsa07-01-bulk-triage', async () => {
     const lab = () => demoAlertRows(['name', 'status']);
@@ -99,32 +94,25 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     expect(openBefore.length, 'the reset should leave every demo alert Open').toBe(lab().length);
     expect(openBefore.length, 'no Open demo alert to triage').toBeGreaterThan(0);
 
-    if (RUN_AGENT) {
-      // The status change is approved only on the two beacon alerts. The box has look-alike beacon alerts (an older copy
-      // from an earlier run), so the agent may stop to ask which two: that question is declined, and the turn is nudged
-      // to go ahead. A wrong pick is declined softly, so the agent retries on the right one.
-      const prompt = promptFor(CHAPTER, '01-bulk-triage', 1);
-      const run = await startClaude(page, { bash: READ_SHELL });
-      let kept = run;
-      try {
-        // Either write may make the two beacon changes: both are optional, and the turn must approve one of them.
-        const record = await governedTurnIn(run, prompt, [
-          { tool: 'update_record', args: { module: 'alerts' }, required: false, soft: true,
-            check: (a: any) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
-          { tool: 'bulk_update_records', args: { module: 'alerts' }, required: false, soft: true,
-            check: (a: any) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), rearrange: () => labSeed('reset-alerts'), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask which two alerts are the beacons; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
-        expect(record.calls.some((c) => c.decision === 'approved'), 'no beacon status change was approved').toBe(true);
-        await capture.agent('fsa07-01-bulk-triage', kept.real);
-      } finally {
-        run.session.kill();
-        kept.session.kill();
-      }
-    } else {
-      // Same mechanism without the agent: one update per matching alert.
-      for (const r of openBefore.filter((x) => BEACONS.some((re) => re.test(String(x.name))))) {
-        toolkit('update_record', { module: 'alerts', ref: r['@id'] || `/api/3/alerts/${r.uuid}`, data: { status: 'Investigating' } });
-      }
+    // The status change is approved only on the two beacon alerts. The box has look-alike beacon alerts (an older copy
+    // from an earlier run), so the agent may stop to ask which two: that question is declined, and the turn is nudged
+    // to go ahead. A wrong pick is declined softly, so the agent retries on the right one.
+    const prompt = promptFor(CHAPTER, '01-bulk-triage', 1);
+    const run = await startClaude(page, { bash: READ_SHELL });
+    let kept = run;
+    try {
+      // Either write may make the two beacon changes: both are optional, and the turn must approve one of them.
+      const record = await governedTurnIn(run, prompt, [
+        { tool: 'update_record', args: { module: 'alerts' }, required: false, soft: true,
+          check: (a: any) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
+        { tool: 'bulk_update_records', args: { module: 'alerts' }, required: false, soft: true,
+          check: (a: any) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
+      ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), rearrange: () => labSeed('reset-alerts'), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask which two alerts are the beacons; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
+      expect(record.calls.some((c) => c.decision === 'approved'), 'no beacon status change was approved').toBe(true);
+      await capture.agent('fsa07-01-bulk-triage', kept.real);
+    } finally {
+      run.session.kill();
+      kept.session.kill();
     }
 
     // Effect: the two beacon alerts are Investigating, and every other demo alert is still Open.
@@ -151,28 +139,23 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     if (!find().some((r) => /\bOpen\b/.test(text(r.status)))) labSeed('reset-alerts');
     const target = find()[0];
     expect(target, 'the j.okafor demo alert is missing: paste the alerts prompt from the prepare page again').toBeTruthy();
-    if (RUN_AGENT) {
-      // The close and the comment are the two writes this page allows; a question from the agent is declined and the turn nudged on.
-      const prompt = promptFor(CHAPTER, '01-bulk-triage', 2);
-      const run = await startClaude(page, { bash: READ_SHELL });
-      let kept = run;
-      try {
-        // The close and the reason comment are the two writes; both are optional, and the turn must approve one of them.
-        const record = await governedTurnIn(run, prompt, [
-          { tool: 'update_record', args: { module: 'alerts' }, required: false, soft: true,
-            check: (a: any) => (/Closed/.test(text(a.data)) ? undefined : 'the only status change this page makes is Closed') },
-          { tool: 'add_comment', args: { module: 'alerts' }, required: false, soft: true,
-            check: (a: any) => (/Lisbon|conference|hotel/i.test(text(a.text ?? a.comment ?? a.data)) ? undefined : 'the comment gives the reason') },
-        ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), rearrange: () => labSeed('reset-alerts'), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask before closing; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
-        expect(record.calls.some((c) => c.decision === 'approved'), 'no close or comment was approved').toBe(true);
-        await capture.agent('fsa07-01b-close-false-positive', kept.real);
-      } finally {
-        run.session.kill();
-        kept.session.kill();
-      }
-    } else {
-      toolkit('update_record', { module: 'alerts', ref: target.uuid, data: { status: 'Closed', closureReason: 'False Positive', closureNotes: 'User at a conference in Lisbon; sign-in from the hotel.' } });
-      toolkit('add_comment', { module: 'alerts', ref: target.uuid, text: 'False positive: j.okafor is at a conference in Lisbon this week and signed in from the hotel.' });
+    // The close and the comment are the two writes this page allows; a question from the agent is declined and the turn nudged on.
+    const prompt = promptFor(CHAPTER, '01-bulk-triage', 2);
+    const run = await startClaude(page, { bash: READ_SHELL });
+    let kept = run;
+    try {
+      // The close and the reason comment are the two writes; both are optional, and the turn must approve one of them.
+      const record = await governedTurnIn(run, prompt, [
+        { tool: 'update_record', args: { module: 'alerts' }, required: false, soft: true,
+          check: (a: any) => (/Closed/.test(text(a.data)) ? undefined : 'the only status change this page makes is Closed') },
+        { tool: 'add_comment', args: { module: 'alerts' }, required: false, soft: true,
+          check: (a: any) => (/Lisbon|conference|hotel/i.test(text(a.text ?? a.comment ?? a.data)) ? undefined : 'the comment gives the reason') },
+      ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), rearrange: () => labSeed('reset-alerts'), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask before closing; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
+      expect(record.calls.some((c) => c.decision === 'approved'), 'no close or comment was approved').toBe(true);
+      await capture.agent('fsa07-01b-close-false-positive', kept.real);
+    } finally {
+      run.session.kill();
+      kept.session.kill();
     }
     // Effect: Closed, with a comment that gives the reason.
     const now = find().find((r) => r.uuid === target.uuid) ?? find()[0];
@@ -188,57 +171,43 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
   if (shouldRunStep('fsa07-02-create-module')) await test.step('fsa07-02-create-module', async () => {
     // The real-terminal picture, held until the effect checks below pass.
     let held: Awaited<ReturnType<typeof snapFrom>> | undefined;
-    if (RUN_AGENT) {
-      // provision_module publishes the module: Claude's own prompt asks the student before it runs (the toolkit adds no
-      // form of its own). The step declares that one call; ClaudeApproval's hook denies every other write and the step approves it.
-      // Skipped when the module already exists (the agent would only re-verify).
-      // The page has the agent create build-server-01 as its test record; remove
-      // earlier runs' copies so a rerun does not add a duplicate.
-      // A module an earlier run left without role grants is repaired first (provision_module is idempotent): the owned-
-      // records cleanup reads the module as the lab login, and every role was "read denied" on it.
-      // Leftovers of an earlier run are torn down first, so the student's chat creates the module fresh (not "already exists, holds 5
-      // records"). The ledger names what this chapter made: ownedDelete throws on a module it did not claim and deletes nothing.
-      if (moduleExists(MODULE)) ownedDelete('module', MODULE);
-      const prompt = promptFor(CHAPTER, '02-create-a-module', 1);
-      const run = await startClaude(page, { bash: READ_SHELL });
-      let kept = run;
-      try {
-        // The module and the test record are the writes this page allows; all are optional, and the turn must approve one of them.
-        const record: any = await governedTurnIn(run, prompt, [
-          // A new module is provisioned; one that already exists is only checked, and the page's test record is then a plain write.
-          { tool: 'provision_module', args: { module: MODULE }, required: false },
-          ...['create_record', 'upsert_record'].map((tool): GovernedAllow => ({
-            tool, args: { module: MODULE }, required: false,
-            check: (a: any) => (a.data?.hostname === 'build-server-01' ? undefined : 'the only record this page writes is build-server-01'),
-          })),
-          // get_or_create_record is not a tool the box's MCP server lists (the toolkit answers it as an alias of upsert_record),
-          // so declaring it made buildExpect refuse the whole step before the turn; the listed write tools above cover it.
-        ], {
-          nudge: 'Yes, go ahead and publish it.',
-          timeoutMs: 600_000,
-          fresh: () => startClaude(page, { bash: READ_SHELL }),
-          rearrange: () => { if (moduleExists(MODULE)) ownedDelete('module', MODULE); },
-          onKeep: (r: any) => { kept = r; },
-          tolerateDeny: [{ tool: 'Bash', reason: 'read-only lab shell refuses exploration' }],
-        });
-        expect(record.calls.some((c: any) => c.decision === 'approved'), 'no module or test record was approved').toBe(true);
-        held = await snapFrom(kept, prompt);
-      } finally {
-        run.session.kill();
-        kept.session.kill();
-      }
-    } else if (!moduleExists(MODULE)) {
-      toolkit('provision_module', {
-        module: MODULE,
-        label: 'Device Inventory',
-        fields: [
-          { name: 'hostname', type: 'text', required: true },
-          { name: 'ip_address', type: 'text' },
-          { name: 'owner', type: 'text' },
-          { name: 'criticality', type: 'picklist', picklist: 'Severity' },
-          { name: 'notes', type: 'richtext' },
-        ],
+    // provision_module publishes the module: Claude's own prompt asks the student before it runs (the toolkit adds no
+    // form of its own). The step declares that one call; ClaudeApproval's hook denies every other write and the step approves it.
+    // Skipped when the module already exists (the agent would only re-verify).
+    // The page has the agent create build-server-01 as its test record; remove
+    // earlier runs' copies so a rerun does not add a duplicate.
+    // A module an earlier run left without role grants is repaired first (provision_module is idempotent): the owned-
+    // records cleanup reads the module as the lab login, and every role was "read denied" on it.
+    // Leftovers of an earlier run are torn down first, so the student's chat creates the module fresh (not "already exists, holds 5
+    // records"). The ledger names what this chapter made: ownedDelete throws on a module it did not claim and deletes nothing.
+    if (moduleExists(MODULE)) ownedDelete('module', MODULE);
+    const prompt = promptFor(CHAPTER, '02-create-a-module', 1);
+    const run = await startClaude(page, { bash: READ_SHELL });
+    let kept = run;
+    try {
+      // The module and the test record are the writes this page allows; all are optional, and the turn must approve one of them.
+      const record: any = await governedTurnIn(run, prompt, [
+        // A new module is provisioned; one that already exists is only checked, and the page's test record is then a plain write.
+        { tool: 'provision_module', args: { module: MODULE }, required: false },
+        ...['create_record', 'upsert_record'].map((tool): GovernedAllow => ({
+          tool, args: { module: MODULE }, required: false,
+          check: (a: any) => (a.data?.hostname === 'build-server-01' ? undefined : 'the only record this page writes is build-server-01'),
+        })),
+        // get_or_create_record is not a tool the box's MCP server lists (the toolkit answers it as an alias of upsert_record),
+        // so declaring it made buildExpect refuse the whole step before the turn; the listed write tools above cover it.
+      ], {
+        nudge: 'Yes, go ahead and publish it.',
+        timeoutMs: 600_000,
+        fresh: () => startClaude(page, { bash: READ_SHELL }),
+        rearrange: () => { if (moduleExists(MODULE)) ownedDelete('module', MODULE); },
+        onKeep: (r: any) => { kept = r; },
+        tolerateDeny: [{ tool: 'Bash', reason: 'read-only lab shell refuses exploration' }],
       });
+      expect(record.calls.some((c: any) => c.decision === 'approved'), 'no module or test record was approved').toBe(true);
+      held = await snapFrom(kept, prompt);
+    } finally {
+      run.session.kill();
+      kept.session.kill();
     }
 
     if (moduleExists(MODULE)) claimBox('module', MODULE);   // made by this run (or claimed by an earlier one); teardown deletes only claimed modules
@@ -263,16 +232,12 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     expect(moduleExists(MODULE), 'device_inventory missing: run fsa07-02 first').toBe(true);
     for (const h of NEW_SEEDS) ownedRecords(MODULE, 'hostname', h);
     const hostnames = () => query(MODULE, [{ field: 'hostname', operator: 'like', value: '%-%' }], { fields: ['hostname'] }).map((r) => r.hostname);
-    if (RUN_AGENT) {
-      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
-      try {
-        const screen = await agent.turn(promptFor(CHAPTER, '03-work-with-records', 1));
-        await capture.agent('fsa07-03-seed-records', agent.real);
-      } finally {
-        agent.kill();
-      }
-    } else {
-      for (const data of SEEDS) toolkit('get_or_create_record', { module: MODULE, data, key: 'hostname' });
+    const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+    try {
+      const screen = await agent.turn(promptFor(CHAPTER, '03-work-with-records', 1));
+      await capture.agent('fsa07-03-seed-records', agent.real);
+    } finally {
+      agent.kill();
     }
 
     // Effect: all three seeds exist exactly once (upsert, not blind create).
@@ -311,16 +276,12 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     if (before.owner !== 'network-team' || before.notes) {
       toolkit('update_record', { module: MODULE, ref: uuid, data: { owner: 'network-team', notes: null } });
     }
-    if (RUN_AGENT) {
-      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
-      try {
-        await agent.turn(promptFor(CHAPTER, '03-work-with-records', 2));
-        await capture.agent('fsa07-03b-handover', agent.real);
-      } finally {
-        agent.kill();
-      }
-    } else {
-      toolkit('update_record', { module: MODULE, ref: uuid, data: { owner: 'net-ops', notes: 'Handed over to net-ops in the change window.' } });
+    const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+    try {
+      await agent.turn(promptFor(CHAPTER, '03-work-with-records', 2));
+      await capture.agent('fsa07-03b-handover', agent.real);
+    } finally {
+      agent.kill();
     }
     // Effect: the owner is net-ops and the note names the handover.
     const now = asset('core-switch-01');
@@ -335,14 +296,12 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
   if (shouldRunStep('fsa07-04-record-lifecycle')) await test.step('fsa07-04-record-lifecycle', async () => {
     // Arrange: the module, seeds and handover the earlier steps leave (idempotent), so ONLY=<this id> runs alone.
     ensureDeviceInventory({ handover: true });
-    if (RUN_AGENT) {
-      const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
-      try {
-        await agent.turn(promptFor(CHAPTER, '03-work-with-records', 3));
-        await capture.agent('fsa07-04-record-lifecycle', agent.real);
-      } finally {
-        agent.kill();
-      }
+    const agent = await laptopAgentReal(null, { cols: 100, rows: 40 });
+    try {
+      await agent.turn(promptFor(CHAPTER, '03-work-with-records', 3));
+      await capture.agent('fsa07-04-record-lifecycle', agent.real);
+    } finally {
+      agent.kill();
     }
 
     // Effect: the history of core-switch-01 has its create and the handover's owner change.

@@ -2,10 +2,10 @@
 // monitor 1.1.x). Each step writes one picture the widget docs and decks use. The triage and approval turns
 // (fsa03-63, fsa03-64) are taken in assistants.spec.ts, in the same step as their turn, so they are not repeated here.
 //
-// Spend gate: the persona offer (fsa03-62) is a model turn (spend 'ai'). The offer is DECLINED, never accepted: accepting
+// The persona offer (fsa03-62) is a model turn. The offer is DECLINED, never accepted: accepting
 // writes a persona to the Key Store. Every Monitor step opens the tab it shows (DOCUBOT_ONLY_STEPS runs any one alone).
 //
-//   DOCUBOT_TARGET=<repo> DOCUBOT_SPEND_AI=1 DOCUBOT_ONLY_STEPS=fsa03-74-monitor-policy-editor \
+//   DOCUBOT_TARGET=<repo>  DOCUBOT_ONLY_STEPS=fsa03-74-monitor-policy-editor \
 //     make chapter CHAPTER=03-investigation-insights
 import { chapter, fortisoarPolicy, type StepCtx } from 'docubot';
 import {
@@ -32,7 +32,6 @@ export default chapter('03-assistants-retake', {
     },
 
     'fsa03-62-persona-builder': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         await openChatOn(soar, origin(soar), await labAlertId(soar));

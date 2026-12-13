@@ -4,13 +4,13 @@
 //
 // Setup (skills, the pinned toolkit's server, masks) is lib/fortiagent-page.ts. Writes run under withFortiagentApp:
 // Change forced to Ask and Auto mode off, restored after. A card is approved only when it is the step's own write
-// (allowOnly); "Always" is never pressed. Spends FortiAI turns: SPEND_AI=1.
+// (allowOnly); "Always" is never pressed. Spends FortiAI turns.
 //
 // Cleanup is ledger-backed (lib/owned.ts): a step deletes only what a run claimed, and an unclaimed object with the same
 // name makes the step throw.
 //
 // Run one step at a time while building:
-//   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
+//   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa08-01-compile-yaml-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/08-playbook/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor, promptYaml, pollUntil, pageYaml as pageYamlOf } from 'docubot';
@@ -55,7 +55,6 @@ const alertsLike = (prefix: string): any[] =>
 test.describe.configure({ mode: 'serial' });
 
 test('chapter 8 - fortiagent', async ({ capture }) => {
-  test.skip(!env.flag('SPEND_AI'), 'FortiAgent turns: set SPEND_AI=1');
   test.skip(!IDS.some((id) => shouldRunStep(id)), 'no FortiAgent step selected');
   test.setTimeout(90 * 60_000);
   const shot = fortiagentShot(capture);

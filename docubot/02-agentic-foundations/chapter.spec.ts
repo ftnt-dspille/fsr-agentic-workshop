@@ -2,7 +2,7 @@
 // screens. Every capture is a UI screenshot (the typed FortiSOAR session's shot);
 // nothing here drives the agent, spends FortiAI tokens, or writes to the box,
 // except the opt-in alert create (fsa02-00, DOCUBOT_CREATE_ALERT=1) and the
-// opt-in assistant turn (fsa02-05, spend 'ai': DOCUBOT_SPEND_AI=1). The tour
+// assistant turn (fsa02-05) is a manual step here. The tour
 // also opens one agent's settings, one MCP server and one SOP record so the
 // reader sees the detail, not just the lists.
 //
@@ -159,12 +159,11 @@ export default chapter('02-agentic-foundations', {
       await soar.reloadAppRoot();
     },
 
-    // FortiAI spend is opt-in (spend 'ai'): the page keeps this as a manual
-    // exercise unless DOCUBOT_SPEND_AI=1 authorizes a real assistant turn. The
-    // answer is saved as evidence and judged by verify, so `make replay` re-checks
+    // The page keeps this as a manual exercise: a real assistant turn
+    // is not driven from this chapter.
+    // The answer is saved as evidence and judged by verify, so `make replay` re-checks
     // it offline without a second turn.
     'fsa02-05-assistant-readonly': {
-      spend: 'ai',
       run: async (ctx): Promise<AssistantEvidence> => {
         const soar = await open(ctx);
         // A settled seeded alert (the oldest beaconing one), not one fsa02-00 just

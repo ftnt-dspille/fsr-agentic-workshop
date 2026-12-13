@@ -12,7 +12,7 @@
 // touched by the agent; only the UI shots need the live box.
 //
 // Spend gates (declared per step; a bare run is read-only and spends nothing):
-//   spend 'subscription'  DOCUBOT_SPEND_SUBSCRIPTION=1 or DOCUBOT_SPEND_AI=1: the Claude and Codex
+//   spend 'subscription'  DOCUBOT_SPEND_SUBSCRIPTION=1: the Claude and Codex
 //                         turn steps (the first contact, the map-the-box turn, the approval steps).
 //   spend 'frank-eco'     opencode on Frank's eco model: free, logged, runs when reached.
 // Independently, the TUI approval and setup shots need DOCUBOT_AGENT_SHOTS=1 (and

@@ -7,25 +7,21 @@
 //     active, the trigger produced a finished run that changed the alert, the
 //     broken run is diagnosed to the right step, the one-call run answered.
 //     Browser shots (playbook canvas, run history) are free and always on.
-//   * PRIMARY CAPTURE (SPEND_AI=1): the student's prompts, read straight from
+//   * PRIMARY CAPTURE: the student's prompts, read straight from
 //     the pages with promptFor, are driven in a real Claude Code TUI and
-//     captured with capture.agent (a real terminal). These spend model credits. With the flag
-//     set the agent does the work and the spec only verifies the effect (it
-//     does not republish the page YAML, which would collide with the agent's
-//     copy). Without it the TUI shots are skipped, not faked.
-//   * DOCUBOT_SEED=1: CONFIGURE step seeds the page-1 playbook from the shipped
-//     artifact (static/examples/playbooks) when the agent is NOT building it.
+//     captured with capture.agent (a real terminal). These spend model credits. The agent
+//     does the work and the spec only verifies the effect (it does not republish
+//     the page YAML, which would collide with the agent's copy).
 //
 // Live-only (needs the box; agent steps also need DOCUBOT_MCP_CONFIG). Verify
 // one spec at a time through Playwright:
-//   DOCUBOT_TARGET=<repo> SPEND_AI=1 FSR_ENV_FILE=<repo>/.env.lab \
+//   DOCUBOT_TARGET=<repo>  FSR_ENV_FILE=<repo>/.env.lab \
 //   FSR_PYTHON=<python with the toolkit> DOCUBOT_MCP_CONFIG=<repo>/.agent-lab/.mcp.json \
 //   PATH=<claude 2.1.321 pin dir>:$PATH ENABLE_TOOL_SEARCH=false \
 //   DOCUBOT_CLAUDE_ALLOW="mcp__fortisoar-lab__*" \
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   --tsconfig=<kit>/tsconfig.json <repo>/docubot/08-playbook/chapter.spec.ts
-// With SPEND_AI=1 the agent builds the playbook, so DOCUBOT_SEED is not needed
-// (it only seeds page 1 when the agent is NOT building it). fsa08-01 and
+// The agent builds the playbook, so DOCUBOT_SEED is not needed. fsa08-01 and
 // fsa08-02 share one agent session (02's prompt says "you just compiled") --
 // run both ids together via DOCUBOT_ONLY_STEPS; 03/04/05 each start fresh.
 import { env, expect, skipStep, test, SCRUB } from 'docubot';
@@ -49,7 +45,6 @@ const SKIP_RECORD = SCRUB.record;
 test.describe.configure({ mode: 'serial' });
 
 const CHAPTER = '08-playbook';
-const AGENT = env.flag('SPEND_AI');
 
 // One constant per object. The alert families are unique on the box (no other chapter uses them).
 const COLLECTION = 'SOC Automation';
@@ -99,13 +94,6 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   ])) return;
   const soar = await gui('soar');
 
-  // CONFIGURE: seed prerequisites (read-only run without the flag). When the agent
-  // builds the playbook (SPEND_AI=1) nothing is pre-seeded, so its publish is the
-  // real first publish; otherwise the shipped page-1 playbook is installed.
-  if (env.flag('DOCUBOT_SEED')) await test.step('configure: seed prerequisites', async () => {
-    if (!AGENT) ensureTagPlaybook(); // publishes the page-1 playbook from its YAML (lab_setup.py has no playbooks subcommand)
-  });
-
   // One agent session carries pages 1's two prompts (the second says "you just
   // compiled"); every other step starts fresh because its prompt is self-contained.
   // The session lives in a REAL terminal now: picture it with capture.agent(id, agent.real),
@@ -115,14 +103,12 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   const freshAgent = () => laptopAgentReal(null, { cols: 100, rows: 90 });
 
   if (shouldRunStep('fsa08-01-compile-yaml')) await test.step('fsa08-01-compile-yaml', async () => {
-    if (AGENT) {
-      // Arrange: no earlier copy on the box, or the agent offers to keep it and page 1 never publishes its own.
-      ownedDelete('workflow', TAG_PLAYBOOK);
-      // Page 1's two prompts share this session and its picture (the playbook YAML is long): start it tall enough.
-      agent = await laptopAgentReal(null, { cols: 100, rows: 200 });
-      const screen = await agent.turn(promptFor(CHAPTER, '01-author-and-publish', 1));
-      await capture.agent('fsa08-01-compile-yaml', agent.real);   // carried into fsa08-02 (its "you just compiled" prompt)
-    }
+    // Arrange: no earlier copy on the box, or the agent offers to keep it and page 1 never publishes its own.
+    ownedDelete('workflow', TAG_PLAYBOOK);
+    // Page 1's two prompts share this session and its picture (the playbook YAML is long): start it tall enough.
+    agent = await laptopAgentReal(null, { cols: 100, rows: 200 });
+    const screen = await agent.turn(promptFor(CHAPTER, '01-author-and-publish', 1));
+    await capture.agent('fsa08-01-compile-yaml', agent.real);   // carried into fsa08-02 (its "you just compiled" prompt)
     // Effect: the page's YAML compiles offline (nothing touches the box).
     const out = toolkit('compile_playbook_yaml', { yaml_text: pageYaml('01-author-and-publish') });
     expect(out.ok).toBe(true);
@@ -130,20 +116,16 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   });
 
   if (shouldRunStep('fsa08-02-publish-playbook')) await test.step('fsa08-02-publish-playbook', async () => {
-    if (AGENT) {
-      ownedDelete('workflow', TAG_PLAYBOOK);
-      agent = agent ?? (await freshAgent());
-      // Publish + read-back to a live box legitimately runs longer than the
-      // default 5 min turn budget; give it the same headroom as the diagnose turn.
-      try {
-        const screen = await agent.turn(promptFor(CHAPTER, '01-author-and-publish', 2), { timeoutMs: 10 * 60 * 1000 });
-        await capture.agent('fsa08-02-publish-playbook', agent.real);
-      } finally {
-        agent.kill();   // this session's last consumer step
-        claimBox('workflow', TAG_PLAYBOOK);
-      }
-    } else {
-      ensureTagPlaybook();
+    ownedDelete('workflow', TAG_PLAYBOOK);
+    agent = agent ?? (await freshAgent());
+    // Publish + read-back to a live box legitimately runs longer than the
+    // default 5 min turn budget; give it the same headroom as the diagnose turn.
+    try {
+      const screen = await agent.turn(promptFor(CHAPTER, '01-author-and-publish', 2), { timeoutMs: 10 * 60 * 1000 });
+      await capture.agent('fsa08-02-publish-playbook', agent.real);
+    } finally {
+      agent.kill();   // this session's last consumer step
+      claimBox('workflow', TAG_PLAYBOOK);
     }
     // Effect: read the playbook back from the box; it exists and is active.
     const wf = playbookRows(TAG_PLAYBOOK)[0];
@@ -168,40 +150,23 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     const started = new Date();
     const since = started.toISOString();
     let alertUuid: string;
-    if (AGENT) {
-      const a = await freshAgent();
-      try {
-        const screen = await a.turn(promptFor(CHAPTER, '02-trigger-and-verify', 1));
-        await capture.agent('fsa08-03-trigger-and-verify', a.real);
-      } finally {
-        a.kill();
-        claimBox('alert', LOGIN_FAMILY, { prefix: true, since: started });
-      }
-      // The agent created the alert; find the newest one it made.
-      const found = query('alerts', [{ field: 'name', operator: 'like', value: `${LOGIN_FAMILY}%` }])
-        .sort((x, y) => String(y.createDate).localeCompare(String(x.createDate)));
-      expect(found.length, `the agent did not create the "${LOGIN_FAMILY}" alert`).toBeGreaterThan(0);
-      alertUuid = found[0].uuid;
-    } else {
-      const created = toolkit('create_record', {
-        module: 'alerts',
-        data: {
-          name: `${LOGIN_FAMILY} on jump-host-01 (${Date.now()})`,
-          severity: 'High',
-          source: 'EDR',
-          description: KEEP_TEXT,
-        },
-      });
+    const a = await freshAgent();
+    try {
+      const screen = await a.turn(promptFor(CHAPTER, '02-trigger-and-verify', 1));
+      await capture.agent('fsa08-03-trigger-and-verify', a.real);
+    } finally {
+      a.kill();
       claimBox('alert', LOGIN_FAMILY, { prefix: true, since: started });
-      alertUuid = created.uuid;
-      const run = toolkit('wait_for_playbook_run', { playbook: TAG_PLAYBOOK, since, timeout: 120 });
-      expect(JSON.stringify(run)).toContain('finished');
     }
+    // The agent created the alert; find the newest one it made.
+    const found = query('alerts', [{ field: 'name', operator: 'like', value: `${LOGIN_FAMILY}%` }])
+      .sort((x, y) => String(y.createDate).localeCompare(String(x.createDate)));
+    expect(found.length, `the agent did not create the "${LOGIN_FAMILY}" alert`).toBeGreaterThan(0);
+    alertUuid = found[0].uuid;
     // Effect: the read-back is the proof, not the run status.
     const alert = toolkit('get_record', { module: 'alerts', ref: alertUuid });
     expect(JSON.stringify(alert)).toContain(TAG_TEXT);
     // The playbook appends; it must not wipe the alert's own description.
-    if (!AGENT) expect(JSON.stringify(alert), 'the playbook replaced the description').toContain(KEEP_TEXT);
 
     // UI: the alert's Executed Playbook Logs (historical) draw the run's step graph.
     // The alert's description carries the playbook's appended text (page 02 s2);
@@ -230,33 +195,31 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     ownedDelete('alert', BURST_FAMILY, { prefix: true });
     const started = new Date();
 
-    if (AGENT) {
-      // Arrange (the page's first prompt, done here directly): the colleague's broken playbook on the box. A fresh agent then
-      // gets only the job prompt, so it has to find the fault from the failed run, not from YAML it was shown.
-      expect(toolkit('publish_playbook', { yaml_text: practice }).published).toBe(true);
+    // Arrange (the page's first prompt, done here directly): the colleague's broken playbook on the box. A fresh agent then
+    // gets only the job prompt, so it has to find the fault from the failed run, not from YAML it was shown.
+    expect(toolkit('publish_playbook', { yaml_text: practice }).published).toBe(true);
+    claimBox('workflow', PRACTICE_PLAYBOOK);
+    const a = await freshAgent();
+    let screen = '';
+    try {
+      screen = await a.turn(promptFor(CHAPTER, '03-diagnose-a-failed-run', 2), { timeoutMs: 15 * 60 * 1000 });
+      await capture.agent('fsa08-04-diagnose-run', a.real);
+    } finally {
+      a.kill();
+      claimBox('alert', BURST_FAMILY, { prefix: true, since: started });
       claimBox('workflow', PRACTICE_PLAYBOOK);
-      const a = await freshAgent();
-      let screen = '';
-      try {
-        screen = await a.turn(promptFor(CHAPTER, '03-diagnose-a-failed-run', 2), { timeoutMs: 15 * 60 * 1000 });
-        await capture.agent('fsa08-04-diagnose-run', a.real);
-      } finally {
-        a.kill();
-        claimBox('alert', BURST_FAMILY, { prefix: true, since: started });
-        claimBox('workflow', PRACTICE_PLAYBOOK);
-      }
-      // Effect: the agent named the failing step, and the practice playbook is
-      // published and active again (the fix landed). The failed run it diagnosed
-      // is the agent's own, so the seeded diagnosis below is skipped here.
-      expect(screen).toMatch(/Tag Alert/);
-      const wf = playbookRows(PRACTICE_PLAYBOOK)[0];
-      // The fix landed: the published playbook no longer points at the missing record.
-      const fixedYaml = String(toolkit('get_playbook_yaml', { playbook: PRACTICE_PLAYBOOK, collection: COLLECTION }).yaml_text ?? '');
-      expect(fixedYaml, 'the published playbook still updates the missing record').not.toContain('00000000-0000-0000-0000-000000000000');
-      expect(wf, `${PRACTICE_PLAYBOOK} not found on the box`).toBeTruthy();
-      expect(wfActive(wf.uuid)).toBe(true);
-      return;
     }
+    // Effect: the agent named the failing step, and the practice playbook is
+    // published and active again (the fix landed). The failed run it diagnosed
+    // is the agent's own, so the seeded diagnosis below is skipped here.
+    expect(screen).toMatch(/Tag Alert/);
+    const wf = playbookRows(PRACTICE_PLAYBOOK)[0];
+    // The fix landed: the published playbook no longer points at the missing record.
+    const fixedYaml = String(toolkit('get_playbook_yaml', { playbook: PRACTICE_PLAYBOOK, collection: COLLECTION }).yaml_text ?? '');
+    expect(fixedYaml, 'the published playbook still updates the missing record').not.toContain('00000000-0000-0000-0000-000000000000');
+    expect(wf, `${PRACTICE_PLAYBOOK} not found on the box`).toBeTruthy();
+    expect(wfActive(wf.uuid)).toBe(true);
+    return;
 
     // Seeded loop: publish broken, trigger, wait for failed, diagnose, publish fixed.
     expect(toolkit('publish_playbook', { yaml_text: practice }).published).toBe(true);
@@ -280,17 +243,15 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     ownedDelete('workflow', PROBE_PLAYBOOK);
     ownedDelete('collection', PROBE_COLLECTION);
     try {
-      if (AGENT) {
-        // This turn's transcript needs about 48 rows: start the session tall enough that the picture never stretches the window.
-        const a = await laptopAgentReal(null, { cols: 100, rows: 90 });
-        try {
-          const screen = await a.turn(promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1));
-          await capture.agent('fsa08-05-run-in-one-call', a.real);
-        } finally {
-          a.kill();
-          claimBox('workflow', PROBE_PLAYBOOK);
-          claimBox('collection', PROBE_COLLECTION);
-        }
+      // This turn's transcript needs about 48 rows: start the session tall enough that the picture never stretches the window.
+      const a = await laptopAgentReal(null, { cols: 100, rows: 90 });
+      try {
+        const screen = await a.turn(promptFor(CHAPTER, '04-run-a-playbook-in-one-call', 1));
+        await capture.agent('fsa08-05-run-in-one-call', a.real);
+      } finally {
+        a.kill();
+        claimBox('workflow', PROBE_PLAYBOOK);
+        claimBox('collection', PROBE_COLLECTION);
       }
       // Effect: the one-call workflow answers, shows the step result, and cleans up.
       const probe = promptYaml('04-run-a-playbook-in-one-call', `collection: ${PROBE_COLLECTION}`, '\n\nTell me how it went');
@@ -313,7 +274,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   });
 
   // Page 05: playbooks the agent designs from a sentence. Agent-only (no YAML on
-  // the page to fall back on), so these run under SPEND_AI=1 and skip otherwise.
+  // the page to fall back on).
   const GALLERY = '05-playbook-gallery';
   const val = (v: any) => (v && typeof v === 'object' ? v.itemValue ?? v['@id'] : v);
   const alertsLike = (prefix: string): any[] =>
@@ -330,10 +291,6 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   // configured for), so their check reads the playbook's name from the YAML.
   // Each call site wraps this in a literal test.step(id) so lint can see the step.
   const gallery = async (id: string, n: number, prefix: string, playbook: string, allowed: GovernedAllow[], check: () => void) => {
-      if (!AGENT) {
-        skipStep(id, 'the agent designs this playbook; set SPEND_AI=1');
-        return;
-      }
       fresh(prefix, playbook);
       const started = new Date();
       try {

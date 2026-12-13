@@ -7,7 +7,7 @@
 //   DOCUBOT_AGENT_BUILD=1  zip + import the example hello agent. Needs the Advanced Development "Import/Upload Custom AI
 //                          Agent" toggle on. fsa04-00-upload-agent and fsa04-01-hello-agent need the agent installed.
 //   DOCUBOT_SEED=1         seed the prerequisites (org-context, the playbook from static/examples) when they are absent.
-//   DOCUBOT_SPEND_AI=1     fsa04-03-route-check (spend 'ai'): a real FortiAI alert investigation.
+//       fsa04-03-route-check: a real FortiAI alert investigation.
 //   DOCUBOT_AGENT_PLAYBOOK name of a hand-built route-A playbook in the "SOC Automation" collection (fsa04-04-playbook-branch).
 //
 // Steps that need the hello agent or the playbook skip with a reason when it is not on the box, so a read-only run
@@ -169,7 +169,6 @@ export default chapter('04-build-your-own-agent', {
 
     // Page 02 s5: a real investigation, then the trace shows a question answered by the custom agent. Spends FortiAI credits.
     'fsa04-03-route-check': {
-      spend: 'ai',
       run: async (ctx): Promise<void> => {
         const soar = await open(ctx);
         // The learner's tenth TOOL_LIST row (page 02 s4); without it no question targets the agent.

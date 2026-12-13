@@ -4,7 +4,7 @@
 // run's ledger, and read back; its case is the alert the hunt opened, tracked when the case is seen. Teardown removes
 // the hunt, the case and every configuration this run made, with a read-back for each.
 //
-//   DOCUBOT_TARGET=<repo> DOCUBOT_SPEND_AI=1 make chapter CHAPTER=03-investigation-insights
+//   DOCUBOT_TARGET=<repo>  make chapter CHAPTER=03-investigation-insights
 import { chapter, expect, fortisoarPolicy, pollUntil, skipStep, type StepCtx } from 'docubot';
 import { fortisoar, type FortisoarSession } from 'docubot/products/fortisoar';
 import { mkdirSync, writeFileSync } from 'fs';
@@ -47,7 +47,6 @@ export default chapter('03-assistants-gaps', {
     },
 
     'fsj03-42-gap-c-hunt-ran': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         const name = await ensureHunt(ctx, soar);
@@ -75,7 +74,6 @@ export default chapter('03-assistants-gaps', {
     },
 
     'fsj03-43-gap-c-case': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         // Arranged: the case the hunt opened. A run that starts here runs the hunt first (the case exists after a run).
@@ -103,7 +101,6 @@ export default chapter('03-assistants-gaps', {
 
     // ---- D: why did this run fail -----------------------------------------------------------------------------------
     'fsj03-45-gap-d-diagnosis': {
-      spend: 'ai',
       run: async (ctx: StepCtx) => {
         const soar = await ctx.open(fortisoar, 'soar');
         // Arranged: a scratch playbook whose run failed (published and run by this beat, tracked at creation).

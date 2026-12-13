@@ -4,9 +4,8 @@
 // is a scratch record: the mid-chapter save exists so the follow-up's Apply has
 // a saved base, and the teardown deletes the record; nothing is published.
 //
-// Spend gate: the build and the follow-up each spend FortiAI tokens; those steps
-// run only with SPEND_AI=1. The launcher capture (fsa08-60) is free and always
-// runs.
+// Spend: the build and the follow-up each spend FortiAI tokens. The launcher
+// capture (fsa08-60) is free and always runs.
 //
 // Chapter 8, page 3 - diagnose with the assistant: the same diagnosis the
 // terminal agent makes on page 3, asked from the in-product Agentic Assistant
@@ -32,7 +31,6 @@ const COLLECTION = 'SOC Automation';
 const SCRATCH_PLAYBOOK = 'Assistant Build';
 const BURST_FAMILY = 'Failed login burst';
 
-const SPEND = env.flag('SPEND_AI');
 // The designer and the assistant's transcript show dates and record ids as
 // legitimate content; the scan still refuses a real lab IP or hostname.
 const SKIP = SCRUB.dates;
@@ -80,7 +78,6 @@ test('chapter 8 - build with the assistant', async ({ gui, capture }) => {
   });
 
   if (shouldRunStep('fsa08-61-build-request')) await test.step('fsa08-61-build-request', async () => {
-    if (!SPEND) { skipStep('fsa08-61-build-request', 'set SPEND_AI=1 to spend FortiAI tokens'); return; }
     // askAgentic opens the drawer (only when closed) and starts a fresh chat
     // itself; clicking the launcher with the panel already open fails.
     const steps = await buildPlaybookWithAgentic(soar, BUILD, {
@@ -91,7 +88,6 @@ test('chapter 8 - build with the assistant', async ({ gui, capture }) => {
   });
 
   if (shouldRunStep('fsa08-62-built-canvas')) await test.step('fsa08-62-built-canvas', async () => {
-    if (!SPEND) { skipStep('fsa08-62-built-canvas', 'set SPEND_AI=1 to spend FortiAI tokens'); return; }
     // The build leaves the drawer docked over the designer; minimize so the
     // picture shows the canvas the student would read.
     await minimizeAgentic(soar);
@@ -99,7 +95,6 @@ test('chapter 8 - build with the assistant', async ({ gui, capture }) => {
   });
 
   if (shouldRunStep('fsa08-63-followup-offer')) await test.step('fsa08-63-followup-offer', async () => {
-    if (!SPEND) { skipStep('fsa08-63-followup-offer', 'set SPEND_AI=1 to spend FortiAI tokens'); return; }
     // The build's steps sit on the canvas as UNSAVED edits (the assistant never
     // saves on its own), and the widget refuses an Apply over unsaved canvas
     // work -- "Save or discard your changes in the designer first". Save now,
@@ -117,7 +112,6 @@ test('chapter 8 - build with the assistant', async ({ gui, capture }) => {
   });
 
   if (shouldRunStep('fsa08-64-followup-canvas')) await test.step('fsa08-64-followup-canvas', async () => {
-    if (!SPEND) { skipStep('fsa08-64-followup-canvas', 'set SPEND_AI=1 to spend FortiAI tokens'); return; }
     // followUpWithAgentic minimized the drawer before returning; the canvas now
     // shows four steps.
     await capture.shot(soar, 'fsa08-64-followup-canvas', SKIP);
@@ -198,7 +192,6 @@ test('chapter 8 - diagnose with the assistant', async ({ gui, capture }) => {
     }
 
     if (shouldRunStep('fsa08-04b-diagnose-assistant')) await test.step('fsa08-04b-diagnose-assistant', async () => {
-      if (!SPEND) { skipStep('fsa08-04b-diagnose-assistant', 'set SPEND_AI=1 to spend FortiAI tokens'); return; }
       expect(alertId, 'the seed step did not produce a trigger alert').toMatch(/^[0-9a-f-]{36}$/);
       // The drawer opens on the alert that triggered the failed run, the way an
       // analyst would work. The turn is a plain question with no tool names.

@@ -9,7 +9,7 @@
 // (writeClaudeMcpJson), so FortiAgent signs in as the workshop login. The approval turns are DECLINED (the "Phishing reported
 // by a user" alert is the scratch target, deleted before and after); "Always" and "Allow for this thread" are never pressed.
 //
-// Spend: the steps that talk to the assistant (fsa06-17 to fsa06-19) are spend 'ai' (DOCUBOT_SPEND_AI=1). The others
+// The steps that talk to the assistant (fsa06-17 to fsa06-19) spend FortiAI tokens. The others
 // drive the app and the CLI only and spend nothing.
 //
 // Each step opens its own app. fsa06-18 and fsa06-19 each start their own approval turn, so running both costs two turns.
@@ -249,7 +249,6 @@ export default chapter('06-setup-agent', {
     // Whoami: the app's own chat answers with the login and the version. FortiAgent shows a status only once a chat has
     // started the server, so the chat is opened first. Read-only: any card that shows is declined, and a card at all fails.
     'fsa06-17-fortiagent-whoami': {
-      spend: 'ai',
       run: async (ctx): Promise<void> => {
         const { showAs } = pictureMasks();
         const who = boxIdentity();
@@ -276,7 +275,6 @@ export default chapter('06-setup-agent', {
     // Phase 2: the write, declined. The rule is Ask and Auto mode off for the turn, both restored after. The approval card
     // shows (and is pictured), not pressed. fsa06-19 starts its own turn, so the card is there whichever runs alone.
     'fsa06-18-fortiagent-approval': {
-      spend: 'ai',
       run: async (ctx): Promise<void> => {
         const { showAs } = pictureMasks();
         ownedDelete('alert', APPROVAL_NAME);
@@ -304,7 +302,6 @@ export default chapter('06-setup-agent', {
 
     // The same write, declined: the decision is recorded, no alert is created, and the model's reply owns the decline.
     'fsa06-19-fortiagent-declined': {
-      spend: 'ai',
       run: async (ctx): Promise<void> => {
         const { showAs } = pictureMasks();
         ownedDelete('alert', APPROVAL_NAME);

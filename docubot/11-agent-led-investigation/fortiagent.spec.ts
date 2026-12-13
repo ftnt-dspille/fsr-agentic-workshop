@@ -6,8 +6,8 @@ import path from 'node:path';
 // folder handling is mapped by hand; the native compare and the manual gates are FortiSOAR UI steps. The dashboard
 // widget build is chapter 10-widgets-dashboards/fortiagent.spec.ts.
 //
-// Setup is lib/fortiagent-page.ts; writes are approved only when they are the step's own (allowOnly). SPEND_AI=1.
-//   DOCUBOT_TARGET=<repo> SPEND_AI=1 DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
+// Setup is lib/fortiagent-page.ts; writes are approved only when they are the step's own (allowOnly).
+//   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa10-01-stage-alert-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/11-agent-led-investigation/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
@@ -83,7 +83,6 @@ const LOOKUP = /^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-
 test.describe.configure({ mode: 'serial' });
 
 test('chapter 10 - fortiagent', async ({ capture }) => {
-  test.skip(!env.flag('SPEND_AI'), 'FortiAgent turns: set SPEND_AI=1');
   test.skip(!IDS.some((id) => shouldRunStep(id)), 'no FortiAgent step selected');
   test.setTimeout(75 * 60_000);
   const shot = fortiagentShot(capture);

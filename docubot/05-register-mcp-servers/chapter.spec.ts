@@ -23,7 +23,7 @@
 //   DOCUBOT_CH05_GRANT=1   fsa05-04: save the MCP Server selection on the agent
 //                          named by DOCUBOT_CH05_AGENT (default Alert Investigation).
 //                          Without it the form is filled and captured, never saved.
-//   DOCUBOT_SPEND_AI=1     fsa05-05 (spend 'ai'): ask the chat for an IP's reputation
+//       fsa05-05: ask the chat for an IP's reputation
 //                          and prove the enrich_indicator tool fired. Uses the built-in
 //                          SOC Framework server, so it does NOT need the DeepWiki grant.
 //                          REPUTATION_IP overrides the example public IP.
@@ -233,10 +233,9 @@ export default chapter('05-register-mcp-servers', {
       await soar.shot('fsa05-04b-virustotal-config');
     },
 
-    // Spends FortiAI credits (spend 'ai'). Uses the built-in SOC Framework server the chat already carries, so it does
+    // Spends FortiAI credits. Uses the built-in SOC Framework server the chat already carries, so it does
     // NOT need the DeepWiki grant from fsa05-04.
     'fsa05-05-chat-runs-tool': {
-      spend: 'ai',
       run: async (ctx): Promise<void> => {
         const soar = await open(ctx);
         // The AI Assistant launcher only appears on a record-detail page.

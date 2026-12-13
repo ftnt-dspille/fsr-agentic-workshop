@@ -18,7 +18,7 @@ Goal: <one line>.
 
 Every documented step is automated (see docubot/plans/PLAN-docubot-migration.md,
 "Full automation"). A step kept `manual` needs a written reason here (spends
-tokens -> gate with SPEND_AI=1; destructive -> guard to a throwaway box).
+tokens -> declare a spend on the step; destructive -> guard to a throwaway box).
 
 ## Cleanup
 
