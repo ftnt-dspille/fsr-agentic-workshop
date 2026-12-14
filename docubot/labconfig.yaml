@@ -20,7 +20,7 @@ contentHygiene: true
 env:
   DOCUBOT_PYTHON: ../.page-venv/bin/python   # the toolkit the pages pin (make page-venv)
   DOCUBOT_AGENT_SHOTS: "1"                   # agent pictures are real terminal shots
-  FORTIAGENT_QUIT_OPEN_APP: "1"              # quit a FortiAgent app left open before a FortiAgent step
+  FORTIAGENT_QUIT_OPEN_APP: "0"              # attach to the open FortiAgent; never quit it
 
 devices:
   # The FortiSOAR box UI. product: fortisoar gives the WAF-safe browser, the 8.0
