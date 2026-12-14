@@ -290,6 +290,7 @@ export default chapter('06-setup-agent', {
               expect(sheet.command).toContain(APPROVAL_NAME);
               expect(sheet.options.map((o) => o.label).join('|')).toMatch(/Always/);   // shown, never pressed
               await fullCapture(ctx).shot(app.page, 'fsa06-18-fortiagent-approval', { showAs, scrubSkip: ['date-or-time'] });
+              await app.decide('decline');   // leave no card waiting for the next step
             } finally {
               await app.cleanup();
             }
