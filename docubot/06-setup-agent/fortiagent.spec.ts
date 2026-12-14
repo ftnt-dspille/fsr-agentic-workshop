@@ -275,7 +275,8 @@ export default chapter('06-setup-agent', {
           expect(text, 'the answer names the box login').toContain(who.loginid);
           expect(text, 'a read never asks').not.toMatch(/Allow FortiAgent to run/i);
           expect(await app.lastReply(), 'the answer names the box version').toMatch(/8\.\d+\.\d+/);
-          await fullCapture(ctx).shot(app.page, 'fsa06-17-fortiagent-whoami', { showAs, scrubSkip: ['date-or-time'] });
+          // Lab address: only its first two octets are masked (Dylan's rule); the rest of the address stays visible.
+          await fullCapture(ctx).shot(app.page, 'fsa06-17-fortiagent-whoami', { showAs, scrubSkip: ['date-or-time'], maskText: [/10\.99(?=\.\d)/] });
         } finally {
           await app.cleanup();
           await app.close();
