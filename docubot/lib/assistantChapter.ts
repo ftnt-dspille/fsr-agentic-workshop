@@ -389,8 +389,9 @@ export function seedFailingRun(ctx: StepCtx): Promise<{ collection: string; play
 // a seeded alert, and auto_triage (the unattended triage that the on-create playbook runs). The rule acts with no
 // person in the loop, so the block lands on the FortiGate and the Monitor lists it with its Undo. Teardown writes the
 // prior policy back and lifts the block (both through the scratch ledger, read back).
-// The address is from a documentation range: it shows on a picture as itself.
-export const AUTONOMY_IP = '198.51.100.77';
+// A real, intel-flagged public address (VirusTotal and FortiGuard both rate it malicious), so the triage reaches a true
+// positive on its own evidence and the enforce rule blocks it. The lab FortiGate lifts it at teardown.
+export const AUTONOMY_IP = '45.155.205.233';
 export const AUTONOMY_RULE_ID = 'docubot-block-external-ip';
 const AUTONOMY_CONNECTOR = 'connector-fsr-agentic-assistant';
 const AUTONOMY_ALERT = 'Autonomy lab - beaconing to an external address';
@@ -474,7 +475,7 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
       for (let attempt = 1; attempt <= AUTONOMY_TRIAGE_ATTEMPTS; attempt++) {
         alertId = await seedFreshAlert(ctx, `autonomy-alert-${attempt}`, AUTONOMY_ALERT, {
           type: 'Malware', severity: 'High', source: 'Firewall', sourceIp: AUTONOMY_IP,
-          description: `Hourly HTTPS beacons from web-server-01 to ${AUTONOMY_IP} since 02:00 UTC. Regular interval, low data volume, destination in a feed-flagged command-and-control range.`,
+          description: `Hourly HTTPS beacons from web-server-01 to ${AUTONOMY_IP} since 02:00 UTC. Regular interval, low data volume.`,
         });
         // auto_triage takes the record's IRI (/api/3/alerts/<uuid>); a bare uuid is refused inside the result (bad_iri),
         // which left the step waiting 300 s for a block that could never come. Read the result and fail with its words.
