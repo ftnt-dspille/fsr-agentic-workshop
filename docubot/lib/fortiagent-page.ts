@@ -273,7 +273,7 @@ export const PICTURE_SPACE = 'Docubot pictures';
  * there, and the app's own switches are never touched (other sessions keep Mantis, PMDB, Outlook and the rest). Idempotent: a server
  * already at its value is not written. New chats after this start in the space.
  */
-export async function enterPictureSpace(app: FortiagentApp, keep: string, log: (m: string) => void): Promise<void> {
+export async function enterPictureSpace(app: FortiagentApp, keep: string, log: (m: string) => void, notes: string[] = []): Promise<void> {
   const engine = new FortiagentEngine();
   const mcp: Record<string, boolean> = {};
   for (const s of await engine.mcpServers()) mcp[s.id] = s.id === keep;
@@ -282,6 +282,8 @@ export async function enterPictureSpace(app: FortiagentApp, keep: string, log: (
   const devices: Record<string, boolean> = {};
   for (const d of await engine.devices()) devices[d.deviceId] = false;
   const id = await engine.ensureSpace(PICTURE_SPACE, { mcp, devices });
+  // The space's notes are the chapter's lab facts (a chapter passes its own; the others reset them to none).
+  if (JSON.stringify((await engine.spaceMemory(id)).map((e) => e.text)) !== JSON.stringify(notes)) await engine.setSpaceMemory(id, notes);
   await app.enterSpace(PICTURE_SPACE);
   log(`picture space "${PICTURE_SPACE}" (${id}): only ${keep} on and no devices in this space; app-wide switches untouched`);
 }

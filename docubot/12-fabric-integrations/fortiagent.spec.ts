@@ -110,7 +110,9 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
   const server = prepareFortiagent(log);
 
   await withFortiagentApp(server, 'prompt', async (app, proof) => {
-    await enterPictureSpace(app, server, log);
+    await enterPictureSpace(app, server, log, [
+      'Lab gates in FortiSOAR: the Branch2 gate is the fortigatev2 connector configuration named "Branch2"; pass config "Branch2" for any Branch2 read or change. The default fortigatev2 configuration is another gate.',
+    ]);
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
       // The branch ADOM is named `branch` (lab A's FortiAnalyzer search); any other ADOM question takes the page's Recommended option.
       const labQuestion = async (q: { prompt: string; options: { label: string }[] }) =>
