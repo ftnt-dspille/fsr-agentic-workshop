@@ -18,7 +18,7 @@ import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
 import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
 import { ensureDeviceInventory, grantModuleAccess } from '../lib/device-inventory';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, enterPictureSpace } from '../lib/fortiagent-page';
 import { claimBox, ownedDelete, ownedRecords } from '../lib/owned';
 import { demoAlertRows } from '../lib/demo-alerts';
 import { readOnlyLabCommand } from '../lib/lab-shell';
@@ -53,6 +53,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
   const server = prepareFortiagent(log);
 
   await withFortiagentApp(server, 'prompt', async (app, proof) => {
+    await enterPictureSpace(app, server, log);
     try {
       await proof.assertManual();
 

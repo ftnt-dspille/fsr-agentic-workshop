@@ -8,7 +8,7 @@ import { claimRecords, ownedDeleteRecords } from '../lib/owned';
 import { anyStepSelected, env, expect, test, shouldRunStep, promptFor } from 'docubot';
 import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, enterPictureSpace } from '../lib/fortiagent-page';
 import * as soc from '../lib/soc-widgets';
 
 const OPEN_CASE = 'Open case';
@@ -45,6 +45,7 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
   soc.ensureFortiagentToolGroup();
 
   await withFortiagentApp(server, 'prompt', async (app, proof) => {
+    await enterPictureSpace(app, server, log);
     try {
       await proof.assertManual();
 

@@ -19,7 +19,7 @@ import { ensureJoke, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PRE
 import { aboutReviews, claimReviewPicklist, clearReviewPicklists, onReviewYaml, publishReviewPlaybook, REVIEW_MODULE, REVIEW_PLAYBOOK, REVIEW_PREFIX, RENAMED, removeReviewModule, removeReviewPlaybook, replaceStatus, restoreStatus, reviewModuleExists, reviewRecords, TRIAGED } from '../lib/reviews';
 import { yamlNames } from '../lib/fsr-lab';
 import { breakTrigger, ensureTrigger, removeTrigger, triggerAlerts, triggerState, TRIGGER_PLAYBOOK, TRIGGER_PREFIX, TRIGGER_TEST_2 } from '../lib/trigger';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, enterPictureSpace } from '../lib/fortiagent-page';
 
 const CHAPTER = '11-agent-led-investigation';
 const PAGE = '01-investigation';
@@ -89,6 +89,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
   const server = prepareFortiagent(log);
 
   await withFortiagentApp(server, 'prompt', async (app, proof) => {
+    await enterPictureSpace(app, server, log);
     // The operator's FortiAgent may hold a second FortiSOAR-type server beside the lab's (a student's has one): a
     // "which box?" question is answered with the lab, every other question as the page's rule (Recommended or decline).
     const labOrRecommended = async (q: { prompt: string; options: { label: string }[] }): Promise<{ answer: RegExp } | undefined> =>

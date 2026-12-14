@@ -16,7 +16,7 @@
 import { env, expect, test, shouldRunStep, promptFor, promptYaml, pollUntil, pageYaml as pageYamlOf } from 'docubot';
 import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
 import { queryRows, rows, toolkit } from 'docubot/products/fortisoar';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, enterPictureSpace } from '../lib/fortiagent-page';
 import { FELL_BACK_TO_HANDS } from '../lib/fsr-lab';
 import { claimBox, ownedDelete } from '../lib/owned';
 
@@ -61,6 +61,7 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
   const server = prepareFortiagent(log);
 
   await withFortiagentApp(server, 'prompt', async (app, proof) => {
+    await enterPictureSpace(app, server, log);
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
       const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: recommended });
       log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);

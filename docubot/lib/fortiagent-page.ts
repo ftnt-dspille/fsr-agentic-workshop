@@ -7,7 +7,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { spawn, spawnSync } from 'child_process';
 import { expect } from 'docubot';
-import { FortiagentApp, type ApprovalSheet } from 'docubot/agents';
+import { FortiagentApp, FortiagentEngine, type ApprovalSheet } from 'docubot/agents';
 import { boxHost, boxIdentity, toolkitVenvMasks } from 'docubot/products/fortisoar';
 import './pageToolkit';
 
@@ -163,7 +163,6 @@ export function prepareFortiagent(log: (m: string) => void): string {
     if (!up(hit[0]?.status)) throw new Error(`FortiAgent server ${hit[0]?.id} is "${hit[0]?.status}", not ready or connected, after 60 s; see the engine log (mcp-bridge lines)`);
     return hit[0].id;
   });
-  phase(log, 'other servers off', 30_000, () => quietOtherServers(id, log));
   log(`server ${id}; skills: ${sk.stdout.split('\n').filter(Boolean).length} lines`);
   return id;
 }
@@ -177,6 +176,8 @@ export const QUIETED = path.join(os.homedir(), '.docubot', 'fa-quieted.json');
  * stay off for the wave; each id is recorded in QUIETED first, and `make fa-restore` turns them back on.
  */
 export function quietOtherServers(keep: string, log: (m: string) => void): void {
+  // App-wide OFF breaks every other session's FortiAgent chats: picture runs use enterPictureSpace instead.
+  if (!env.flag('FA_FORCE_APPWIDE_OFF')) throw new Error('quietOtherServers turns servers off app-wide and is retired: use enterPictureSpace (FA_FORCE_APPWIDE_OFF=1 forces it)');
   const rows = JSON.parse(fa(['mcp', 'list', '--json'])) as { id: string; enabled?: boolean }[];
   const off = rows.filter((s) => s.enabled !== false && s.id !== keep).map((s) => s.id);
   if (!off.length) return;
@@ -243,4 +244,21 @@ export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown
     const maskText = [EMAIL_MASK, ...(o.maskIps ? [IPV4_MASK] : [])];
     return app.withFullConversation((part) => capture.shot(app.page, part ? `${id}-part${part}` : id, { showAs, scrubSkip: ['date-or-time'], maskText }));
   };
+}
+
+/** The FortiAgent space picture runs chat in. Its own server switches keep the app-wide ones (and every other session) untouched. */
+export const PICTURE_SPACE = 'Docubot pictures';
+
+/**
+ * Put this run's chats in the picture space: every MCP server except `keep` (the toolkit's) is off IN THAT SPACE ONLY, `keep` is on
+ * there, and the app's own switches are never touched (other sessions keep Mantis, PMDB, Outlook and the rest). Idempotent: a server
+ * already at its value is not written. New chats after this start in the space.
+ */
+export async function enterPictureSpace(app: FortiagentApp, keep: string, log: (m: string) => void): Promise<void> {
+  const engine = new FortiagentEngine();
+  const mcp: Record<string, boolean> = {};
+  for (const s of await engine.mcpServers()) mcp[s.id] = s.id === keep;
+  const id = await engine.ensureSpace(PICTURE_SPACE, { mcp });
+  await app.enterSpace(PICTURE_SPACE);
+  log(`picture space "${PICTURE_SPACE}" (${id}): only ${keep} on in this space; app-wide switches untouched`);
 }

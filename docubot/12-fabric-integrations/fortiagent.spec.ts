@@ -7,7 +7,7 @@
 import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
 import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
-import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp } from '../lib/fortiagent-page';
+import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, enterPictureSpace } from '../lib/fortiagent-page';
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, namedLeft, removeNamed } from '../lib/fabric-labs';
 import { yamlNames } from '../lib/fsr-lab';
 
@@ -82,6 +82,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
   const server = prepareFortiagent(log);
 
   await withFortiagentApp(server, 'prompt', async (app, proof) => {
+    await enterPictureSpace(app, server, log);
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
       // The branch ADOM is named `branch` (lab A's FortiAnalyzer search); any other ADOM question takes the page's Recommended option.
       const labQuestion = async (q: { prompt: string; options: { label: string }[] }) =>
