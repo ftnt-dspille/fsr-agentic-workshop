@@ -40,6 +40,10 @@ export default chapter('03-assistants-autonomy', {
         await expect(soar.ui.agenticAssistantMonitor.undoableDecisions(ipRe()).first(), 'the enforced row offers Undo').toBeVisible();
         await soar.ui.agenticAssistantMonitor.showOnlyMonitorRows('sm-autonomy-decision', { keep: 0, match: ipRe() });
         await soar.ui.agenticAssistantMonitor.hideApprovedInChat();
+        // The filter re-renders the rows: wait for this address's row to be drawn and in view, so the picture never
+        // frames rows left from an earlier run (the filtered list was shot before the new row rendered).
+        await expect(soar.ui.agenticAssistantMonitor.autonomyDecisionRow(ipRe()), 'the enforced row is drawn for the picture').toBeVisible({ timeout: 30_000 });
+        await soar.ui.agenticAssistantMonitor.autonomyDecisionRow(ipRe()).scrollIntoViewIfNeeded();
         await shownShot(soar, 'fsj06-01-autonomy-enforced', soar.ui.agenticAssistantMonitor.monitorRoot());
       },
     },
