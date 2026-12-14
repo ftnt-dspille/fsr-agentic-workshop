@@ -26,9 +26,9 @@ export default chapter('03-assistants-autonomy', {
   devices: ['soar'],
   scratch: ['alerts', 'autonomy-policy', 'fortigate-blocks'],
   policy: fortisoarPolicy,
-  // The arrange runs an AI triage, then waits up to 300 s for the enforced block to reach the FortiGate: more than the
-  // default 240 s step budget (fsj06-01 "step deadline exceeded (240s)" on the lab run).
-  stepTimeoutMs: 12 * 60 * 1000,
+  // The arrange runs up to three AI triage turns (a fresh alert each), each followed by a wait for the enforced block to
+  // reach the FortiGate: more than the default 240 s step budget (fsj06-01 "step deadline exceeded (240s)" on the lab run).
+  stepTimeoutMs: 20 * 60 * 1000,
   steps: {
     'fsj06-01-autonomy-enforced': {
       run: async (ctx: StepCtx) => {

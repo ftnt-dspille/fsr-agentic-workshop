@@ -232,6 +232,20 @@ const seededOnce = new Map<string, Promise<unknown>>();
  * Create one scratch alert for this run (once per process): `title` gets the run token, the uuid is tracked at creation
  * and teardown deletes it. Returns the uuid. `key` names the seed, so a step that needs it again gets the same alert.
  */
+/** Triage turns the autonomy arrange may run (each on a fresh alert) and the wait for the block after each one. */
+const AUTONOMY_TRIAGE_ATTEMPTS = 3;
+const AUTONOMY_ATTEMPT_WINDOW_S = 150;
+
+/** A scratch alert for one triage attempt: created now, tracked for teardown, never cached (each attempt is its own record). */
+function seedFreshAlert(ctx: StepCtx, key: string, title: string, fields: Record<string, unknown>): Promise<string> {
+  const name = `${title} (${runToken()}-${key})`;
+  const made = toolkit('create_record', { module: 'alerts', data: { ...fields, name }, resolve_picklists: true });
+  const id = String(made?.uuid ?? '');
+  expect(id, `the scratch alert "${title}" is created`).toBeTruthy();
+  trackOnce(ctx, fsrRecordKind('alerts'), id, name);
+  return Promise.resolve(id);
+}
+
 export function seedAlert(ctx: StepCtx, key: string, title: string, fields: Record<string, unknown>): Promise<string> {
   let p = seededOnce.get(key) as Promise<string> | undefined;
   if (!p) {
@@ -450,23 +464,32 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
       const setData = set?.data ?? set;
       expect(setData?.ok, `set_autonomy_policy refused: ${JSON.stringify(setData?.error ?? setData).slice(0, 400)}`).toBe(true);
       expect((readAutonomyPolicy()?.rules ?? []).some((r) => r.id === AUTONOMY_RULE_ID), 'the enforce-mode rule is saved').toBeTruthy();
-      const alertId = await seedAlert(ctx, 'autonomy-alert', AUTONOMY_ALERT, {
-        type: 'Malware', severity: 'High', source: 'Firewall', sourceIp: AUTONOMY_IP,
-        description: `Hourly HTTPS beacons from web-server-01 to ${AUTONOMY_IP} since 02:00 UTC. Regular interval, low data volume, destination in a feed-flagged command-and-control range.`,
-      });
-      // auto_triage takes the record's IRI (/api/3/alerts/<uuid>); a bare uuid is refused inside the result (bad_iri),
-      // which left the step waiting 300 s for a block that could never come. Read the result and fail with its words.
-      const iri = alertId.startsWith('/api/') ? alertId : `/api/3/alerts/${alertId}`;
-      const tri = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: iri } });
-      const triData = tri?.data ?? tri;
-      expect(triData?.ok !== false, `auto_triage refused: ${JSON.stringify(triData?.error ?? triData).slice(0, 400)}`).toBe(true);
-      // The verdict the enforce rule reads (disposition must be true_positive): logged to the run and carried into the
-      // failure message, so a block that never comes says what the triage decided.
-      const triage = describeTriage(triData);
-      console.log(`[autonomy] auto_triage verdict: ${triage}`);
-      trackOnce(ctx, FSR_FORTIGATE_BLOCK_KIND, `${fgtConfig()}|${AUTONOMY_IP}`, AUTONOMY_IP);
-      expect(await waitBan(AUTONOMY_IP, 'present', { config: fgtConfig(), seconds: 300 }),
-        `the enforced rule blocked the address on the FortiGate (auto_triage: ${triage})`).toBeTruthy();
+      // A triage turn can end without a delivered verdict: the connector's coverage gate refuses a verdict while a lead the
+      // turn revealed is unsearched (`open_lead_unsearched`), the model may then stage the block anyway, and the enforce rule
+      // rightly reads "no verdict was delivered before the action". That is the model's turn, not the rule, so the arrange
+      // re-runs the triage on a fresh seeded alert (each one tracked for teardown) and waits per attempt, instead of 300 s
+      // on one turn that can never block.
+      let alertId = '';
+      let triage = 'n/a';
+      for (let attempt = 1; attempt <= AUTONOMY_TRIAGE_ATTEMPTS; attempt++) {
+        alertId = await seedFreshAlert(ctx, `autonomy-alert-${attempt}`, AUTONOMY_ALERT, {
+          type: 'Malware', severity: 'High', source: 'Firewall', sourceIp: AUTONOMY_IP,
+          description: `Hourly HTTPS beacons from web-server-01 to ${AUTONOMY_IP} since 02:00 UTC. Regular interval, low data volume, destination in a feed-flagged command-and-control range.`,
+        });
+        // auto_triage takes the record's IRI (/api/3/alerts/<uuid>); a bare uuid is refused inside the result (bad_iri),
+        // which left the step waiting 300 s for a block that could never come. Read the result and fail with its words.
+        const iri = alertId.startsWith('/api/') ? alertId : `/api/3/alerts/${alertId}`;
+        const tri = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: iri } });
+        const triData = tri?.data ?? tri;
+        expect(triData?.ok !== false, `auto_triage refused: ${JSON.stringify(triData?.error ?? triData).slice(0, 400)}`).toBe(true);
+        // The verdict the enforce rule reads (disposition must be true_positive): logged to the run and carried into the
+        // failure message, so a block that never comes says what the triage decided.
+        triage = describeTriage(triData);
+        console.log(`[autonomy] attempt ${attempt} auto_triage verdict: ${triage}`);
+        trackOnce(ctx, FSR_FORTIGATE_BLOCK_KIND, `${fgtConfig()}|${AUTONOMY_IP}`, AUTONOMY_IP);
+        if (await waitBan(AUTONOMY_IP, 'present', { config: fgtConfig(), seconds: AUTONOMY_ATTEMPT_WINDOW_S })) return alertId;
+      }
+      expect(false, `the enforced rule blocked the address on the FortiGate in ${AUTONOMY_TRIAGE_ATTEMPTS} triage turns (last auto_triage: ${triage})`).toBe(true);
       return alertId;
     })();
     seededOnce.set('autonomy-block', p);
