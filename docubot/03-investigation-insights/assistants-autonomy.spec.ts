@@ -44,7 +44,8 @@ export default chapter('03-assistants-autonomy', {
         // frames rows left from an earlier run (the filtered list was shot before the new row rendered).
         await expect(soar.ui.agenticAssistantMonitor.autonomyDecisionRow(ipRe()), 'the enforced row is drawn for the picture').toBeVisible({ timeout: 30_000 });
         await soar.ui.agenticAssistantMonitor.autonomyDecisionRow(ipRe()).scrollIntoViewIfNeeded();
-        await shownShot(soar, 'fsj06-01-autonomy-enforced', soar.ui.agenticAssistantMonitor.monitorRoot());
+        // The real address shows on this picture (approved): no documentation stand-in for this shot; the lab 10.99 boxes stay.
+        await soar.shot('fsj06-01-autonomy-enforced', { target: soar.ui.agenticAssistantMonitor.monitorRoot() });
       },
     },
 
