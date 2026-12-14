@@ -9,7 +9,7 @@ import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, enterPictureSpace } from '../lib/fortiagent-page';
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, namedLeft, removeNamed } from '../lib/fabric-labs';
-import { claimBox, ownedDelete } from '../lib/owned';
+import { claimBox, claimRecords, ownedDelete } from '../lib/owned';
 import { yamlNames } from '../lib/fsr-lab';
 
 const CHAPTER = '12-fabric-integrations';
