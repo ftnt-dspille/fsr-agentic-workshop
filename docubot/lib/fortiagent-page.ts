@@ -5,6 +5,7 @@ import { OPERATOR_EMAIL_RE, UNALLOWED_IPV4_RE, env } from 'docubot';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
+import { createHash } from 'crypto';
 import { spawn, spawnSync } from 'child_process';
 import { expect } from 'docubot';
 import { FortiagentApp, FortiagentEngine, type ApprovalSheet } from 'docubot/agents';
@@ -107,11 +108,18 @@ function syncLabServerBox(bin: string, log: (m: string) => void): void {
   fs.writeFileSync(reg, `default = "lab"\n\n[instances.lab]\nenv_file = ${JSON.stringify(file)}\n`, { mode: 0o600 });
   type Row = { id: string; userConfig?: { command?: string } };
   const rows = (JSON.parse(fa(['mcp', 'list', '--json'])) as Row[]).filter((s) => String(s.userConfig?.command || '') === bin);
+  // An update restarts FortiAgent's whole MCP pool under every running turn (this run's first turn and other sessions' chats:
+  // live, the first call then hung 10 min). So the server is written only when its box changed, never disabled and enabled
+  // app-wide, and the run waits for it to answer again (the readiness poll in prepareFortiagent).
+  const want = Object.entries({ ...vars, PYFSR_INSTANCES: reg }).sort(([a], [b]) => a.localeCompare(b));
+  const stamp = path.join(os.homedir(), '.docubot', 'fsa-lab-server.json');
+  const digest = createHash('sha256').update(JSON.stringify([bin, want])).digest('hex');
+  const had = fs.existsSync(stamp) ? JSON.parse(fs.readFileSync(stamp, 'utf8')) as Record<string, string> : {};
   for (const s of rows) {
-    const envArgs = Object.entries({ ...vars, PYFSR_INSTANCES: reg }).flatMap(([k, v]) => ['--env', `${k}=${v}`]);
-    fa(['mcp', 'update', s.id, ...envArgs]);
-    fa(['mcp', 'disable', s.id]);
-    fa(['mcp', 'enable', s.id]);
+    if (had[s.id] === digest) { log(`preflight: lab server ${s.id} already targets ${new URL(vars.FSR_BASE_URL).host}; not restarted`); continue; }
+    fa(['mcp', 'update', s.id, ...want.flatMap(([k, v]) => ['--env', `${k}=${v}`])]);
+    had[s.id] = digest;
+    fs.writeFileSync(stamp, JSON.stringify(had), { mode: 0o600 });
     log(`preflight: lab server ${s.id} now targets ${new URL(vars.FSR_BASE_URL).host}`);
   }
 }
