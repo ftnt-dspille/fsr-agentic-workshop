@@ -121,7 +121,12 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         (/\badom\b/i.test(q.prompt) && q.options.some((o) => o.label === 'branch') ? { answer: /^branch$/ }
           // Which gate or connector config: the page's gate is Branch2.
           : q.options.some((o) => /branch2/i.test(o.label)) ? { answer: new RegExp(q.options.find((o) => /branch2/i.test(o.label))!.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }
-          : recommended(q));
+          // A lab turn goes forward: never pick stop/abandon/cancel when the agent offers a way on.
+          : (async () => { const go = q.options.filter((o) => !/\b(stop|abandon|cancel|don.?t|skip|leave it)\b/i.test(o.label));
+              const esc = (t: string) => new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+              const r = (await recommended(q)) as any;
+              if (!r) return go.length ? { answer: esc(go[0].label) } : undefined; const picked = q.options.find((o) => r?.answer instanceof RegExp ? r.answer.test(o.label) : false);
+              return picked && go.length && !go.includes(picked) ? { answer: esc(go[0].label) } : r; })());
       // A lab turn asks for many reads (the driver's default is 30 cards, then it declines the rest): the step's own writes must not be cut off.
       const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: labQuestion, maxCards: 120 });
       log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
@@ -223,6 +228,10 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await turn(allowOnly([READ, TEMPLATE_READ, 
           [/publish_playbook/, passes(yamlNames(SWEEP_PLAYBOOK))],
           [/schedule_playbook/, (i) => String(i.playbook ?? '') === SWEEP_PLAYBOOK],
+          // Seen live: the agent drops its own new schedule to recreate it. Only that schedule, by its exact name.
+          [/delete_schedule/, (i) => i.name === SWEEP_SCHEDULE],
+          // Seen live: a throwaway probe playbook the toolkit removes again (cleanup) to test one step before the real publish.
+          [/run_playbook_yaml/, (i) => i.cleanup === true],
           [/run_connector_operation/, fazRead],
         ]));
         expect(namedLeft('workflows', SWEEP_PLAYBOOK), 'the sweep playbook was not published').toBeGreaterThan(0);
