@@ -147,6 +147,10 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await turn(allowOnly([READ, TEMPLATE_READ, 
           [/publish_playbook/, passes(yamlNames(FAZ_PLAYBOOK))],
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(FAZ_ALERT_PREFIX)],
+          // Seen live: after a fix the agent re-runs its own playbook on its own test alert.
+          [/run_playbook/, (i) => i.playbook === FAZ_PLAYBOOK && i.module === 'alerts'],
+          // Seen live: after fixing its playbook the agent deletes its own test alert to fire the create trigger again.
+          [/delete_record/, (i) => i.module === 'alerts' && alertsWithPrefix(FAZ_ALERT_PREFIX).some((a) => String(i.ref ?? '').endsWith(a.uuid) && a.uuid !== '')],
           [/run_connector_operation/, fazRead],
         ]));
         expect(alertsWithPrefix(FAZ_ALERT_PREFIX).length, 'the test alert was not created').toBeGreaterThan(0);
