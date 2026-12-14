@@ -28,6 +28,17 @@ import { ownedDelete } from '../lib/owned';
 const FA = env.value('FORTIAGENT_BIN', '/Applications/FortiAgent.app/Contents/Resources/bin/fortiagent');
 const NAME = 'FortiSOAR';
 const SERVER_ID = 'fortisoar';
+
+// The page prompt says "FortiSOAR"; FortiAgent also has FortiSOC connected and sometimes asks which box first. A student answers with
+// the FortiSOAR box, so the spec does too, then waits for the approval card.
+async function askToLogAlert(app: FortiagentApp): Promise<string> {
+  let state = await app.turn(promptFor('06-setup-agent', '03-approve-every-write'), { timeoutMs: 6 * 60_000, questions: 'return' });
+  if (state === 'question') {
+    await app.answerQuestion(/^FortiSOAR(?!.*FortiCloud)/i);
+    state = await app.waitTurn(6 * 60_000);
+  }
+  return state;
+}
 // Marks a server THIS spec added, so a rerun removes only its own and never the operator's.
 const OURS = path.join(os.homedir(), '.docubot', 'fsa06-fortiagent-server.json');
 const WHOAMI = 'Who am I logged in as on FortiSOAR, and what version is the box?';
@@ -283,7 +294,7 @@ export default chapter('06-setup-agent', {
             try {
               await app.newChat();
               await proof.assertManual();
-              const state = await app.turn(promptFor('06-setup-agent', '03-approve-every-write'), { timeoutMs: 6 * 60_000 });
+              const state = await askToLogAlert(app);
               expect(state, 'the write stopped at an approval card').toBe('sheet');
               const sheet = (await app.approvalSheet())!;
               expect(sheet.tool, 'FortiAgent picked create_record').toMatch(/create_record/);
@@ -311,7 +322,7 @@ export default chapter('06-setup-agent', {
             try {
               await app.newChat();
               await proof.assertManual();
-              const state = await app.turn(promptFor('06-setup-agent', '03-approve-every-write'), { timeoutMs: 6 * 60_000 });
+              const state = await askToLogAlert(app);
               expect(state, 'the write stopped at an approval card').toBe('sheet');
               await app.decide('decline', { server: SERVER_ID, tool: 'create_record', args: { module: 'alerts' } });
               // The model's reply after the decline; any further card is declined too.
