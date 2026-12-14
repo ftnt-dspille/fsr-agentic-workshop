@@ -98,6 +98,8 @@ function sweepCollectionIds(): string[] {
 }
 
 // FortiSOAR read tools (list, describe, get, search, find, verify, survey, lookup, compile) run without a card: they never change a record.
+// The connector template read (setup_connector get_default / check_only): no write, no config values.
+const TEMPLATE_READ: [RegExp, (i: Record<string, any>) => boolean] = [/(?:^|__)setup_connector$/, (i) => (i.get_default === true || i.check_only === true) && !i.delete && !i.values && !i.config];
 const READ: [RegExp, (i: Record<string, any>) => boolean] = [/(?:^|__)(?:list_|describe_|get_|search_|find_|verify_|survey_|lookup_|query_|healthcheck_|record_timeline|compile_|build_playbook|playbook_yaml_reference|whoami$|debug_playbook_run$)/, () => true];
 const LOOKUP_ONLY = (i: Record<string, any>) => /^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i.test(String(i.operation ?? ''));
 
@@ -116,7 +118,10 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
       // The branch ADOM is named `branch` (lab A's FortiAnalyzer search); any other ADOM question takes the page's Recommended option.
       const labQuestion = async (q: { prompt: string; options: { label: string }[] }) =>
-        (/\badom\b/i.test(q.prompt) && q.options.some((o) => o.label === 'branch') ? { answer: /^branch$/ } : recommended(q));
+        (/\badom\b/i.test(q.prompt) && q.options.some((o) => o.label === 'branch') ? { answer: /^branch$/ }
+          // Which gate or connector config: the page's gate is Branch2.
+          : q.options.some((o) => /branch2/i.test(o.label)) ? { answer: new RegExp(q.options.find((o) => /branch2/i.test(o.label))!.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }
+          : recommended(q));
       // A lab turn asks for many reads (the driver's default is 30 cards, then it declines the rest): the step's own writes must not be cut off.
       const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: labQuestion, maxCards: 120 });
       log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
@@ -134,7 +139,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
         await app.newChat();
         await app.send(promptFor(CHAPTER, P05, 1));
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/publish_playbook/, passes(yamlNames(FAZ_PLAYBOOK))],
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(FAZ_ALERT_PREFIX)],
           [/run_connector_operation/, fazRead],
@@ -147,7 +152,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa11-05-teardown-fortiagent')) await test.step('fsa11-05-teardown-fortiagent', async () => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, P05, 2));
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/delete_record/, (i) => ['alerts', 'workflows'].includes(String(i.module))],
         ]));
         // Leftovers of an earlier run (the agent's own publish and test alert) are this chapter's objects by name: claim them first.
@@ -166,9 +171,9 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         ownedDelete('alert', LAB_B_ALERT);
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 1));
-        await turn(allowOnly([READ]));   // the plan: reads only, nothing changes yet
+        await turn(allowOnly([READ, TEMPLATE_READ]));   // the plan: reads only, nothing changes yet
         await app.send(YES);
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(LAB_B_ALERT)],
           [/run_connector_operation/, gateWrite(/^(block_ip_new|block_ip|update_address_group)$/)],
           [/run_connector_operation/, gateRead],
@@ -182,7 +187,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         arrangeGroupHas();
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 2));
-        await turn(allowOnly([READ, [/run_connector_operation/, gateRead]]));
+        await turn(allowOnly([READ, TEMPLATE_READ, [/run_connector_operation/, gateRead]]));
         const members = groupMembers();
         expect(members, `the seed member is missing from ${GROUP}`).toContain(SEED);
         expect(members, `${LAB_B_IP} is not in ${GROUP}`).toContain(LAB_B_IP);
@@ -194,9 +199,9 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         arrangeGroupHas();
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 3));
-        await turn(allowOnly([READ]));   // the plan: reads only, nothing changes yet
+        await turn(allowOnly([READ, TEMPLATE_READ]));   // the plan: reads only, nothing changes yet
         await app.send(YES);
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           // Taking the test address out of the group: unblock it, or remove it as a member of the group (the page's two ways).
           [/run_connector_operation/, (i) => gateWrite(/^(unblock_ip|update_address_group)$/)(i) && JSON.stringify(i).includes(LAB_B_IP)],
           [/delete_record/, (i) => i.module === 'alerts'],
@@ -213,9 +218,9 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         clearSweep();
         await app.newChat();
         await app.send(promptFor(CHAPTER, P07, 1));
-        await turn(allowOnly([READ, [/run_connector_operation/, fazRead]]));   // the plan: the steps, no publish or schedule yet
+        await turn(allowOnly([READ, TEMPLATE_READ, [/run_connector_operation/, fazRead]]));   // the plan: the steps, no publish or schedule yet
         await app.send(YES_SWEEP);
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/publish_playbook/, passes(yamlNames(SWEEP_PLAYBOOK))],
           [/schedule_playbook/, (i) => String(i.playbook ?? '') === SWEEP_PLAYBOOK],
           [/run_connector_operation/, fazRead],
@@ -231,7 +236,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         const before = alertsWithPrefix(SWEEP_ALERT_PREFIX).length;
         await app.newChat();
         await app.send(promptFor(CHAPTER, P07, 2));
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/trigger_schedule_now/, (i) => String(i.name ?? '').startsWith(SWEEP_SCHEDULE)],
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(SWEEP_ALERT_PREFIX)],
           [/run_connector_operation/, fazRead],
@@ -247,7 +252,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, P07, 3));
         claimBox('collection', SWEEP_PLAYBOOK);   // the sweep's own collection by name (a run that skipped the build claims it here)
         const collections = sweepCollectionIds();   // the teardown may remove this one collection and no other
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/delete_schedule/, (i) => String(i.name ?? '').startsWith(SWEEP_SCHEDULE)],
           [/delete_record/, (i) => ['workflows', 'alerts'].includes(String(i.module))],
           [/delete_record/, (i) => i.module === 'workflow_collections' && collections.includes(String(i.ref ?? ''))],
@@ -262,7 +267,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa11-08-crosscheck-fortiagent')) await test.step('fsa11-08-crosscheck-fortiagent', async () => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, P08, 1));
-        await turn(allowOnly([READ, [/run_connector_operation/, (i) => fazRead(i) || fmgRead(i) || LOOKUP_ONLY(i)]]));
+        await turn(allowOnly([READ, TEMPLATE_READ, [/run_connector_operation/, (i) => fazRead(i) || fmgRead(i) || LOOKUP_ONLY(i)]]));
         await shot(app, 'fsa11-08-crosscheck-fortiagent');
       });
     } finally {
