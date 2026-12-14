@@ -19,7 +19,11 @@ import { AGENT_CWD, startClaudeApproval } from './agentlab';
  * is passed with --settings -- the operator's own ~/.claude/settings.json is not touched. */
 const LAB_SETTINGS_JSON = (() => {
   const p = path.join(os.tmpdir(), 'docubot-lab-settings.json');
-  fs.writeFileSync(p, JSON.stringify({ env: { ENABLE_TOOL_SEARCH: 'false' } }), { mode: 0o644 });
+  fs.writeFileSync(p, JSON.stringify({
+    env: { ENABLE_TOOL_SEARCH: 'false' },
+    // Cloud scheduling tools act on the operator's account, never the lab box: off, so the agent never reaches for them.
+    permissions: { deny: ['RemoteTrigger', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup'] },
+  }), { mode: 0o644 });
   return p;
 })();
 
@@ -111,7 +115,8 @@ export async function startClaude(page: Page, o: { bash?: string | Array<string 
     // hook). The specs therefore also tolerate these denies (SHELL_POKES) -- the deny
     // message teaches the agent either way. The operator's own settings are untouched.
     env: { ENABLE_TOOL_SEARCH: 'false' },
-    args: ['--settings', LAB_SETTINGS_JSON],
+    // --disallowedTools takes the tools out of the model's list (a settings deny only refuses the call, which still shows).
+    args: ['--settings', LAB_SETTINGS_JSON, '--disallowedTools', 'RemoteTrigger', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup'],
     policyExtra: { noConfirm: true, targetKeys: TOOLKIT_TARGET_KEYS, builtins: READ_BUILTINS, builtinRules },
   });
   if (OBSERVE) console.log('[docubot observe] startClaude: launched');
