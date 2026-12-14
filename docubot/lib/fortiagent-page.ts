@@ -277,7 +277,11 @@ export async function enterPictureSpace(app: FortiagentApp, keep: string, log: (
   const engine = new FortiagentEngine();
   const mcp: Record<string, boolean> = {};
   for (const s of await engine.mcpServers()) mcp[s.id] = s.id === keep;
-  const id = await engine.ensureSpace(PICTURE_SPACE, { mcp });
+  // FortiAgent's own paired devices (other pods' FortiGates) are off here too: the lab reaches its gates through FortiSOAR's
+  // connectors, and live the agent otherwise went looking for "Branch2" among the paired devices.
+  const devices: Record<string, boolean> = {};
+  for (const d of await engine.devices()) devices[d.deviceId] = false;
+  const id = await engine.ensureSpace(PICTURE_SPACE, { mcp, devices });
   await app.enterSpace(PICTURE_SPACE);
-  log(`picture space "${PICTURE_SPACE}" (${id}): only ${keep} on in this space; app-wide switches untouched`);
+  log(`picture space "${PICTURE_SPACE}" (${id}): only ${keep} on and no devices in this space; app-wide switches untouched`);
 }
