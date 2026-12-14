@@ -58,6 +58,21 @@ const CODEX_PROMPT = /Allow the \S+ MCP server to run tool/;
 /** The one change the page's prompt makes: an alert in the alerts module. The record's name is checked on the
  *  captured call (not declared), since the model chooses the other fields. */
 const APPROVAL_CALL: Omit<Expect, 'decision'> = { tool: 'create_record', args: { module: 'alerts' } };
+
+/** fsa06-08 (opencode setup): the no-tool reply to "who are you and what can you help me do with this FortiSOAR box?"
+ *  names something the box's agent does (wording may vary), and is not a report that a tool call failed. */
+const SETUP_ANSWER = /alert|playbook|connector|record|module|incident|investigat|triage/i;
+const SETUP_TOOL_FAILURE = /internal (server )?errors?|(couldn'?t|could not|unable to) (connect|reach|confirm|verify|get|load|read)|unreachable|not (reachable|available|responding)|timed? out|(re-?verify|check|confirm) (the )?(connection|connectivity|reachability)|(connection|connectivity|box|server|toolkit)[^.]{0,60}\b(errors?|throwing|failing|down)\b/i;
+/** The text after the student's prompt (its last line ends in "box?"), so the echoed prompt never counts as the answer. */
+function setupReply(screen: string): string {
+  const at = screen.search(/In one short paragraph, without tools/);
+  if (at < 0) return '';
+  const tail = screen.slice(at);
+  const end = /box\?/.exec(tail);
+  // The terminal wraps the reply at its width ("internal" / "errors" on two rows): join the rows so a phrase matches.
+  return end ? tail.slice(end.index + end[0].length).replace(/\s+/g, ' ') : '';
+}
+
 /** The claude approval's declined state, as the agent words it after the student's "No". */
 const DECLINED = /Interrupted|What should Claude do instead|not completed|was not created|declin|not approve/i;
 
@@ -240,12 +255,20 @@ export default chapter('06-setup-agent', {
         const page = (await ctx.open(fortisoar, 'soar')).page;
         const shot = await startOpencodeTui(page, {
           id: 'fsa06-08-opencode-setup', stub: STUB, model: 'frank/coding-b200/eco', rows: 40,
-          prompt: 'In one short paragraph, who are you and what can you help me do with this FortiSOAR box?',
+          // No tool call: the box's stub answers every tool call with an error, so a reply that calls one reports that error.
+          prompt: 'In one short paragraph, without tools, who are you and what can you help me do with this FortiSOAR box?',
           waitFor: /tok\/s/i,
         });
         try {
+          // The reply must answer the question, not report a failed tool call: an opencode turn that
+          // hit the stub box (every tool call errors there) once passed on "internal errors ... couldn't
+          // confirm reachability". Checked on the text after the student's prompt, so the echoed prompt
+          // (which itself says FortiSOAR box) cannot satisfy it. Checked BEFORE the capture.
+          const reply = setupReply(shot.real.term.plainScreen());
+          expect(reply, 'the opencode reply answers what the box can do').toMatch(SETUP_ANSWER);
+          expect(reply, 'the opencode reply is an answer, not a failed tool call').not.toMatch(SETUP_TOOL_FAILURE);
           // The tok/s counter is the turn's own live figure; it is left out of the stability key.
-          await cap(ctx).agent('fsa06-08-opencode-setup', shot.real, { volatile: /tok\/s/i, startAt: /^\W*In one short paragraph, who are you/ });   // opencode frames the message: no `❯`
+          await cap(ctx).agent('fsa06-08-opencode-setup', shot.real, { volatile: /tok\/s/i, startAt: /^\W*In one short paragraph, without tools/ });   // opencode frames the message: no `❯`
         } finally {
           shot.kill();
         }
