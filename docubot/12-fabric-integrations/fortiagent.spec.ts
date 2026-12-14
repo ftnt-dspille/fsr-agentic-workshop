@@ -202,6 +202,11 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
       // Lab B teardown (page 06): unblock the test address and delete the test alert, then read the group back.
       if (shouldRunStep('fsa11-06-teardown-fortiagent')) await test.step('fsa11-06-teardown-fortiagent', async () => {
         arrangeGroupHas();
+        // The page also deletes the block step's test alert: a run alone makes it first (claimed, so a later cleanup may remove it).
+        if (!alertsWithPrefix(LAB_B_ALERT).length) {
+          toolkit('create_record', { module: 'alerts', data: { name: LAB_B_ALERT, sourceIp: LAB_B_IP, severity: 'Medium' }, resolve_picklists: true });
+          claimRecords('alerts', 'name', LAB_B_ALERT, { prefix: true });
+        }
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 3));
         await turn(allowOnly([READ, TEMPLATE_READ]));   // the plan: reads only, nothing changes yet
@@ -209,7 +214,9 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await turn(allowOnly([READ, TEMPLATE_READ, 
           // Taking the test address out of the group: unblock it, or remove it as a member of the group (the page's two ways).
           [/run_connector_operation/, (i) => gateWrite(/^(unblock_ip|update_address_group)$/)(i) && JSON.stringify(i).includes(LAB_B_IP)],
-          [/delete_record/, (i) => i.module === 'alerts'],
+          [/run_connector_operation/, gateRead],
+          // Only the test alert this step made (named with the lab prefix, found on the box), never another alert.
+          [/delete_record/, (i) => i.module === 'alerts' && alertsWithPrefix(LAB_B_ALERT).some((a) => a.uuid !== '' && String(i.ref ?? '').endsWith(a.uuid))],
         ]));
         expect(groupMembers(), `${LAB_B_IP} is still in ${GROUP}: the agent did not unblock it`).not.toContain(LAB_B_IP);
         ownedDelete('alert', LAB_B_ALERT);
