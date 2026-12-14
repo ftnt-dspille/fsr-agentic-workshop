@@ -92,6 +92,27 @@ const DENY_CHECK_SHELL = [{ segments: [
   'for \\w+ in [\\d ]+', 'do date(?: -u)?(?: -r \\$\\w+)?(?: \\+(?:"(?:[^"`$;&|]|\\$\\w+)*"|[%\\w:.-]+))?', 'done',
 ] }];
 
+/** A path for ls: names only, no spaces, quotes, `$` or backticks. */
+const SH_PATH = '(?:[\\w./~-]+)';
+/** A path for grep and find, which read contents: relative to the agent's own folder and never through `..`. */
+const SH_REL = '(?:\\.(?:/(?!\\.\\.)[\\w.-]*)*|(?!\\.\\.)[\\w-][\\w-]*(?:/(?!\\.\\.)[\\w.-]*)*)';
+/** A quoted pattern with no expansion. */
+const SH_Q = `(?:"[^"\`$]*"|'[^'\`$]*')`;
+/**
+ * A fresh agent's read-only look-around before a gate or FortiAnalyzer call, as seen live: `ls -la` (any path),
+ * `find . -maxdepth 3 -not -path './.git/*'`, `grep -ril "faz-branch\|fortisoar" .`, `| head`, and date conversions. grep and
+ * find stay inside the agent's folder (it holds only the skills; the MCP config with the login lives outside it). No -exec,
+ * -delete, redirect, substitution or `env` fits, so nothing here writes, reaches the network or prints a secret.
+ */
+const LAB_LOOK_SHELL = [{ segments: [
+  `ls(?: -[a-zA-Z]+)*(?: ${SH_PATH})*(?: 2>/dev/null)?`,
+  'pwd',
+  `find ${SH_REL}(?: -(?:maxdepth|mindepth) \\d+| -(?:not|!)| -(?:path|name|iname) ${SH_Q}| -type [fd])*(?: 2>/dev/null)?`,
+  `grep(?: -[a-zA-Z]+)+ ${SH_Q}(?: ${SH_REL})+(?: 2>/dev/null)?`,
+  'head(?: -n)?(?: -\\d+| \\d+)?',
+  ...DENY_CHECK_SHELL[0].segments.filter((x) => /^(?:date|for|do |done)/.test(x)),
+] }];
+
 const open = (ctx: StepCtx): Promise<FortisoarSession> => ctx.open(fortisoar, 'soar');
 /** The approval terminal is hosted in a FortiSOAR page (ttyd opens in a fresh context of it). */
 const termPage = async (ctx: StepCtx) => (await open(ctx)).page;
@@ -278,10 +299,10 @@ const fazRead: Allowed = {
 
 /** The read-back turn for the group steps: the approval session, one read, the picture of the answer. */
 async function groupReadTurn(ctx: StepCtx, page: string, n: number, id: string, expect: RegExp) {
-  const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, page, n), [gateReads, gateReadsLegacy, setupDefaultRead], {
+  const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, page, n), [gateReads, gateReadsLegacy, setupDefaultRead, connectorTemplateRead], {
     nudge: 'Yes, go ahead and read it.', timeoutMs: 4 * 60 * 1000,
     // A fresh agent often lists its folder first; that read is harmless. Every other shell command stays denied.
-    bash: LOOK_AROUND, rows: 160,
+    bash: LAB_LOOK_SHELL, rows: 160,
   });
   await (ctx.capture as any).agent(id, held, { expect: [expect] });
   return plain;
@@ -414,7 +435,7 @@ export default chapter('12-fabric-integrations', {
         containment.add(source);   // tracked BEFORE the call: a block that lands while the turn then fails is still undone
         const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P03, 1), [connectorTemplateRead, blockCall(source), gateReads, gateReadsLegacy, setupDefaultRead], {
           // The page's prompt asks for a yes in chat first: a short wait for the approval, then the student's yes as the nudge.
-          nudge: 'Yes, go ahead and run it.', timeoutMs: 4 * 60 * 1000, bash: LOOK_AROUND, rows: 160,
+          nudge: 'Yes, go ahead and run it.', timeoutMs: 4 * 60 * 1000, bash: LAB_LOOK_SHELL, rows: 160,
         });
         // Track the source the moment the block is through, before anything else can fail: the afterAll undo removes every
         // group member that carries this IP, whatever name the gate gave the address object.
@@ -462,9 +483,7 @@ export default chapter('12-fabric-integrations', {
         // Governed, not a plain turn: a large FortiAnalyzer result is saved to a file the agent then Reads, and only the
         // approval session answers that prompt (a plain turn stalls on it). Trials ran 30 calls and 3-4 minutes.
         const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P03, 3), [connectorTemplateRead, fazRead, setupFazDefaultRead], {
-          timeoutMs: 8 * 60 * 1000, bash: DENY_CHECK_SHELL, rows: 160,   // the answer runs ~96 rows
-          // A directory listing (ls, find) is harmless and declined by the read-only shell: the check is about gate changes.
-          tolerateDeny: /\bBash\b[^\n]*\b(ls|find)\b/,
+          timeoutMs: 8 * 60 * 1000, bash: LAB_LOOK_SHELL, rows: 160,   // the answer runs ~96 rows
         });
         await (ctx.capture as any).agent('ch11-03-denies', held, { expect: [/deny/i] });
         return { screen: plain };
@@ -481,9 +500,9 @@ export default chapter('12-fabric-integrations', {
       run: async (ctx) => {
         const source = requireSource();
         arrangeBlock(source);   // the undo needs something to undo
-        const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P04, 1), [connectorTemplateRead, unblockCall(source), setupDefaultRead], {
+        const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P04, 1), [connectorTemplateRead, unblockCall(source), gateReads, gateReadsLegacy, setupDefaultRead], {
           // The page's prompt asks for a yes in chat first: a short wait for the approval, then the student's yes as the nudge.
-          nudge: 'Yes, go ahead and run it.', timeoutMs: 4 * 60 * 1000, bash: LOOK_AROUND, rows: 160,
+          nudge: 'Yes, go ahead and run it.', timeoutMs: 4 * 60 * 1000, bash: LAB_LOOK_SHELL, rows: 160,
         });
         await (ctx.capture as any).agent('ch11-04-undo', held, { expect: [/newly_unblocked|newly unblocked/i] });
         return { plain };
