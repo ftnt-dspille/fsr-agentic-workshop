@@ -26,6 +26,7 @@ import { agentScreen, agentTurn } from '../lib/agentlab';
 import { approvedTurnOnce, type Allowed } from '../lib/approve';
 import { FELL_BACK_TO_HANDS, alertNamed, laptopAgent, yamlNames } from '../lib/fsr-lab';
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, approvedTurnBoxed, namedLeft, removeNamed } from '../lib/fabric-labs';
+import { claimBox, ownedDelete } from '../lib/owned';
 
 const CHAPTER = '12-fabric-integrations';
 const P01 = '01-fire-an-attack';
@@ -44,7 +45,7 @@ const SWEEP_ALERT_PREFIX = 'Agent Lab Sweep';
 function clearSweep(): void {
   try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE }); } catch { /* absent is the wanted state */ }
   removeNamed('workflows', SWEEP_PLAYBOOK);
-  labSeed('delete-prefix', 'alerts', 'name', SWEEP_ALERT_PREFIX);
+  ownedDelete('alert', SWEEP_ALERT_PREFIX, { prefix: true });
 }
 const BRANCH2 = 'branch2';       // the device key (labconfig)
 const GATE_CONFIG = 'Branch2';   // the FortiGate connector configuration the calls name
@@ -488,18 +489,29 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         // The page starts clean: no playbook or test alert left from an earlier run (the shared scan alert is never named).
+        const stepStart = new Date();
+        // Leftovers of an earlier run that stopped before its claims (the agent's own publish and test alert) are the chapter's
+        // own lab objects by name: claim them, so the ledger can clear them.
+        claimBox('workflow', FAZ_PLAYBOOK);
+        claimBox('alert', FAZ_ALERT_PREFIX, { prefix: true });
         removeNamed('workflows', FAZ_PLAYBOOK);
-        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P05, 1), [
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(FAZ_PLAYBOOK) },
           { ...alertNamed(FAZ_ALERT_PREFIX), required: true },
           // The agent's own test read of the logs (a FortiAnalyzer read on faz-branch: no write, so it is allowed with no card).
           // A read: the agent's log search is approved (confirm true); the matcher still refuses write verbs.
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
+          // The agent reads the connector's default configuration (a read, get_default) to find the faz-branch name: harmless, allowed.
+          { tool: 'setup_connector', args: { connector: 'fortinet-fortianalyzer' }, required: false, check: (a) => (a.get_default === true ? undefined : 'the setup call is not a read of the default configuration') },
           // The agent's own cleanup of the test alert it created in this turn: an alert whose name starts with the Lab A prefix only.
           { tool: 'delete_record', args: { module: 'alerts' }, check: (a) => (String(a.module) === 'alerts' && String(toolkit('get_record', { module: 'alerts', ref: String(a.ref ?? '') })?.name ?? '').startsWith(FAZ_ALERT_PREFIX) ? undefined : 'the delete is not an Agent Lab FAZ alert') },
-        ], { timeoutMs: 12 * 60 * 1000, rows: 160 });
+        ], { timeoutMs: 12 * 60 * 1000, rows: 160, tolerateDeny: /delete_record[^\n]*comments/ });   // declined on purpose: the page only deletes the test alert
         await (ctx.capture as any).agent('ch11-05-enrich-faz', held, { expect: [/log lines/i], redact: true });
+        // The agent's own publish and alert are not ledger claims: claim what this step made (since its start), so the next run's
+        // start and this step's teardown can delete them (owned-delete refuses unclaimed matches).
+        claimBox('workflow', FAZ_PLAYBOOK, { since: stepStart });
+        claimBox('alert', FAZ_ALERT_PREFIX, { prefix: true, since: stepStart });
         const alerts = alertsWithPrefix(FAZ_ALERT_PREFIX);
         const comments = alerts.flatMap((a) => (toolkit('list_comments', { module: 'alerts', ref: a.uuid })?.comments ?? []).map((c: any) => String(c?.text ?? '')));
         const run = toolkit('list_playbook_runs', { playbook: FAZ_PLAYBOOK, limit: 1 });
@@ -526,7 +538,7 @@ export default chapter('12-fabric-integrations', {
         await (ctx.capture as any).agent('ch11-05-teardown', held, { expect: [/left|removed|gone/i], redact: true });
         // Belt and braces: the hard delete the spec owns, then the read-back that proves it.
         removeNamed('workflows', FAZ_PLAYBOOK);
-        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
         return { plain, playbooksLeft: namedLeft('workflows', FAZ_PLAYBOOK), alertsLeft: alertsWithPrefix(FAZ_ALERT_PREFIX).length };
       },
       verify: (e: { playbooksLeft: number; alertsLeft: number }) => [
@@ -542,7 +554,7 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         arrangeGroupClean(LAB_B_IP);   // the page starts with the address out of the group (a rerun removes its own leftover)
-        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        ownedDelete('alert', LAB_B_ALERT);
         containment.add(LAB_B_IP);     // tracked before the call: the afterAll undo removes it even if this turn fails
         const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 1), [
           { ...alertNamed(LAB_B_ALERT), required: true },
@@ -587,7 +599,7 @@ export default chapter('12-fabric-integrations', {
         await (ctx.capture as any).agent('ch11-06-teardown', held, { expect: [new RegExp(SEED)], redact: true });
         // Belt and braces: the read-back is the proof. Any leftover address or test alert is removed here, then read back.
         arrangeGroupClean(LAB_B_IP);
-        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        ownedDelete('alert', LAB_B_ALERT);
         containment.delete(LAB_B_IP);
         return { plain, members: groupMembers(), alertsLeft: alertsWithPrefix(LAB_B_ALERT).length };
       },

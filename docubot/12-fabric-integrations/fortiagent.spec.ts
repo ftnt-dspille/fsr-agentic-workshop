@@ -9,6 +9,7 @@ import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, enterPictureSpace } from '../lib/fortiagent-page';
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, namedLeft, removeNamed } from '../lib/fabric-labs';
+import { ownedDelete } from '../lib/owned';
 import { yamlNames } from '../lib/fsr-lab';
 
 const CHAPTER = '12-fabric-integrations';
@@ -66,7 +67,7 @@ function arrangeGroupClean(): void {
 function clearSweep(): void {
   try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE }); } catch { /* absent is the wanted state */ }
   removeNamed('workflows', SWEEP_PLAYBOOK);
-  labSeed('delete-prefix', 'alerts', 'name', SWEEP_ALERT_PREFIX);
+  ownedDelete('alert', SWEEP_ALERT_PREFIX, { prefix: true });
 }
 
 // FortiSOAR read tools (list, describe, get, search, find, verify, survey, lookup, compile) run without a card: they never change a record.
@@ -98,7 +99,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
       // Lab A (page 05): build the enrichment playbook and the test alert; the run comments on the alert.
       if (shouldRunStep('fsa11-05-enrich-fortiagent')) await test.step('fsa11-05-enrich-fortiagent', async () => {
         removeNamed('workflows', FAZ_PLAYBOOK);
-        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
         await app.newChat();
         await app.send(promptFor(CHAPTER, P05, 1));
         await turn(allowOnly([READ, 
@@ -118,7 +119,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
           [/delete_record/, (i) => ['alerts', 'workflows'].includes(String(i.module))],
         ]));
         removeNamed('workflows', FAZ_PLAYBOOK);
-        labSeed('delete-prefix', 'alerts', 'name', FAZ_ALERT_PREFIX);
+        ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
         expect(namedLeft('workflows', FAZ_PLAYBOOK), 'the enrichment playbook is still on the box').toBe(0);
         expect(alertsWithPrefix(FAZ_ALERT_PREFIX).length, 'a test alert is still on the box').toBe(0);
         await shot(app, 'fsa11-05-teardown-fortiagent');
@@ -127,7 +128,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
       // Lab B (page 06): a test alert and one approved block of the test address in the containment group.
       if (shouldRunStep('fsa11-06-block-fortiagent')) await test.step('fsa11-06-block-fortiagent', async () => {
         arrangeGroupClean();
-        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        ownedDelete('alert', LAB_B_ALERT);
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 1));
         await turn(allowOnly([READ, 
@@ -161,7 +162,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
           [/delete_record/, (i) => i.module === 'alerts'],
         ]));
         expect(groupMembers(), `${LAB_B_IP} is still in ${GROUP}: the agent did not unblock it`).not.toContain(LAB_B_IP);
-        labSeed('delete-prefix', 'alerts', 'name', LAB_B_ALERT);
+        ownedDelete('alert', LAB_B_ALERT);
         expect(groupMembers(), `the group is not the seed alone`).toEqual([SEED]);
         expect(alertsWithPrefix(LAB_B_ALERT).length, 'the test alert is still on the box').toBe(0);
         await shot(app, 'fsa11-06-teardown-fortiagent');

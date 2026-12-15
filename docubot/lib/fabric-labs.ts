@@ -7,8 +7,8 @@ import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
 import { ownedDelete } from './owned';
 
 /** The FortiAnalyzer enrichment lab (page 05): its playbook and the test alerts a run created. */
-export const FAZ_PLAYBOOK = 'FortiAnalyzer Enrichment';
-export const FAZ_ALERT_PREFIX = 'Outbound traffic';
+export const FAZ_PLAYBOOK = 'Agent Lab FAZ Enrichment';   // the name page 05 gives the student
+export const FAZ_ALERT_PREFIX = 'Agent Lab FAZ';   // page 05's test alert and its prefix
 /** The approval-gated containment lab (page 06): its test alerts. */
 export const LAB_B_ALERT = 'Containment check';
 /** The scheduled sweep lab (page 07): its playbook, its schedule (the same name) and the alerts the sweep raises. */
