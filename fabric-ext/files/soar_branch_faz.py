@@ -285,6 +285,40 @@ def ensure_watermark(c, st, hours: float, force: bool) -> None:
         f"({hours:g}h back)")
 
 
+def ensure_alert_severity(c, st) -> None:
+    """Make the branch ingest pull HIGH alerts as well as medium, read-compare-write.
+
+    The ingestion playbook the wizard clones has a Configuration step whose ``open_query`` is ``severity='medium'``, the
+    filter every ``faz-branch`` ingest run passes to FortiAnalyzer. A High event (the IPS port-scan alert the chapter 11
+    lab fires) is then never ingested. The wizard takes no filter argument (pyfsr gap: fortisoar/scratch/pyfsr-gaps.md),
+    so the Configuration step is patched after the wizard runs; a re-run of the wizard resets it and this step puts it
+    back. Revert: set FAZ_BRANCH_OPEN_QUERY to "severity=medium" and re-run.
+    """
+    wanted = os.environ.get("FAZ_BRANCH_OPEN_QUERY", "severity=medium or severity=high")
+    ingest = getattr(getattr(st, "playbooks", None), "ingest", None)
+    pb_uuid = getattr(ingest, "uuid", None)
+    if not pb_uuid:
+        log("no ingest playbook found for the severity filter -- skipped")
+        return
+    wf = c.playbooks.get_definition(pb_uuid).to_dict()
+    steps = [x for x in (wf.get("steps") or []) if x.get("name") == "Configuration"]
+    if not steps:
+        log("ingest playbook has no Configuration step -- severity filter not set")
+        return
+    if all((x.get("arguments") or {}).get("open_query") == wanted for x in steps):
+        log(f"ingest severity filter already '{wanted}'")
+        return
+    previous = (steps[0].get("arguments") or {}).get("open_query")
+    for x in steps:
+        x["arguments"] = dict(x.get("arguments") or {}, open_query=wanted)
+    # The read-modify-write goes through pyfsr's own upsert (keyed by the playbook uuid; the step uuids are kept).
+    c.playbooks.upsert_playbooks([wf])
+    after = c.playbooks.get_definition(pb_uuid).to_dict()
+    ok = all((x.get("arguments") or {}).get("open_query") == wanted
+             for x in (after.get("steps") or []) if x.get("name") == "Configuration")
+    log(f"ingest severity filter {'set' if ok else 'NOT set'} to '{wanted}' (was '{previous}')")
+
+
 def main() -> int:
     cfg_name = os.environ.get("FAZ_BRANCH_CONFIG", "faz-branch")
     adom = os.environ.get("FAZ_BRANCH_ADOM", "branch")
@@ -346,6 +380,7 @@ def main() -> int:
         ensure_watermark(c, st, watermark_hours, force=False)
 
     st = c.connectors.ingestion_status(CONNECTOR, config=cfg_name, live_schedule=True)
+    ensure_alert_severity(c, st)
     ok = bool(getattr(st, "schedule_id", None)) and bool(getattr(st, "schedule_enabled", True))
     log(f"{'OK' if ok else 'FAILED'}: ingestion schedule for '{cfg_name}' is "
         f"{'enabled' if ok else 'missing or disabled'} ({getattr(st, 'schedule_name', None) or 'n/a'})")

@@ -1,5 +1,22 @@
 # Chapter 11 spec: what is left
 
+## The scan alert (ch11-01): the IPS alert, not the Recon handler
+
+- ch11-01 relies on the FortiAnalyzer IPS alert "Internal intrusion Port.Scanning detected by IPS" (High), not the Recon
+  handler's port-scan event. Act 1's policy 905 (BR2-RedTeam-Branch1) accepts the red-team scan, so the scan reaches the
+  target and the Recon rule (which needs denied or timed-out probes) does not fire. Policy 905 is kept on purpose.
+- The FortiSOAR faz-branch ingest only pulled medium alerts (its Configuration step, open_query severity='medium'). The
+  IPS alert is High, so fabric-ext/files/soar_branch_faz.py `ensure_alert_severity` sets the filter to
+  "severity=medium or severity=high" after the wizard (read, compare, write on drift). Revert: FAZ_BRANCH_OPEN_QUERY.
+- The IPS event stays open on the FortiAnalyzer and each fire is added to it. The SOAR alert is therefore updated in
+  place (same uuid, modifyDate moves), not replaced. ch11-01 reads the modifyDate change, not a new id. The FortiAnalyzer
+  event status can only be Acknowledged from the GUI (POST /faz-webapp/p/alert/monitor/acknowledge/), which does not
+  close the event, so no per-run reset exists.
+- Fresh student pod: the first fire creates the FortiAnalyzer event and the SOAR alert. Docubot reruns land on the open
+  event, which is why the check is an update check.
+- The built-in Recon handler was restored to its stock rule set (its rule 12 window was changed by an earlier save and put back).
+- pyfsr gap (data_ingest_wizard has no filter argument, no step-argument setter): fortisoar/scratch/pyfsr-gaps.md.
+
 Every step passes live. Two chapter 02 pictures are not on the pages yet:
 
 - `ch11-02-faz-evidence` (page 02, section 2) and `ch11-02-investigate` (section 3).

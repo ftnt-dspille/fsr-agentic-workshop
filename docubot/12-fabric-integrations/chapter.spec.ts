@@ -51,7 +51,9 @@ const GATE_CONFIG = 'Branch2';   // the FortiGate connector configuration the ca
 const GROUP = 'SOAR-Blocklist';
 const POLICY = 'SOAR-contain-deny';
 const SEED = 'SOAR-blocklist-seed';
-const SCAN_ALERT = /Internal (?:port scanning|intrusion)/i;
+// The scan's alert: FortiAnalyzer's IPS event for the scan (High). The Recon handler's port-scan event stalled on this lab
+// (its policy 905 accepts the scan, so no deny-side traffic), so the chapter relies on the IPS alert (PARKED.md).
+const SCAN_ALERT = /Internal intrusion Port\.Scanning detected by IPS/i;
 
 /** Shell reads a fresh agent makes before it answers: listing its folder. Nothing that changes the machine. */
 /** Screen text without terminal escapes: a cursor-forward gap becomes a space, colour codes go. */
@@ -89,14 +91,14 @@ const open = (ctx: StepCtx): Promise<FortisoarSession> => ctx.open(fortisoar, 's
 const termPage = async (ctx: StepCtx) => (await open(ctx)).page;
 
 /** The scan alert's source and target IPs, read from its name ("... from: <src> to: <dst> detected"). */
-interface ScanAlert { id: string; name: string; source: string }
+interface ScanAlert { id: string; name: string; source: string; modifyDate: number }
 
 /** The scan alerts on the box, newest first, read through the toolkit (not the card). */
 function scanAlerts(): ScanAlert[] {
   const query = () => toolkit('query_records', {
     module: 'alerts',
-    filters: [{ field: 'name', operator: 'like', value: '%port scanning%' }],
-    fields: ['uuid', 'name', 'sourceIp'],
+    filters: [{ field: 'name', operator: 'like', value: '%Port.Scanning%' }],
+    fields: ['uuid', 'name', 'sourceIp', 'modifyDate'],
     sort: [{ field: 'createDate', direction: 'DESC' }],
     limit: 10,
   });
@@ -107,7 +109,7 @@ function scanAlerts(): ScanAlert[] {
   for (const v of (out?.members ?? []) as any[]) {
     if (typeof v.name !== 'string' || !SCAN_ALERT.test(v.name)) continue;
     const source = (typeof v.sourceIp === 'string' && v.sourceIp) || /from:\s*(\d+\.\d+\.\d+\.\d+)/.exec(v.name)?.[1];
-    if (source) found.push({ id: String(v.uuid ?? ''), name: v.name, source });
+    if (source) found.push({ id: String(v.uuid ?? ''), name: v.name, source, modifyDate: Number(v.modifyDate ?? 0) });
   }
   return found;
 }
@@ -303,7 +305,8 @@ function arrangeBlock(source: string): void {
 export default chapter('12-fabric-integrations', {
   devices: ['soar', 'laptop'],
   // An agent turn is given 10 minutes (turn()); a step's budget must outlast it, or a slow but healthy turn is cut off.
-  stepTimeoutMs: 12 * 60 * 1000,
+  // 26 minutes: the fire step waits up to 14 for the FortiAnalyzer window, then up to 8 for the five-minute ingest.
+  stepTimeoutMs: 26 * 60 * 1000,
   policy: fortisoarPolicy,
   steps: {
     'ch11-01-fire-port-scan': async (ctx) => {
@@ -311,10 +314,15 @@ export default chapter('12-fabric-integrations', {
         skipStep('ch11-01-fire-port-scan', 'set DOCUBOT_REDTEAM_URL, DOCUBOT_REDTEAM_USER and DOCUBOT_REDTEAM_PASS (labconfig.local.yaml)');
         return;
       }
+      // The IPS event for the scan stays open on the FortiAnalyzer and every fire is added to it, so a fire updates the same
+      // SOAR alert (same uuid) rather than adding one. The check therefore reads the alert's modifyDate: it must move after this
+      // fire. An alert from an earlier run proves nothing, so the baseline is taken before the fire.
+      const before = new Map(scanAlerts().map((a) => [a.id, a.modifyDate] as const));
       const rc = await fireFromDashboard(ctx);
       expect(rc, 'the dashboard shows the scan run finished with rc=0').toBe(0);
       // Ingestion runs on a five-minute schedule: poll the alert itself, not a banner.
-      await pollUntil('the port-scan alert is ingested', async () => scanAlerts().length > 0, { timeoutMs: 8 * 60_000, intervalMs: 15_000 });
+      await pollUntil('the port-scan alert of this fire is ingested (modifyDate moved)', async () => scanAlerts().some((a) =>
+        !before.has(a.id) || a.modifyDate > (before.get(a.id) ?? 0)), { timeoutMs: 8 * 60_000, intervalMs: 15_000 });
     },
 
     'ch11-01-alert-in-fortisoar': async (ctx) => {
