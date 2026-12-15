@@ -30,8 +30,9 @@
       <link href="{{ .RelPermalink }}" rel="stylesheet" />
     </noscript>
     {{- end }}
-    {{- with partial "asset.gotmpl" "/css/theme.css" }}
-    <link href="{{ .RelPermalink }}" rel="stylesheet" />
+    {{- with (partialCached "_relearn/themeVariants.gotmpl" site.Home).css }}
+    <link href="{{ .theme }}" rel="stylesheet" />
+    <link href="{{ index . "format-html" }}" rel="stylesheet" />
     {{- end }}
     {{- with partial "asset.gotmpl" "/js/mermaid/mermaid.min.js" }}
     <script src="{{ .RelPermalink }}" defer=""></script>
