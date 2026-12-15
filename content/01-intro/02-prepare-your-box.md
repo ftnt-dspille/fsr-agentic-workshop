@@ -13,7 +13,7 @@ The labs work on settings and alerts that you do not build yourself. A script pu
    git clone https://github.com/ftnt-dspille/fsr-agentic-workshop.git
    cd fsr-agentic-workshop
    python3 -m venv .venv && source .venv/bin/activate
-   pip install "fsr-agentic-toolkit==0.4.32" "pyfsr>=0.38.9"
+   pip install "fsr-agentic-toolkit==0.4.41" "pyfsr>=0.38.12"
    ```
 
 2. Register your box with pyfsr. It asks for the URL and how you sign in, checks that the login works, and only then saves it under the name `lab`:

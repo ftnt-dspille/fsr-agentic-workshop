@@ -16,7 +16,7 @@ You need Python 3.11 or later. If you did chapter 1 on this machine, the toolkit
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install "fsr-agentic-toolkit==0.4.32" "pyfsr>=0.38.9"
+pip install "fsr-agentic-toolkit==0.4.41" "pyfsr>=0.38.12"
 ```
 
 ## 2. Check the box registration
