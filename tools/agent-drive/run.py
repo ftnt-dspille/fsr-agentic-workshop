@@ -212,6 +212,7 @@ def chapter_pages() -> list[Path]:
     pages = []
     for d in sorted(d for d in CONTENT.iterdir() if d.is_dir()):
         pages.extend(sorted(p for p in d.glob("*.md") if p.name != "_index.md"))
+        pages.extend(sorted(d.glob("*/index.md")))  # page bundles: <chapter>/<page>/index.md
     return pages
 
 
@@ -219,7 +220,8 @@ def all_prompts() -> list[Prompt]:
     out = []
     for page in chapter_pages():
         for n, text in enumerate(prompts_in(page), 1):
-            out.append(Prompt(f"{page.parent.name}/{page.stem}#{n}", page, text))
+            chap, stem = (page.parent.parent.name, page.parent.name) if page.name == "index.md" else (page.parent.name, page.stem)
+            out.append(Prompt(f"{chap}/{stem}#{n}", page, text))
     return out
 
 
@@ -305,7 +307,7 @@ def select(prompts: list[Prompt], results: list[dict], box: str, *, model: str =
             if p.pid == prompt_id:
                 out.append(Choice(p, True, "named with PROMPT"))
             continue
-        if chapter and p.page.parent.name != chapter:
+        if chapter and (p.page.parent.parent.name if p.page.name == "index.md" else p.page.parent.name) != chapter:
             continue
         if force:
             out.append(Choice(p, True, "FORCE=1"))

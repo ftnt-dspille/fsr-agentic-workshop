@@ -83,6 +83,10 @@ Click the **Invoke AI Agent** step to see its output. The agent's answer and its
 - The Decision step takes the branch that matches the confidence value.
 - The connection uses a user login.
 
+If you get stuck, download the finished playbook export and compare it with yours. The JSON file imports into FortiSOAR:
+
+{{% resources style="blue" title="Download me" pattern="invoke_hello_agent.json" /%}}
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |

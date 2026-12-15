@@ -28,7 +28,7 @@ playbooks:
             when: "{{ vars.steps.Invoke_AI_Agent.data.confidence == 'high' }}"
             next: Auto Close
           - display: Low confidence
-            when: "{{ vars.steps.Invoke_AI_Agent.data.confidence != 'high' }}"
+            default: true
             next: Needs Review
       - name: Auto Close
         type: update_record

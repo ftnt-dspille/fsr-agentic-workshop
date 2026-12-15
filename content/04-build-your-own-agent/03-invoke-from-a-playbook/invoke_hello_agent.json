@@ -1,0 +1,260 @@
+{
+  "type": "workflow_collections",
+  "macros": [],
+  "exported_tags": [],
+  "data": [
+    {
+      "@type": "WorkflowCollection",
+      "name": "SOC Automation",
+      "description": "",
+      "visible": true,
+      "image": null,
+      "uuid": "77be943a-b522-5351-886e-e44e1ac3c5f6",
+      "recordTags": [],
+      "workflows": [
+        {
+          "@type": "Workflow",
+          "name": "Invoke Hello Agent",
+          "aliasName": null,
+          "tag": "",
+          "recordTags": [],
+          "description": "",
+          "isActive": true,
+          "debug": false,
+          "singleRecordExecution": false,
+          "remoteExecutableFlag": 0,
+          "parameters": [],
+          "synchronous": false,
+          "lastModifyDate": 1797337888,
+          "collection": "/api/3/workflow_collections/77be943a-b522-5351-886e-e44e1ac3c5f6",
+          "versions": [],
+          "triggerStep": "/api/3/workflow_steps/ce907acb-1747-59cc-9789-76732435b067",
+          "steps": [
+            {
+              "@type": "WorkflowStep",
+              "name": "On Alert Created",
+              "description": null,
+              "arguments": {
+                "resource": "alerts",
+                "resources": [
+                  "alerts"
+                ],
+                "step_variables": {
+                  "input": {
+                    "records": [
+                      "{{vars.input.records[0]}}"
+                    ]
+                  }
+                },
+                "triggerOnSource": true,
+                "triggerOnReplicate": false,
+                "__triggerLimit": true,
+                "fieldbasedtrigger": {
+                  "sort": [],
+                  "limit": 30,
+                  "logic": "AND",
+                  "filters": [
+                    {
+                      "type": "primitive",
+                      "field": "name",
+                      "value": "Hello agent%",
+                      "operator": "like",
+                      "_operator": "like"
+                    }
+                  ]
+                }
+              },
+              "status": null,
+              "top": "120",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/ea155646-3821-4542-9702-b246da430a8d",
+              "group": null,
+              "uuid": "ce907acb-1747-59cc-9789-76732435b067"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Invoke AI Agent",
+              "description": null,
+              "arguments": {
+                "connector": "remote-fortisoar",
+                "operation": "invoke_agent",
+                "params": {
+                  "agent_name": "workshop_hello_agent",
+                  "body": {
+                    "entity": "host-01.example.com"
+                  }
+                },
+                "version": "2.1.0",
+                "name": "FortiSOAR",
+                "operationTitle": "Invoke AI Agent",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "250",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "efc45767-718c-585e-af49-e297dcd9c8b2"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Confidence Check",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "High confidence",
+                    "condition": "{{ vars.steps.Invoke_AI_Agent.data.confidence == 'high' }}",
+                    "step_iri": "/api/3/workflow_steps/162e6c0e-1559-5f4f-bccf-6b6b43d1e216",
+                    "step_name": "Auto Close"
+                  },
+                  {
+                    "option": "Low confidence",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/01277310-4dd1-5b5e-8a18-d789a7aeff6e",
+                    "step_name": "Needs Review"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "380",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "852300ec-d623-558d-9155-364297745005"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Auto Close",
+              "description": null,
+              "arguments": {
+                "resource": {
+                  "description": "{{ vars.input.records[0].description | default('', true) }} Hello agent: high confidence"
+                },
+                "collectionType": "/api/3/alerts",
+                "collection": "{{ vars.input.records[0]['@id'] }}"
+              },
+              "status": null,
+              "top": "510",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/b593663d-7d13-40ce-a3a3-96dece928722",
+              "group": null,
+              "uuid": "162e6c0e-1559-5f4f-bccf-6b6b43d1e216"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Needs Review",
+              "description": null,
+              "arguments": {
+                "resource": {
+                  "description": "{{ vars.input.records[0].description | default('', true) }} Hello agent: needs review"
+                },
+                "collectionType": "/api/3/alerts",
+                "collection": "{{ vars.input.records[0]['@id'] }}"
+              },
+              "status": null,
+              "top": "510",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/b593663d-7d13-40ce-a3a3-96dece928722",
+              "group": null,
+              "uuid": "01277310-4dd1-5b5e-8a18-d789a7aeff6e"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Done",
+              "description": null,
+              "arguments": {
+                "connector": "cyops_utilities",
+                "operation": "no_op",
+                "config": "",
+                "params": {},
+                "version": "3.7.2",
+                "name": "Utilities",
+                "operationTitle": "Utils: No Operation",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "640",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "741fc768-4c09-5fdb-b1fa-3aa5c27e3d7c"
+            }
+          ],
+          "routes": [
+            {
+              "@type": "WorkflowRoute",
+              "name": "On Alert Created -> Invoke AI Agent",
+              "targetStep": "/api/3/workflow_steps/efc45767-718c-585e-af49-e297dcd9c8b2",
+              "sourceStep": "/api/3/workflow_steps/ce907acb-1747-59cc-9789-76732435b067",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "52ef2c98-3feb-592d-a89b-af5075fb8b0a"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Invoke AI Agent -> Confidence Check",
+              "targetStep": "/api/3/workflow_steps/852300ec-d623-558d-9155-364297745005",
+              "sourceStep": "/api/3/workflow_steps/efc45767-718c-585e-af49-e297dcd9c8b2",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "b583bcea-eb3d-594e-8978-a049f2422c4b"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Confidence Check -> Auto Close",
+              "targetStep": "/api/3/workflow_steps/162e6c0e-1559-5f4f-bccf-6b6b43d1e216",
+              "sourceStep": "/api/3/workflow_steps/852300ec-d623-558d-9155-364297745005",
+              "label": "High confidence",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e46db451-5786-5513-8349-e278385f03b9"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Confidence Check -> Needs Review",
+              "targetStep": "/api/3/workflow_steps/01277310-4dd1-5b5e-8a18-d789a7aeff6e",
+              "sourceStep": "/api/3/workflow_steps/852300ec-d623-558d-9155-364297745005",
+              "label": "Low confidence",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "0da450e4-cb16-58e5-9299-42510e1323b1"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Auto Close -> Done",
+              "targetStep": "/api/3/workflow_steps/741fc768-4c09-5fdb-b1fa-3aa5c27e3d7c",
+              "sourceStep": "/api/3/workflow_steps/162e6c0e-1559-5f4f-bccf-6b6b43d1e216",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "1f25adb4-9739-5653-b981-0cb0417391ee"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Needs Review -> Done",
+              "targetStep": "/api/3/workflow_steps/741fc768-4c09-5fdb-b1fa-3aa5c27e3d7c",
+              "sourceStep": "/api/3/workflow_steps/01277310-4dd1-5b5e-8a18-d789a7aeff6e",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "81d9ab91-3a7e-50b2-9f73-8fe02cfbac14"
+            }
+          ],
+          "groups": [],
+          "priority": "/api/3/picklists/9e8d41e4-8ada-4a2c-bd02-07f62c6d0a00",
+          "playbookOrigin": null,
+          "isEditable": true,
+          "uuid": "a5a48e49-d16f-56d9-921f-6e90a9752c2d",
+          "owners": [],
+          "isPrivate": false
+        }
+      ]
+    }
+  ]
+}

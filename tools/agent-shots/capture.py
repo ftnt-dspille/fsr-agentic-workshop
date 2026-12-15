@@ -43,6 +43,7 @@ def pages() -> list[Path]:
     out = []
     for d in sorted(p for p in CONTENT.iterdir() if p.is_dir()):
         out.extend(sorted(p for p in d.glob("*.md") if p.name != "_index.md"))
+        out.extend(sorted(d.glob("*/index.md")))  # page bundles: <chapter>/<page>/index.md
     return out
 
 def prompts_in(page: Path) -> list[str]:
@@ -58,8 +59,9 @@ def shots() -> list[dict]:
     for page in pages():
         ps = prompts_in(page)
         for n in range(1, len(ps) + 1):
-            pid = f"{page.parent.name}/{page.stem}#{n}"
-            name = SHOT_NAME.get(pid) or f"agent-run-{page.stem}-{n}.png"
+            chap, stem = (page.parent.parent.name, page.parent.name) if page.name == "index.md" else (page.parent.name, page.stem)
+            pid = f"{chap}/{stem}#{n}"
+            name = SHOT_NAME.get(pid) or f"agent-run-{stem}-{n}.png"
             out.append({"pid": pid, "prompts": ps[:n], "out": page.parent / name})
     return out
 
