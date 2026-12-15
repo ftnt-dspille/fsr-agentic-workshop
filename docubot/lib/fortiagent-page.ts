@@ -128,6 +128,14 @@ export function prepareFortiagent(log: (m: string) => void): string {
     while (!engineHealthy(runtime) && Date.now() < until) spawnSync('sleep', ['2']); // deliberate: poll the engine's health
     expect(engineHealthy(runtime), 'FortiAgent engine did not answer within 120 s of launching the app').toBe(true);
   });
+  // A pending skill proposal whose only findings are quality advice (wording) is acknowledged before the install, so the
+  // install is not refused by it. Any other finding stops the run here with the kit's message (the kit changes nothing then).
+  const kit = process.env.DOCUBOT_KIT ?? path.join(os.homedir(), 'PycharmProjects', 'TEC', 'docubot');
+  phase(log, 'skill proposals', 30_000, () => {
+    const ack = spawnSync(path.join(kit, 'node_modules', '.bin', 'tsx'), [path.join(kit, 'tools', 'skill-ack-quality.mts')], { encoding: 'utf8', timeout: 60_000 });
+    for (const l of `${ack.stdout}`.split('\n').filter(Boolean)) log(`preflight: ${l}`);
+    expect(ack.status, `skill-ack-quality: ${ack.stderr || ack.stdout}`.trim()).toBe(0);
+  });
   const scrubbed = phase(log, 'memory scrub', 10_000, () => scrubFortiagentMemory(runtime));
   if (scrubbed) log(`preflight: removed ${scrubbed} FortiAgent memory entr${scrubbed === 1 ? 'y' : 'ies'} naming a host, lab address or e-mail`);
   // Idempotent: a skill already filed by this toolkit version costs one read (0.1 s live); a full install is about 5 s.
