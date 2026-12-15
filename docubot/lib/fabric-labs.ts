@@ -41,8 +41,11 @@ import json, os, sys
 from pyfsr import FortiSOAR
 c = FortiSOAR.from_env_file(os.environ["FSR_ENV_FILE"])
 kind, name = sys.argv[1], sys.argv[2]
-path = {"workflows": "/api/3/workflows", "schedules": "/api/3/schedules"}[kind]
-rows = [r for r in (c.get(path, params={"name": name, "$limit": 20}).get("hydra:member") or []) if r.get("name") == name]
+if kind == "schedules":
+    rows = [s for s in c.schedules.list() if (s.get("name") if hasattr(s, "get") else getattr(s, "name", None)) == name]
+else:
+    path = "/api/3/workflows"
+    rows = [r for r in (c.get(path, params={"name": name, "$limit": 20}).get("hydra:member") or []) if r.get("name") == name]
 print(json.dumps({"left": len(rows)}))
 `;
 

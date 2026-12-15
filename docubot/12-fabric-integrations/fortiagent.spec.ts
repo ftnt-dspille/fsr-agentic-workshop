@@ -33,8 +33,12 @@ const SWEEP_SCHEDULE = 'Agent Lab FAZ Sweep';
 const SWEEP_ALERT_PREFIX = 'Agent Lab Sweep';
 
 const log = stamp('fsa11-fortiagent');
+// The page's prompts for 06 and 07 ask the agent to show the plan and wait for a yes: the student's yes is the next turn in the same chat.
+const YES = 'Yes, go ahead.';
+const YES_SWEEP = 'Yes. Use that sourceId format, publish the playbook and create the schedule. Do not run it.';
 const passes = (check: (a: any) => string | undefined) => (i: Record<string, any>) => check(i) === undefined;
-const fazRead = (i: Record<string, any>) => i.connector === 'fortinet-fortianalyzer' && i.config === 'faz-branch' && /^start_and_fetch|^get_|^list_/.test(String(i.operation ?? ''));
+// FortiAnalyzer log search (start, then fetch the result by task id) and the get/list reads: no change on the FortiAnalyzer.
+const fazRead = (i: Record<string, any>) => i.connector === 'fortinet-fortianalyzer' && i.config === 'faz-branch' && /^(start_and_fetch|start_log_search_request|fetch_log_search_result_by_task_id|get_|list_)/.test(String(i.operation ?? ''));
 const gateRead = (i: Record<string, any>) => i.connector === 'fortigatev2' && i.config === GATE_CONFIG && /^get_/.test(String(i.operation ?? ''));
 const gateWrite = (ops: RegExp) => (i: Record<string, any>) => i.connector === 'fortigatev2' && i.config === GATE_CONFIG && ops.test(String(i.operation ?? ''));
 const fmgRead = (i: Record<string, any>) => i.connector === 'fortinet-fortimanager-json-rpc' && /^(json_rpc_get|get|list)/.test(String(i.operation ?? ''));
@@ -65,8 +69,13 @@ function arrangeGroupClean(): void {
 }
 // Lab C: the sweep's schedule, playbook and alerts start from none.
 function clearSweep(): void {
+  // Leftovers of an earlier run (the agent's own publish, schedule and alerts) are this chapter's objects by name: claim them first.
+  // The agent's playbook calls a helper playbook named "<sweep> Source": the same name prefix, so both are claimed and removed.
+  claimBox('workflow', SWEEP_PLAYBOOK, { prefix: true });
+  claimBox('schedule', SWEEP_SCHEDULE);
+  claimBox('alert', SWEEP_ALERT_PREFIX, { prefix: true });
   try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE }); } catch { /* absent is the wanted state */ }
-  removeNamed('workflows', SWEEP_PLAYBOOK);
+  ownedDelete('workflow', SWEEP_PLAYBOOK, { prefix: true });
   ownedDelete('alert', SWEEP_ALERT_PREFIX, { prefix: true });
 }
 
@@ -137,6 +146,8 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         ownedDelete('alert', LAB_B_ALERT);
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 1));
+        await turn(allowOnly([READ]));   // the plan: reads only, nothing changes yet
+        await app.send(YES);
         await turn(allowOnly([READ, 
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(LAB_B_ALERT)],
           [/run_connector_operation/, gateWrite(/^(block_ip_new|block_ip|update_address_group)$/)],
@@ -163,8 +174,11 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         arrangeGroupHas();
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 3));
+        await turn(allowOnly([READ]));   // the plan: reads only, nothing changes yet
+        await app.send(YES);
         await turn(allowOnly([READ, 
-          [/run_connector_operation/, gateWrite(/^unblock_ip$/)],
+          // Taking the test address out of the group: unblock it, or remove it as a member of the group (the page's two ways).
+          [/run_connector_operation/, (i) => gateWrite(/^(unblock_ip|update_address_group)$/)(i) && JSON.stringify(i).includes(LAB_B_IP)],
           [/delete_record/, (i) => i.module === 'alerts'],
         ]));
         expect(groupMembers(), `${LAB_B_IP} is still in ${GROUP}: the agent did not unblock it`).not.toContain(LAB_B_IP);
@@ -179,11 +193,15 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         clearSweep();
         await app.newChat();
         await app.send(promptFor(CHAPTER, P07, 1));
+        await turn(allowOnly([READ, [/run_connector_operation/, fazRead]]));   // the plan: the steps, no publish or schedule yet
+        await app.send(YES_SWEEP);
         await turn(allowOnly([READ, 
           [/publish_playbook/, passes(yamlNames(SWEEP_PLAYBOOK))],
           [/schedule_playbook/, (i) => String(i.playbook ?? '') === SWEEP_PLAYBOOK],
           [/run_connector_operation/, fazRead],
         ]));
+        expect(namedLeft('workflows', SWEEP_PLAYBOOK), 'the sweep playbook was not published').toBeGreaterThan(0);
+        expect(namedLeft('schedules', SWEEP_SCHEDULE), 'the sweep schedule was not created').toBeGreaterThan(0);
         expect(alertsWithPrefix(SWEEP_ALERT_PREFIX).length, 'the build raised an alert before the runs').toBe(0);
         await shot(app, 'fsa11-07-sweep-fortiagent');
       });
