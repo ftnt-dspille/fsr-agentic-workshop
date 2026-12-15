@@ -10,31 +10,32 @@
     <!-- file name of the generated whole-document PDF (used by scripts/make-pdf.sh) -->
     <meta name="pdf-file" content="{{ $pdfName }}" />
 
+    {{- with partial "asset.gotmpl" "/fonts/fontawesome/css/all.min.css" }}
     <link
-      href="{{ "/fonts/fontawesome/css/fontawesome-all.min.css" | relURL }}"
+      href="{{ .RelPermalink }}"
       rel="stylesheet"
       media="print"
       onload="this.media='all';this.onload=null;" />
     <noscript>
-      <link
-        href="{{ "/fonts/fontawesome/css/fontawesome-all.min.css" | relURL }}"
-        rel="stylesheet" />
+      <link href="{{ .RelPermalink }}" rel="stylesheet" />
     </noscript>
+    {{- end }}
+    {{- with partial "asset.gotmpl" "/css/auto-complete/auto-complete.css" }}
     <link
-      href="{{ "/css/auto-complete/auto-complete.min.css" | relURL }}"
+      href="{{ .RelPermalink }}"
       rel="stylesheet"
       media="print"
       onload="this.media='all';this.onload=null;" />
     <noscript>
-      <link
-        href="{{ "/css/auto-complete/auto-complete.min.css" | relURL }}"
-        rel="stylesheet" />
+      <link href="{{ .RelPermalink }}" rel="stylesheet" />
     </noscript>
-    <link
-      href="{{ "/css/perfect-scrollbar/perfect-scrollbar.min.css" | relURL }}"
-      rel="stylesheet" />
-    <link href="{{ "/css/theme.min.css" | relURL }}" rel="stylesheet" />
-    <script src="{{ "/js/mermaid/mermaid.min.js" | relURL }}" defer=""></script>
+    {{- end }}
+    {{- with partial "asset.gotmpl" "/css/theme.css" }}
+    <link href="{{ .RelPermalink }}" rel="stylesheet" />
+    {{- end }}
+    {{- with partial "asset.gotmpl" "/js/mermaid/mermaid.min.js" }}
+    <script src="{{ .RelPermalink }}" defer=""></script>
+    {{- end }}
     <style>
       /* override the default flex layout */
       body {
