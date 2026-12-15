@@ -9,7 +9,7 @@ import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, enterPictureSpace } from '../lib/fortiagent-page';
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, namedLeft, removeNamed } from '../lib/fabric-labs';
-import { ownedDelete } from '../lib/owned';
+import { claimBox, ownedDelete } from '../lib/owned';
 import { yamlNames } from '../lib/fsr-lab';
 
 const CHAPTER = '12-fabric-integrations';
@@ -98,6 +98,9 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
 
       // Lab A (page 05): build the enrichment playbook and the test alert; the run comments on the alert.
       if (shouldRunStep('fsa11-05-enrich-fortiagent')) await test.step('fsa11-05-enrich-fortiagent', async () => {
+        // Leftovers of an earlier run (the agent's own publish and test alert) are this chapter's objects by name: claim them first.
+        claimBox('workflow', FAZ_PLAYBOOK);
+        claimBox('alert', FAZ_ALERT_PREFIX, { prefix: true });
         removeNamed('workflows', FAZ_PLAYBOOK);
         ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
         await app.newChat();
@@ -118,6 +121,9 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await turn(allowOnly([READ, 
           [/delete_record/, (i) => ['alerts', 'workflows'].includes(String(i.module))],
         ]));
+        // Leftovers of an earlier run (the agent's own publish and test alert) are this chapter's objects by name: claim them first.
+        claimBox('workflow', FAZ_PLAYBOOK);
+        claimBox('alert', FAZ_ALERT_PREFIX, { prefix: true });
         removeNamed('workflows', FAZ_PLAYBOOK);
         ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
         expect(namedLeft('workflows', FAZ_PLAYBOOK), 'the enrichment playbook is still on the box').toBe(0);

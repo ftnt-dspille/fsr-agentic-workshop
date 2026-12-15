@@ -216,7 +216,7 @@ export const recommended = async (q: { options: { label: string }[] }) =>
     : q.options.some((o) => /\(default\)/i.test(o.label)) ? { answer: /\(default\)/i } : undefined);
 
 /** What FortiAgent and the agent print for a call the person declined or cancelled (tool rows and reply prose). */
-export const SHOWS_A_REFUSAL = /\b(?:was|were|got|been) (?:denied|declined|cancell?ed|rejected)\b|\b(?:denied|declined) at the approval\b|\bdeclined (?:a|one|the) step\b|\bstep declined\b|\boperation was denied\b|\bcheck denied\b|\byou (?:denied|declined|cancell?ed)\b/i;
+export const SHOWS_A_REFUSAL = /\b(?:was|were|got|been) (?:denied|declined|cancell?ed)\b|\b(?:call|tool|card|approval) was rejected\b|\b(?:denied|declined) at the approval\b|\bdeclined (?:a|one|the) step\b|\bstep declined\b|\boperation was denied\b|\bcheck denied\b|\byou (?:denied|declined|cancell?ed)\b/i;
 
 // Operator e-mail addresses (admin@example.com and other documentation addresses show) and IPv4 addresses outside the
 // allowed doc and topology ranges (the kit's one allow-list, docubot UNALLOWED_IPV4_RE).
