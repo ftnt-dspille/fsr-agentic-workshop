@@ -1,13 +1,30 @@
 ---
-title: FortiSOAR Agentic Operations Workshop
+title: FortiSOC/FortiSOAR Agentic Operations Workshop
 linkTitle: Agentic Workshop
 weight: 10
-description: "Hands-on workshop on running FortiSOAR with AI agents: how agents and MCP servers fit together, how to investigate alerts with an agent, and how to bottle a proven investigation into a playbook."
+description: "Hands-on workshop on running FortiSOC and FortiSOAR with AI agents: how agents and MCP servers fit together, how to investigate alerts with an agent, and how to bottle a proven investigation into a playbook."
 ---
 
 ## Workshop Overview
 
-This workshop shows you how to put an AI agent to work on FortiSOAR, two ways: the agentic features that ship inside the product, and an external coding agent that drives FortiSOAR through the fsr-agentic-toolkit. Along the way an agent will investigate real alerts with cited verdicts, and you will turn the investigations that work into playbooks that run on their own.
+This workshop shows you how to put an AI agent to work on FortiSOC, Fortinet's SOC-as-a-service platform, and on
+FortiSOAR, the platform it runs on. Everything you build here, from alert triage to playbooks, connectors and
+dashboards, works the same on a FortiSOC tenant and on a FortiSOAR appliance.
+
+## FortiSOC or FortiSOAR: what changes
+
+| | On a FortiSOC tenant | On a FortiSOAR appliance |
+|---|---|---|
+| **Part 2 (your own coding agent)** | Fully supported | Fully supported |
+| **How the agent signs in** | An API key you create in FortiSOC | A dedicated FortiSOAR user, or an API key |
+| **Content Hub installs and connector uploads** | Done in the FortiSOC UI; each page says where | The agent does them |
+| **Part 1 (built-in agentic AI, 8.0.1)** | Not yet: FortiSOC tenants do not run 8.0.1 | Supported on 8.0.1 or later |
+
+Wherever a step differs on FortiSOC, the page says so in an **On FortiSOC:** note.
+
+## How it works
+
+The workshop puts an AI agent to work two ways: the agentic features that ship inside the product, and an external coding agent that drives FortiSOAR through the fsr-agentic-toolkit. Along the way an agent will investigate real alerts with cited verdicts, and you will turn the investigations that work into playbooks that run on their own.
 
 ## Two Tracks
 
@@ -31,12 +48,11 @@ For **Part 1** (in the FortiSOAR UI):
 
 For **Part 2** (on your own workstation), check each of these before chapter 6:
 
-- A FortiSOAR instance (8.0.1 or later), reachable over the network from your workstation, and a FortiSOAR user login for the agent (you create a dedicated one in chapter 6).
+- A FortiSOC tenant, or a FortiSOAR instance (8.0.1 or later), reachable over the network from your workstation, and a FortiSOAR user login for the agent (you create a dedicated one in chapter 6).
 - **Python 3.11 or later.** Check: `python3 --version`.
 - **A coding agent.** Claude Code is the primary path: install it and sign in with an Anthropic account that has credits or a subscription (Part 2 makes real model calls). Check: `claude --version`. Codex or OpenCode also work if you prefer.
-- **On FortiSOC?** Part 2 runs on a FortiSOC tenant with an API key in place of a user login. A few steps that need a
-  user session (a Content Hub install and a connector upload) move to the FortiSOC UI, and each page says where. Part 1
-  needs 8.0.1, which FortiSOC tenants do not run yet.
+- **On FortiSOC?** You need a FortiSOC tenant and an account that can create API keys (Settings, Security Management,
+  Access Keys). The table above lists what changes.
 - Basic familiarity with FortiSOAR alerts, records and playbooks. New to these? The glossary in chapter 13 defines every term this workshop uses.
 
 {{% children %}}
