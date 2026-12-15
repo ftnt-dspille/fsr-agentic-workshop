@@ -319,6 +319,44 @@ def ensure_alert_severity(c, st) -> None:
     log(f"ingest severity filter {'set' if ok else 'NOT set'} to '{wanted}' (was '{previous}')")
 
 
+def ensure_alert_state_kept(c) -> None:
+    """Stop the FortiAnalyzer alert upsert from resetting an alert's state to New on every re-pull, read-compare-write.
+
+    The ingest's ">> FortiAnalyzer > Related Assets for Event > Create" playbook creates the alert with ``__replace``, and its
+    Create Record step writes ``state`` = New. Every five-minute pull that touches an open event rewrites the alert, so an
+    alert the on-create extraction already moved to "Indicator Extracted" falls back to New, and the record shows the
+    "Please wait while Indicators are being extracted" loader for ever (extraction runs on create only). This drops the
+    ``state`` field from that step's resource. Content bug: fortisoar/bugs/ (fortianalyzer-ingest-state-reset).
+    Revert: re-add ``state`` with the New picklist id a1bac09b-1441-45aa-ad1b-c88744e48e72.
+    """
+    target = ">> FortiAnalyzer > Related Assets for Event > Create"
+    found = None
+    for w in c.playbooks.list(limit=5000):
+        if str(w.get("name") or "") == target:
+            found = w
+            break
+    if not found:
+        log("alert-create playbook not found -- state reset not patched")
+        return
+    wf = c.playbooks.get_definition(found.get("uuid")).to_dict()
+    changed = False
+    for step in wf.get("steps") or []:
+        if step.get("name") != "Create Record":
+            continue
+        args = dict(step.get("arguments") or {})
+        resource = dict(args.get("resource") or {})
+        if "state" in resource:
+            resource.pop("state")
+            args["resource"] = resource
+            step["arguments"] = args
+            changed = True
+    if not changed:
+        log("alert-create playbook already keeps the alert state")
+        return
+    c.playbooks.upsert_playbooks([wf])
+    log("alert-create playbook: state dropped from the Create Record step (an update keeps the state)")
+
+
 def main() -> int:
     cfg_name = os.environ.get("FAZ_BRANCH_CONFIG", "faz-branch")
     adom = os.environ.get("FAZ_BRANCH_ADOM", "branch")
@@ -381,6 +419,7 @@ def main() -> int:
 
     st = c.connectors.ingestion_status(CONNECTOR, config=cfg_name, live_schedule=True)
     ensure_alert_severity(c, st)
+    ensure_alert_state_kept(c)
     ok = bool(getattr(st, "schedule_id", None)) and bool(getattr(st, "schedule_enabled", True))
     log(f"{'OK' if ok else 'FAILED'}: ingestion schedule for '{cfg_name}' is "
         f"{'enabled' if ok else 'missing or disabled'} ({getattr(st, 'schedule_name', None) or 'n/a'})")
