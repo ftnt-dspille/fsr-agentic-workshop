@@ -21,7 +21,7 @@
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 12-fabric-integrations
 import { request, test, chromium } from '@playwright/test';
 import { chapter, env, expect, pollUntil, promptFor, skipStep, type StepCtx } from 'docubot';
-import { findAlert, fortisoar, fortisoarPolicy, labSeed, openRecord, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
+import { findAlert, fortisoar, fortisoarPolicy, labSeed, openRecord, toolkit, waitForRecordPicklist, type FortisoarSession } from 'docubot/products/fortisoar';
 import { agentScreen, agentTurn } from '../lib/agentlab';
 import { approvedTurnOnce, type Allowed } from '../lib/approve';
 import { FELL_BACK_TO_HANDS, alertNamed, laptopAgent, yamlNames } from '../lib/fsr-lab';
@@ -330,6 +330,9 @@ export default chapter('12-fabric-integrations', {
       const alert = await findAlert(soar.page, SCAN_ALERT, { search: 'Internal' });
       expect(alert, 'the port-scan alert is in the FortiSOAR alerts list').toBeTruthy();
       await openRecord(soar.page, 'alerts', alert!.id, { tab: 'Alert Details' });
+      // A new or updated alert shows "Please wait while Indicators are being extracted" until its extraction playbook sets
+      // the state to Indicator Extracted: wait for that before the picture (the kit's waitForIndicatorsExtracted).
+      await waitForRecordPicklist(soar.page, 'alerts', alert!.id, 'state', ['Indicator Extracted', 'Indicators Extracted', 'Similar Alerts Correlated']);
       await soar.shot('ch11-01-alert-in-fortisoar', { expect: SCAN_ALERT });
       await soar.reloadAppRoot();
     },
