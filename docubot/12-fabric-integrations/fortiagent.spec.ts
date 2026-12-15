@@ -74,9 +74,27 @@ function clearSweep(): void {
   claimBox('workflow', SWEEP_PLAYBOOK, { prefix: true });
   claimBox('schedule', SWEEP_SCHEDULE);
   claimBox('alert', SWEEP_ALERT_PREFIX, { prefix: true });
+  // The agent may file the sweep playbook in a collection it makes with the same name (it is this chapter's object: claimed here).
+  claimBox('collection', SWEEP_PLAYBOOK);
   try { toolkit('delete_schedule', { name: SWEEP_SCHEDULE }); } catch { /* absent is the wanted state */ }
   ownedDelete('workflow', SWEEP_PLAYBOOK, { prefix: true });
   ownedDelete('alert', SWEEP_ALERT_PREFIX, { prefix: true });
+  ownedDelete('collection', SWEEP_PLAYBOOK);
+}
+
+// The ids of the sweep's own collection on the box (read only), so the teardown may delete that one collection and no other.
+function sweepCollectionIds(): string[] {
+  const out = toolkit('find_records', { module: 'workflow_collections', where: `name="${SWEEP_PLAYBOOK}"`, limit: 10 });
+  const ids: string[] = [];
+  const walk = (v: any) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') {
+      if (typeof v.uuid === 'string' && v.name === SWEEP_PLAYBOOK) ids.push(v.uuid);
+      else Object.values(v).forEach(walk);
+    }
+  };
+  walk(out);
+  return ids;
 }
 
 // FortiSOAR read tools (list, describe, get, search, find, verify, survey, lookup, compile) run without a card: they never change a record.
@@ -225,9 +243,12 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa11-07-teardown-fortiagent')) await test.step('fsa11-07-teardown-fortiagent', async () => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, P07, 3));
+        claimBox('collection', SWEEP_PLAYBOOK);   // the sweep's own collection by name (a run that skipped the build claims it here)
+        const collections = sweepCollectionIds();   // the teardown may remove this one collection and no other
         await turn(allowOnly([READ, 
           [/delete_schedule/, (i) => String(i.name ?? '').startsWith(SWEEP_SCHEDULE)],
           [/delete_record/, (i) => ['workflows', 'alerts'].includes(String(i.module))],
+          [/delete_record/, (i) => i.module === 'workflow_collections' && collections.includes(String(i.ref ?? ''))],
         ]));
         clearSweep();
         expect(alertsWithPrefix(SWEEP_ALERT_PREFIX).length, 'sweep alerts are still on the box').toBe(0);
