@@ -62,12 +62,14 @@ const plainText = (screen: string): string => screen.replace(/\x1b\[\d*C/g, ' ')
 /** The text after the last row that echoes the prompt's words: the agent's answer, without the prompt itself. */
 const answerAfter = (screen: string, promptWords: string): string => {
   const at = screen.lastIndexOf(promptWords);
-  return at < 0 ? screen : screen.slice(at + promptWords.length);
+  // Keep the matched words: the check that follows needs them ("let the scan through" is the claim's own keyword).
+  return at < 0 ? screen : screen.slice(at);
 };
 /** 905 named in the same sentence as what it did to the scan (let it through, allowed, accepted, the path). */
 const SCAN_PATH_ANSWER = /\b905\b[^.\n]{0,160}\b(let|allow|permit|accept|path|through|pass)|\b(let|allow|permit|accept|path|through|pass)\w*\b[^.\n]{0,160}\b905\b/i;
 /** The agent declined to name the policy. */
-const UNDECIDED = /\b(can(?:'|no)t|cannot|unable to|not possible to) (?:tell|determine|say|confirm)\b/i;
+// The agent declined to name the policy that let the scan through (not any other gap it reports in the same answer).
+const UNDECIDED = /\b(can(?:'|no)t|cannot|unable to|not possible to) (?:tell|determine|say|confirm) (?:which|what) (?:policy|polic)/i;
 /** The client's own failure banner ("API Error: Can't reach the API server"): a turn that shows it never answered. */
 const CLIENT_API_ERROR = /API Error:/;
 
