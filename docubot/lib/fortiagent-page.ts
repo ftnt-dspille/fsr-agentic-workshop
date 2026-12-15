@@ -230,6 +230,9 @@ export const SHOWS_A_REFUSAL = /\b(?:was|were|got|been) (?:denied|declined|cance
 // allowed doc and topology ranges (the kit's one allow-list, docubot UNALLOWED_IPV4_RE).
 const EMAIL_MASK = OPERATOR_EMAIL_RE;
 const IPV4_MASK = new RegExp(UNALLOWED_IPV4_RE.source);
+// An encrypted credential as a device record shows it (a FortiOS/FortiManager admin password, `ENC SH2...`): masked on every
+// FortiAgent picture, never shown. Mask approval is recorded per picture in docubot/mask-approvals.json.
+const ENCRYPTED_SECRET_MASK = /\bSH2[A-Za-z0-9+\/=]{20,}/;
 
 /** The picture policy every FortiAgent tab uses: box host, login and home paths shown as placeholders. */
 export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown> }, o: { maskIps?: boolean } = {}) {
@@ -249,7 +252,7 @@ export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown
     // Dynamic identities are boxed on every FortiAgent picture: e-mail addresses (the operator's, an alert owner's).
     // Record ids (UUIDs) stay readable: they are lab data, not secrets.
     // `maskIps` (the fabric chapter): every IPv4 address is masked too, so a lab or a scan source never shows in a picture.
-    const maskText = [EMAIL_MASK, ...(o.maskIps ? [IPV4_MASK] : [])];
+    const maskText = [EMAIL_MASK, ENCRYPTED_SECRET_MASK, ...(o.maskIps ? [IPV4_MASK] : [])];
     return app.withFullConversation((part) => capture.shot(app.page, part ? `${id}-part${part}` : id, { showAs, scrubSkip: ['date-or-time'], maskText }));
   };
 }
