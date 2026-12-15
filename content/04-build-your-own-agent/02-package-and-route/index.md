@@ -9,20 +9,9 @@ On this page you package the example agent, upload it, check that it is active, 
 
 ## 1. Download the example files
 
-Download each file below. Keep the folder layout: put the files in a folder named `workshop_hello_agent`, and put `memory.yaml` in a `config` folder and the two icons in an `images` folder.
+Download the example zip. It already holds the `workshop_hello_agent` folder with `info.json`, `agent.py`, `prompt.yaml`, `__init__.py`, `config/memory.yaml` and the two icons in `images/`. Keep that layout, and zip the folder again only if you change a file:
 
-- [info.json](/examples/workshop_hello_agent/info.json)
-- [agent.py](/examples/workshop_hello_agent/agent.py)
-- [prompt.yaml](/examples/workshop_hello_agent/prompt.yaml)
-- [__init__.py](/examples/workshop_hello_agent/__init__.py)
-- `config/memory.yaml`: [memory.yaml](/examples/workshop_hello_agent/config/memory.yaml)
-- `images/small.png` and `images/large.png`: [small.png](/examples/workshop_hello_agent/images/small.png), [large.png](/examples/workshop_hello_agent/images/large.png)
-
-Then zip the folder. Run this in the folder that contains `workshop_hello_agent`:
-
-```bash
-zip -r workshop_hello_agent.zip workshop_hello_agent
-```
+{{% resources style="blue" title="Download me" pattern="workshop_hello_agent.zip" /%}}
 
 ## 2. Turn on the upload toggle
 

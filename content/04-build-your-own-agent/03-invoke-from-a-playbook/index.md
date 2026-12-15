@@ -13,7 +13,9 @@ The playbook calls the agent with the Remote FortiSOAR connector's **Invoke AI A
 
 The Remote FortiSOAR connector in the Content Hub does not have the **Invoke AI Agent** operation yet. This lab ships a build that does: version 2.1.0, by Mahdi Naili and Priyank Mankad.
 
-1. Download [`remote-fortisoar-2.1.0.tgz`](/examples/connectors/remote-fortisoar-2.1.0.tgz).
+1. Download the connector package:
+
+   {{% resources style="blue" title="Download me" pattern="remote-fortisoar-2.1.0.tgz" /%}}
 2. Open **Content Hub**, then select **Manage**. Click **Upload**, then choose **Upload Connector**, and pick the file.
 
    <!-- step: fsa04-01b-upload-connector-dialog -->
@@ -59,7 +61,6 @@ Build the playbook in the playbook designer. Put it in the **SOC Automation** co
 5. Add a step to each branch. The example uses **Auto Close** on the High confidence branch and **Needs Review** on the Low confidence branch, so the run log shows which branch it took.
 6. Save the playbook. Its status shows **Active**.
 
-If you get stuck, the finished playbook is in [`invoke_hello_agent.yaml`](/examples/playbooks/invoke_hello_agent.yaml).
 
 <!-- capture: fsa04-04-playbook-branch-decision -->
 ![fsa04-04-playbook-branch-decision](fsa04-04-playbook-branch-decision.png?height=600px)

@@ -262,7 +262,7 @@ export default chapter('05-register-mcp-servers', {
     // four curl commands run as a script with the protocol version and the session ID filled in from the first response.
     // The server is stopped afterwards. FSA_LAB_SCRATCH picks the scratch root (default: a temp folder).
     'fsa05-06-handshake': async (ctx) => {
-      const md = pageMd('05-register-mcp-servers', '03-advanced-build-your-own');
+      const md = pageMd('05-register-mcp-servers', '03-advanced-build-your-own/index');
       const serve = bashFence(md, /python3 -m venv/).split('\n');
       const handshake = bashFence(md, /# 1\. initialize/);
       const dir = path.join(env.value('FSA_LAB_SCRATCH', path.join(os.tmpdir(), 'fsa-workshop')), 'weather-lab');
