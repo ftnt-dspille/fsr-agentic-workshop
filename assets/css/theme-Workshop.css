@@ -2,6 +2,9 @@
   /* Workshop */
   --theme-color: var(--fortinet-red);
 }
+#logo img {
+  content: url("/images/white-logo.svg");
+}
 
 /* Explicit-height images (?height=600px): when max-width clamps the width below the
    intrinsic ratio's width, the box no longer matches the ratio — letterbox inside the

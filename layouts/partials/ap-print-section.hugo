@@ -1,5 +1,7 @@
-<h1>{{.Title}}</h1>
+<h1 id="{{ .RelPermalink | strings.TrimSuffix ".html" | anchorize }}">{{.Title}}</h1>
 {{ $modifiedContent :=replace .Content " loading=\"lazy\"" "" }}
+{{ $modifiedContent := partial "ap-print-reanchor.hugo" (dict "content" $modifiedContent "page" .) }}
+{{ $modifiedContent := partial "ap-print-delightbox.hugo" (dict "content" $modifiedContent) }}
 {{ $modifiedContent |safeHTML }}
 <div class="pagebreak"></div>
 {{ range .Pages }}

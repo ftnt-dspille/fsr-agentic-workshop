@@ -1,0 +1,14 @@
+{{ $anchor := .RelPermalink | strings.TrimSuffix ".html" | anchorize }}
+<div class="toc-section">
+  <a href="#{{ $anchor }}">{{ .Title }}</a>
+</div>
+{{ range .Pages }}
+  {{ if eq .Kind "page" }}
+    {{ $anchor := .RelPermalink | strings.TrimSuffix ".html" | anchorize }}
+    <div class="toc-page-item">
+      <a href="#{{ $anchor }}">{{ .Title }}</a>
+    </div>
+  {{ else }}
+    {{ partial "ap-toc.hugo" . }}
+  {{ end }}
+{{ end }}

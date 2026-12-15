@@ -6,27 +6,25 @@ var isPrintPreview = false;
 
 var isRtl = document.querySelector('html').getAttribute('dir') == 'rtl';
 var lang = document.querySelector('html').getAttribute('lang');
-var dir_padding_start = 'padding-left';
-var dir_padding_end = 'padding-right';
 var dir_key_start = 37;
 var dir_key_end = 39;
 var dir_scroll = 1;
 if (isRtl) {
-  dir_padding_start = 'padding-right';
-  dir_padding_end = 'padding-left';
   dir_key_start = 39;
   dir_key_end = 37;
   dir_scroll = -1;
 }
 
 var touchsupport = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || navigator.msMaxTouchPoints > 0;
+var reducedmotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+var hovernone = window.matchMedia('(hover: none)');
 
 var formelements = 'button, datalist, fieldset, input, label, legend, meter, optgroup, option, output, progress, select, textarea';
 
-// PerfectScrollbar
-var psc;
-var psm;
-var pst = new Map();
+// how far a cursor key scrolls one of our scroll containers; the browsers
+// default for this is neither exposed to us nor the same in all of them
+var LINE_SCROLL = 40;
+
 var elc = document.querySelector('#R-body-inner');
 
 function regexEscape(s) {
@@ -35,31 +33,6 @@ function regexEscape(s) {
 
 function documentFocus() {
   elc.focus();
-  psc && psc.scrollbarY.focus();
-}
-
-function scrollbarWidth() {
-  // https://davidwalsh.name/detect-scrollbar-width
-  // Create the measurement node
-  var scrollDiv = document.createElement('div');
-  scrollDiv.className = 'scrollbar-measure';
-  document.body.appendChild(scrollDiv);
-  // Get the scrollbar width
-  var scrollbarWidth = scrollDiv.offsetWidth - scrollDiv.clientWidth;
-  // Delete the DIV
-  document.body.removeChild(scrollDiv);
-  return scrollbarWidth;
-}
-
-var scrollbarSize = scrollbarWidth();
-function adjustContentWidth() {
-  var start = parseFloat(getComputedStyle(elc).getPropertyValue(dir_padding_start));
-  var end = start;
-  if (elc.scrollHeight > elc.clientHeight) {
-    // if we have a scrollbar reduce the end margin by the scrollbar width
-    end = Math.max(0, start - scrollbarSize);
-  }
-  elc.style[dir_padding_end] = '' + end + 'px';
 }
 
 let debounceTimeout;
@@ -69,6 +42,33 @@ function debounce(func, delay) {
     debounceTimeout = setTimeout(() => func.apply(this, args), delay);
   };
 }
+
+// Toast notification system
+function showToast(message) {
+  if (!message) return;
+
+  var container = document.getElementById('toast-container');
+  if (!container) return;
+
+  var toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.setAttribute('role', 'status');
+  toast.setAttribute('aria-atomic', 'true');
+  toast.textContent = message;
+
+  container.appendChild(toast);
+
+  setTimeout(function () {
+    toast.classList.add('toast-hiding');
+    setTimeout(function () {
+      if (toast.parentNode) {
+        toast.parentNode.removeChild(toast);
+      }
+    }, 300); // Match the fade-out animation duration
+  }, 2000);
+}
+
+window.relearn.showToast = showToast;
 
 function fixCodeTabs() {
   /* if only a single code block is contained in the tab and no style was selected, treat it like style=code */
@@ -126,11 +126,13 @@ function switchTab(tabGroup, tabId) {
   allTabItems &&
     allTabItems.forEach(function (e) {
       e.classList.remove('active');
+      e.setAttribute('aria-expanded', 'false');
       e.removeAttribute('tabindex');
     });
   targetTabItems &&
     targetTabItems.forEach(function (e) {
       e.classList.add('active');
+      e.setAttribute('aria-expanded', 'true');
       e.setAttribute('tabindex', '-1');
     });
 
@@ -143,21 +145,21 @@ function switchTab(tabGroup, tabId) {
 
     // Store the selection to make it persistent
     if (window.localStorage) {
-      var selectionsJSON = window.relearn.getItem(window.localStorage, window.relearn.absBaseUri + '/tab-selections');
+      var selectionsJSON = window.localStorage.getItem(window.relearn.absBaseUri + '/tab-selections');
       if (selectionsJSON) {
         var tabSelections = JSON.parse(selectionsJSON);
       } else {
         var tabSelections = {};
       }
       tabSelections[tabGroup] = tabId;
-      window.relearn.setItem(window.localStorage, window.relearn.absBaseUri + '/tab-selections', JSON.stringify(tabSelections));
+      window.localStorage.setItem(window.relearn.absBaseUri + '/tab-selections', JSON.stringify(tabSelections));
     }
   }
 }
 
 function restoreTabSelections() {
   if (window.localStorage) {
-    var selectionsJSON = window.relearn.getItem(window.localStorage, window.relearn.absBaseUri + '/tab-selections');
+    var selectionsJSON = window.localStorage.getItem(window.relearn.absBaseUri + '/tab-selections');
     if (selectionsJSON) {
       var tabSelections = JSON.parse(selectionsJSON);
     } else {
@@ -170,7 +172,123 @@ function restoreTabSelections() {
   }
 }
 
+function mermaidPostRender(id) {
+  // zoom for Mermaid
+  // https://github.com/mermaid-js/mermaid/issues/1860#issuecomment-1345440607
+  var svgs = d3.selectAll('body:not(.print) .mermaid-container.zoomable > .mermaid > #' + id);
+  svgs.each(function () {
+    var parent = this.parentElement;
+    // we need to copy the maxWidth, otherwise our reset button will not align in the upper right
+    parent.style.maxWidth = this.style.maxWidth || this.getAttribute('width');
+    // if no unit is given for the width
+    parent.style.maxWidth = parent.style.maxWidth || 'calc( ' + this.getAttribute('width') + 'px + 1rem )';
+    var svg = d3.select(this);
+    svg.html('<g>' + svg.html() + '</g>');
+    var inner = svg.select('*:scope > g');
+    parent.insertAdjacentHTML('beforeend', '<div class="actionbar"><span class="btn cstyle svg-reset-button action noborder notitle interactive"><button type="button" title="' + window.T_Reset_view + '"><i class="fa-fw fas fa-undo-alt"></i></button></span></div>');
+    var wrapper = parent.querySelector('.svg-reset-button');
+    var button = wrapper.querySelector('button');
+    var zoom = d3.zoom().on('zoom', function (e) {
+      inner.attr('transform', e.transform);
+      if (e.transform.k == 1 && e.transform.x == 0 && e.transform.y == 0) {
+        wrapper.classList.remove('zoomed');
+      } else {
+        wrapper.classList.add('zoomed');
+      }
+    });
+    button.addEventListener('click', function () {
+      this.blur();
+      svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity);
+      showToast(window.T_View_reset);
+    });
+    svg.call(zoom);
+  });
+  // we have to mark again once a graph was drawn, to mark terms inside its SVG
+  mark();
+}
+
+// drawing a graph is by far the most expensive thing we do - a page full of them
+// freezes the browser for seconds if we draw them in one go - so we only draw
+// what the reader is about to see and hand the thread back between two of them
+var mermaidObserver = null;
+var mermaidQueue = [];
+var mermaidIsDrawing = false;
+
+function drawMermaidQueue() {
+  if (mermaidIsDrawing) {
+    return;
+  }
+  mermaidIsDrawing = true;
+  (function next() {
+    var element = mermaidQueue.shift();
+    while (element && element.dataset.processed) {
+      // somebody queued us twice, e.g. by printing while we came into view
+      element = mermaidQueue.shift();
+    }
+    if (!element) {
+      mermaidIsDrawing = false;
+      return;
+    }
+    mermaid
+      .run({ nodes: [element], postRenderCallback: mermaidPostRender, suppressErrors: true })
+      // a graph we can not draw must not stop the ones behind it
+      .catch(function () {})
+      .then(function () {
+        // hand the thread back, so the page stays usable while we work through the rest
+        setTimeout(next, 0);
+      });
+  })();
+}
+
+function drawMermaidRest() {
+  // everything that never came into view, e.g. because we are about to be printed;
+  // nobody scrolls a page that goes to the printer, so we draw it in one go instead
+  // of handing back the thread - a throttled timer must not make us end up on paper
+  // with half of our graphs missing
+  mermaidObserver && mermaidObserver.disconnect();
+  mermaidQueue.length = 0;
+  mermaid.run({
+    querySelector: '.mermaid.mermaid-render:not([data-processed])',
+    postRenderCallback: mermaidPostRender,
+    suppressErrors: true,
+  });
+}
+
+function drawMermaid() {
+  if (document.readyState != 'complete') {
+    // the graphs are the last thing the reader needs, so let the page load first
+    window.addEventListener('load', drawMermaid, { once: true });
+    return;
+  }
+  if (isPrint || !window.IntersectionObserver) {
+    drawMermaidRest();
+    return;
+  }
+  mermaidObserver && mermaidObserver.disconnect();
+  mermaidObserver = new IntersectionObserver(
+    function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) {
+          return;
+        }
+        mermaidObserver.unobserve(entry.target);
+        mermaidQueue.push(entry.target);
+      });
+      drawMermaidQueue();
+    },
+    // a viewport ahead of time, so scrolling and jumps to an anchor usually find
+    // the graph drawn instead of having it grow into place under the reader
+    { rootMargin: '100% 0px' }
+  );
+  document.querySelectorAll('.mermaid.mermaid-render:not([data-processed])').forEach(function (element) {
+    mermaidObserver.observe(element);
+  });
+}
+
 function initMermaid(update, attrs) {
+  if (!window.relearn.themeUseMermaid) {
+    return;
+  }
   var doBeside = true;
   var isImageRtl = isRtl;
 
@@ -239,13 +357,18 @@ function initMermaid(update, attrs) {
 
       var graph = encodeHTML(serializeGraph(parse));
       var new_element = document.createElement('div');
+      var hasActionbarWrapper = element.classList.contains('actionbar-wrapper');
       Array.from(element.attributes).forEach(function (attr) {
         new_element.setAttribute(attr.name, attr.value);
         element.removeAttribute(attr.name);
       });
       new_element.classList.add('mermaid-container');
       new_element.classList.remove('mermaid');
+      new_element.classList.remove('actionbar-wrapper');
       element.classList.add('mermaid');
+      if (hasActionbarWrapper) {
+        element.classList.add('actionbar-wrapper');
+      }
 
       element.innerHTML = graph;
       if (element.offsetParent !== null) {
@@ -307,6 +430,9 @@ function initMermaid(update, attrs) {
         initMermaid(true, {
           theme: getColorValue('PRINT-MERMAID-theme'),
         });
+        // the print dialog will not wait for us, but a graph that never came into
+        // view must at least be on its way instead of being left out entirely
+        drawMermaidRest();
       }.bind(this)
     );
     window.addEventListener(
@@ -322,63 +448,27 @@ function initMermaid(update, attrs) {
     theme: getColorValue('MERMAID-theme'),
   };
 
-  var search;
   if (update) {
-    search = window.relearn.getItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value');
     unmark();
   }
   var is_initialized = update ? update_func(attrs) : init_func(attrs);
   if (is_initialized) {
     mermaid.initialize(Object.assign({ securityLevel: 'antiscript', startOnLoad: false }, window.relearn.mermaidConfig, { theme: attrs.theme }));
-    mermaid.run({
-      postRenderCallback: function (id) {
-        // zoom for Mermaid
-        // https://github.com/mermaid-js/mermaid/issues/1860#issuecomment-1345440607
-        var svgs = d3.selectAll('body:not(.print) .mermaid-container.zoomable > .mermaid > #' + id);
-        svgs.each(function () {
-          var parent = this.parentElement;
-          // we need to copy the maxWidth, otherwise our reset button will not align in the upper right
-          parent.style.maxWidth = this.style.maxWidth || this.getAttribute('width');
-          // if no unit is given for the width
-          parent.style.maxWidth = parent.style.maxWidth || 'calc( ' + this.getAttribute('width') + 'px + 1rem )';
-          var svg = d3.select(this);
-          svg.html('<g>' + svg.html() + '</g>');
-          var inner = svg.select('*:scope > g');
-          parent.insertAdjacentHTML('beforeend', '<button class="svg-reset-button" title="' + window.T_Reset_view + '"><i class="fas fa-undo-alt"></i></button>');
-          var button = parent.querySelector('.svg-reset-button');
-          var zoom = d3.zoom().on('zoom', function (e) {
-            inner.attr('transform', e.transform);
-            if (e.transform.k == 1 && e.transform.x == 0 && e.transform.y == 0) {
-              button.classList.remove('zoomed');
-            } else {
-              button.classList.add('zoomed');
-            }
-          });
-          button.addEventListener('click', function (event) {
-            svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity);
-            this.setAttribute('aria-label', window.T_View_reset);
-            this.classList.add('tooltipped', 'tooltipped-' + (doBeside ? '' : 's') + (isImageRtl ? 'e' : 'w'));
-          });
-          button.addEventListener('mouseleave', function () {
-            if (this.classList.contains('tooltipped')) {
-              this.classList.remove('tooltipped', 'tooltipped-w', 'tooltipped-se', 'tooltipped-sw');
-              this.removeAttribute('aria-label');
-            }
-          });
-          svg.call(zoom);
-        });
-      },
-      querySelector: '.mermaid.mermaid-render',
-      suppressErrors: true,
-    });
+    drawMermaid();
   }
-  if (update && search && search.length) {
-    window.relearn.setItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value', search);
+  if (update) {
+    // if the page loads Mermaid but does not contain any
+    // graphs, no drawing will mark() for us and we have to
+    // do it at least once here to redo our unmark()
+    // call from the beginning of this function
     mark();
   }
 }
 
 function initOpenapi(update, attrs) {
+  if (!window.relearn.themeUseOpenapi) {
+    return;
+  }
   var state = this;
   if (update && !state.is_initialized) {
     return;
@@ -407,12 +497,9 @@ function initOpenapi(update, attrs) {
   function addFunctionToResizeEvent() {}
   function getFirstAncestorByClass() {}
   function renderOpenAPI(oc) {
-    var relBasePath = window.relearn.relBasePath;
-    var assetBuster = window.relearn.themeUseOpenapi.assetsBuster;
     var print = isPrint || isPrintPreview ? 'PRINT-' : '';
     var format = print ? `print` : `html`;
-    var min = window.relearn.min;
-    var theme = `${relBasePath}/css/format-${format}${min}.css${assetBuster}`;
+    var theme = print ? window.relearn.format_print_css_url : window.relearn.format_html_css_url;
     var variant = document.documentElement.dataset.rThemeVariant;
     var swagger_theme = getColorValue(print + 'OPENAPI-theme');
     var swagger_code_theme = getColorValue(print + 'OPENAPI-CODE-theme');
@@ -431,13 +518,12 @@ function initOpenapi(update, attrs) {
     const oi = document.createElement('iframe');
     oi.id = openapiIframeId;
     oi.classList.toggle('sc-openapi-iframe', true);
-    oi.srcdoc = `<!doctype html>
-<html lang="${lang}" dir="${isRtl ? 'rtl' : 'ltr'}" data-r-output-format="${format}" data-r-theme-variant="${variant}">
+    oi.srcdoc = `<!DOCTYPE html>
+<html id="R-html" class="relearn ${swagger_theme}-mode" lang="${lang}" dir="${isRtl ? 'rtl' : 'ltr'}" data-r-output-format="${format}" data-r-theme-variant="${variant}">
   <head>
     <meta charset="utf-8">
-    <link rel="stylesheet" href="${window.relearn.themeUseOpenapi.css}">
-    <link rel="stylesheet" href="${relBasePath}/css/swagger${min}.css${assetBuster}">
-    <link rel="stylesheet" href="${relBasePath}/css/swagger-${swagger_theme}${min}.css${assetBuster}">
+    <link rel="stylesheet" href="${window.relearn.openapi_css_url}">
+    <link rel="stylesheet" href="${window.relearn.swagger_css_url}">
     <link rel="stylesheet" href="${theme}">
     <script>
       function relearn_expand_all() {
@@ -560,52 +646,78 @@ function initOpenapi(update, attrs) {
   }
 }
 
-function initAnchorClipboard() {
-  if (window.relearn.disableAnchorCopy && window.relearn.disableAnchorScrolling) {
-    return;
+// set while we copy with our own textarea, so the global copy event handler
+// in initCodeClipboard() doesn't hijack the clipboard data with a possibly
+// still active page selection
+let isFakeClipboardCopy = false;
+
+// the async clipboard API is only available in secure contexts, so for http
+// connections we have to fall back to the deprecated execCommand; see #1222
+function writeTextToClipboardFallback(text) {
+  const fake = document.createElement('textarea');
+  fake.className = 'copy-to-clipboard-fake';
+  // keep the element in the current viewport vertically, so focussing it
+  // doesn't scroll the page
+  fake.style.top = (window.scrollY || document.documentElement.scrollTop) + 'px';
+  fake.setAttribute('readonly', '');
+  fake.value = text;
+  document.body.appendChild(fake);
+  fake.select();
+  fake.setSelectionRange(0, fake.value.length);
+  let copied = false;
+  isFakeClipboardCopy = true;
+  try {
+    copied = document.execCommand('copy');
+  } catch (e) {
+    copied = false;
   }
+  isFakeClipboardCopy = false;
+  fake.remove();
+  return copied ? Promise.resolve() : Promise.reject();
+}
 
-  document.querySelectorAll(':has(h1) :is(h2[id], h3[id], h4[id] , h5[id], h6[id])').forEach(function (element) {
-    var url = encodeURI((document.location.origin == 'null' ? document.location.protocol + '//' + document.location.host : document.location.origin) + document.location.pathname);
-    var link = url + '#' + element.id;
-    var new_element = document.createElement('button');
-    new_element.classList.add('anchor');
-    if (!window.relearn.disableAnchorCopy) {
-      new_element.setAttribute('title', window.T_Copy_link_to_clipboard);
+function writeTextToClipboard(text, message) {
+  let copy;
+  if (navigator.clipboard?.writeText) {
+    copy = navigator.clipboard.writeText(text).catch(function () {
+      // writing may still be rejected, eg. if the document isn't focused,
+      // so give the fallback a chance in that case, too
+      return writeTextToClipboardFallback(text);
+    });
+  } else {
+    copy = writeTextToClipboardFallback(text);
+  }
+  copy.then(
+    function () {
+      showToast(message);
+    },
+    function () {
+      showToast(window.T_Browser_unsupported_feature);
     }
-    new_element.setAttribute('data-clipboard-text', link);
-    new_element.innerHTML = '<i class="fas fa-link fa-lg"></i>';
-    element.appendChild(new_element);
-  });
+  );
+}
 
-  var anchors = document.querySelectorAll('.anchor');
-  if (!window.relearn.disableAnchorCopy) {
-    for (var i = 0; i < anchors.length; i++) {
-      anchors[i].addEventListener('mouseleave', function (e) {
-        this.removeAttribute('aria-label');
-        this.classList.remove('tooltipped', 'tooltipped-se', 'tooltipped-sw');
+function initAnchorClipboard() {
+  const url = document.location.origin == 'null' ? `${document.location.protocol}//${document.location.host}${document.location.pathname}` : `${document.location.origin}${document.location.pathname}`;
+
+  const anchors = Array.from(document.querySelectorAll('.anchor'));
+  for (const anchor of anchors) {
+    const id = encodeURIComponent(anchor.parentElement.id);
+    anchor.setAttribute('data-clipboard-text', `${url}#${id}`);
+
+    if (anchor.classList.contains('copyanchor')) {
+      anchor.addEventListener('click', function () {
+        this.blur();
+        const text = this.getAttribute('data-clipboard-text');
+        writeTextToClipboard(text, window.T_Link_copied_to_clipboard);
       });
     }
-
-    var clip = new ClipboardJS('.anchor');
-    clip.on('success', function (e) {
-      e.clearSelection();
-      e.trigger.setAttribute('aria-label', window.T_Link_copied_to_clipboard);
-      e.trigger.classList.add('tooltipped', 'tooltipped-s' + (isRtl ? 'e' : 'w'));
-      if (!window.relearn.disableAnchorScrolling) {
-        e.trigger.parentElement.scrollIntoView({ behavior: 'smooth' });
-        var state = window.history.state || {};
+    if (anchor.classList.contains('scrollanchor')) {
+      anchor.addEventListener('click', function () {
+        this.parentElement.scrollIntoView({ behavior: 'smooth' });
+        let state = window.history.state || {};
         state = Object.assign({}, typeof state === 'object' ? state : {});
-        history.replaceState({}, '', e.text);
-      }
-    });
-  } else if (!window.relearn.disableAnchorScrolling) {
-    for (var i = 0; i < anchors.length; i++) {
-      anchors[i].addEventListener('click', function (e) {
-        e.target.parentElement.parentElement.scrollIntoView({ behavior: 'smooth' });
-        var state = window.history.state || {};
-        state = Object.assign({}, typeof state === 'object' ? state : {});
-        history.replaceState({}, '', e.text);
+        history.pushState({}, '', this.dataset.clipboardText);
       });
     }
   }
@@ -625,20 +737,11 @@ function initCodeClipboard() {
     return text;
   }
 
-  function fallbackMessage(action) {
-    var actionMsg = '';
-    var actionKey = action === 'cut' ? 'X' : 'C';
-    if (/iPhone|iPad/i.test(navigator.userAgent)) {
-      actionMsg = 'No support :(';
-    } else if (/Mac/i.test(navigator.userAgent)) {
-      actionMsg = 'Press ⌘-' + actionKey + ' to ' + action;
-    } else {
-      actionMsg = 'Press Ctrl-' + actionKey + ' to ' + action;
-    }
-    return actionMsg;
-  }
-
   document.addEventListener('copy', function (ev) {
+    if (isFakeClipboardCopy) {
+      return;
+    }
+
     // shabby FF generates empty lines on cursor selection that we need to filter out; see #925
     var selection = document.getSelection();
     var node = selection.anchorNode;
@@ -723,37 +826,37 @@ function initCodeClipboard() {
         code = clone;
       }
       var button = null;
+      var insertElement = null;
+      var wrapper = null;
+      var actionbar = null;
       if (isBlock || (!window.relearn.disableInlineCopyToClipboard && !inHeading)) {
         button = document.createElement('button');
-        var buttonPrefix = isBlock ? 'block' : 'inline';
-        button.classList.add(buttonPrefix + '-copy-to-clipboard-button');
+        button.type = 'button';
         button.setAttribute('title', window.T_Copy_to_clipboard);
-        button.innerHTML = '<i class="far fa-copy"></i>';
-        button.addEventListener('mouseleave', function () {
-          this.removeAttribute('aria-label');
-          this.classList.remove('tooltipped', 'tooltipped-w', 'tooltipped-se', 'tooltipped-sw');
-        });
+
         if (isBlock) {
-          // we have to make sure, the button is visible while
-          // Clipboard.js is doing its magic
-          button.addEventListener('focus', function (ev) {
-            setTimeout(function () {
-              ev.target.classList.add('force-display');
-            }, 0);
-          });
-          button.addEventListener('blur', function (ev) {
-            this.removeAttribute('aria-label');
-            this.classList.remove('tooltipped', 'tooltipped-w', 'tooltipped-se', 'tooltipped-sw');
-            setTimeout(function () {
-              ev.target.classList.remove('force-display');
-            }, 0);
-          });
+          // Wrap in actionbar structure for block buttons
+          button.innerHTML = '<i class="fa-fw far fa-copy"></i>';
+          wrapper = document.createElement('span');
+          wrapper.classList.add('btn', 'cstyle', 'block-copy-to-clipboard-button', 'action', 'noborder', 'notitle', 'interactive');
+          wrapper.appendChild(button);
+          actionbar = document.createElement('div');
+          actionbar.className = 'actionbar';
+          actionbar.appendChild(wrapper);
+          insertElement = actionbar;
+        } else {
+          // Wrap in btn structure for inline buttons
+          button.innerHTML = '<i class="fa-fw far fa-copy"></i>';
+          wrapper = document.createElement('span');
+          wrapper.classList.add('btn', 'cstyle', 'inline-copy-to-clipboard-button', 'inline', 'notitle', 'interactive');
+          wrapper.appendChild(button);
+          insertElement = wrapper;
         }
       }
       if (inTable) {
         var table = code.parentNode.parentNode.parentNode.parentNode.parentNode;
         table.dataset.code = text;
-        table.parentNode.insertBefore(button, table.nextSibling);
+        table.parentNode.insertBefore(insertElement, table.nextSibling);
       } else if (inPre) {
         var pre = code.parentNode;
         pre.dataset.code = text;
@@ -765,56 +868,38 @@ function initCodeClipboard() {
         if (p == document) {
           var clone = pre.cloneNode(true);
           var div = document.createElement('div');
-          div.classList.add('highlight');
-          div.setAttribute('dir', 'auto');
+          div.classList.add('highlight', 'actionbar-wrapper');
           if (window.relearn.enableBlockCodeWrap) {
             div.classList.add('wrap-code');
           }
+          div.setAttribute('dir', 'auto');
           div.appendChild(clone);
           pre.parentNode.replaceChild(div, pre);
           pre = clone;
         }
-        pre.parentNode.insertBefore(button, pre.nextSibling);
+        pre.parentNode.insertBefore(insertElement, pre.nextSibling);
       } else {
         code.classList.add('highlight');
         code.dataset.code = text;
-        if (button) {
-          code.parentNode.insertBefore(button, code.nextSibling);
+        if (insertElement) {
+          code.parentNode.insertBefore(insertElement, code.nextSibling);
         }
       }
     }
   }
 
-  var clip = new ClipboardJS('.block-copy-to-clipboard-button, .inline-copy-to-clipboard-button', {
-    text: function (trigger) {
-      if (!trigger.previousElementSibling) {
-        return '';
+  var buttons = document.querySelectorAll('.block-copy-to-clipboard-button button, .inline-copy-to-clipboard-button button');
+  buttons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      this.blur();
+      // For block buttons, get the actionbar's previous sibling; for inline, use wrapper's previous sibling
+      var codeElement = this.closest('.actionbar') ? this.closest('.actionbar').previousElementSibling : this.parentElement.previousElementSibling;
+      if (!codeElement) {
+        return;
       }
-      return trigger.previousElementSibling.dataset.code || '';
-    },
-  });
-
-  clip.on('success', function (e) {
-    e.clearSelection();
-    var inPre = e.trigger.previousElementSibling && e.trigger.previousElementSibling.tagName.toLowerCase() == 'pre';
-    var isCodeRtl = window.getComputedStyle(e.trigger).direction == 'rtl';
-    var doBeside = inPre || (e.trigger.previousElementSibling && e.trigger.previousElementSibling.tagName.toLowerCase() == 'table');
-    e.trigger.setAttribute('aria-label', window.T_Copied_to_clipboard);
-    e.trigger.classList.add('tooltipped', 'tooltipped-' + (doBeside ? '' : 's') + (isCodeRtl ? 'e' : 'w'));
-  });
-
-  clip.on('error', function (e) {
-    var inPre = e.trigger.previousElementSibling && e.trigger.previousElementSibling.tagName.toLowerCase() == 'pre';
-    var isCodeRtl = window.getComputedStyle(e.trigger).direction == 'rtl';
-    var doBeside = inPre || (e.trigger.previousElementSibling && e.trigger.previousElementSibling.tagName.toLowerCase() == 'table');
-    e.trigger.setAttribute('aria-label', fallbackMessage(e.action));
-    e.trigger.classList.add('tooltipped', 'tooltipped-' + (doBeside ? '' : 's') + (isCodeRtl ? 'e' : 'w'));
-    var f = function () {
-      e.trigger.setAttribute('aria-label', window.T_Copied_to_clipboard);
-      e.trigger.classList.add('tooltipped', 'tooltipped-' + (doBeside ? '' : 's') + (isCodeRtl ? 'e' : 'w'));
-      document.removeEventListener('copy', f);
-    };
-    document.addEventListener('copy', f);
+      var text = codeElement.dataset.code || '';
+      writeTextToClipboard(text, window.T_Copied_to_clipboard);
+    });
   });
 }
 
@@ -878,9 +963,7 @@ function initArrowHorizontalNav() {
 
   // button navigation
   var prev = document.querySelector('.topbar-button-prev a');
-  prev && prev.addEventListener('click', navPrev);
   var next = document.querySelector('.topbar-button-next a');
-  next && next.addEventListener('click', navNext);
 
   // keyboard navigation
   // avoid prev/next navigation if we are not at the start/end of the
@@ -937,27 +1020,206 @@ function initArrowHorizontalNav() {
   });
 }
 
+// === classic scrollbar quirks ===============================================
+// the only JavaScript part of what the `classic scrollbar quirks` block in
+// theme.css describes; it goes away together with that block and the
+// `#R-scrollbar` markup in menu.html once no supported browser reports a space
+// taking scrollbar anymore
+function initMenuThumb(elm) {
+  // a space taking scrollbar would clip away the menu border and the active entry
+  // bleeding into the content area; if the browser gives us overlay scrollbars it
+  // draws them itself, otherwise we draw our own and leave the scrolling to it
+  if (!window.relearn.scrollbarSize) {
+    return;
+  }
+
+  var rail = document.querySelector('#R-scrollbar');
+  var thumb = document.querySelector('#R-scrollbar-thumb');
+  if (!elm || !rail || !thumb) {
+    return;
+  }
+
+  var scrolling;
+  var ticking = false;
+  // the menus geometry only changes when something is resized, so remember it
+  // instead of forcing a layout on every scroll event
+  var scrollport = 0;
+  var scrollable = 0;
+  var size = 0;
+
+  function measure() {
+    scrollport = elm.clientHeight;
+    scrollable = elm.scrollHeight - scrollport;
+    rail.classList.toggle('scrollable', scrollable > 0);
+    if (scrollable <= 0) {
+      return;
+    }
+    // the rail covers the menus scrollport
+    rail.style.setProperty('--INTERNAL-SCROLLBAR-height', '' + scrollport + 'px');
+    // enforce a minimum size, so the thumb stays grabbable in long menus, but
+    // never the whole rail, as that would leave it nothing to travel
+    size = Math.max(scrollport / elm.scrollHeight, Math.min(0.9, 20 / scrollport));
+    thumb.style.setProperty('--INTERNAL-SCROLLBAR-THUMB-size', size);
+  }
+
+  function position() {
+    if (scrollable <= 0) {
+      return;
+    }
+    thumb.style.setProperty('--INTERNAL-SCROLLBAR-THUMB-position', (elm.scrollTop / scrollable) * (1 - size));
+  }
+
+  elm.addEventListener(
+    'scroll',
+    function () {
+      // however many scroll events the browser fires, the thumb only has to be
+      // drawn once per frame
+      if (ticking) {
+        return;
+      }
+      ticking = true;
+      window.requestAnimationFrame(function () {
+        ticking = false;
+        position();
+        if (!hovernone.matches) {
+          // only where there is no mouse does scrolling reveal us; with one, hover
+          // and focus do it and the stylesheet has no rule for the class at all
+          return;
+        }
+        rail.classList.add('scrolling');
+        clearTimeout(scrolling);
+        scrolling = setTimeout(function () {
+          rail.classList.remove('scrolling');
+        }, 1000);
+      });
+    },
+    { passive: true }
+  );
+  // the menu changes its height if sections are expanded/collapsed or if the
+  // window is resized; a resize observer already runs after layout, so we can
+  // measure right away
+  var observer = new ResizeObserver(function () {
+    measure();
+    position();
+  });
+  observer.observe(elm);
+  Array.from(elm.children).forEach(function (e) {
+    if (e != rail) {
+      observer.observe(e);
+    }
+  });
+
+  // a browsers scrollbar only reacts to the primary button, so a right click
+  // reaches the context menu instead of scrolling us away; a second finger must
+  // not take over a gesture the first one is already doing
+  function isPrimaryButton(event) {
+    return event.button == 0 && event.isPrimary;
+  }
+
+  rail.addEventListener('pointerdown', function (event) {
+    if (event.target != rail) {
+      // the thumb drags itself
+      return;
+    }
+    if (!isPrimaryButton(event)) {
+      return;
+    }
+    // scroll by a page towards the click, like a browsers scrollbar does
+    var rect = thumb.getBoundingClientRect();
+    var reduced = reducedmotion.matches;
+    elm.scrollBy({ top: event.clientY < rect.top ? -elm.clientHeight : elm.clientHeight, behavior: reduced ? 'auto' : 'smooth' });
+    event.preventDefault();
+  });
+
+  thumb.addEventListener('pointerdown', function (event) {
+    if (!isPrimaryButton(event)) {
+      return;
+    }
+    var pointerId = event.pointerId;
+    var startY = event.clientY;
+    var startTop = elm.scrollTop;
+    // none of this changes while we are being dragged, so don't make the
+    // browser lay out the menu again for every pointer move
+    var track = elm.clientHeight - thumb.offsetHeight;
+    var range = elm.scrollHeight - elm.clientHeight;
+    function move(e) {
+      if (e.pointerId != pointerId) {
+        return;
+      }
+      if (track > 0) {
+        elm.scrollTop = startTop + ((e.clientY - startY) * range) / track;
+      }
+    }
+    function end(e) {
+      if (e.pointerId != pointerId) {
+        return;
+      }
+      thumb.classList.remove('dragging');
+      thumb.removeEventListener('pointermove', move);
+      thumb.removeEventListener('pointerup', end);
+      thumb.removeEventListener('pointercancel', end);
+      // our capture can also be lost without a pointerup reaching us; without
+      // this the drag would stay alive and hovering the thumb would scroll us
+      thumb.removeEventListener('lostpointercapture', end);
+    }
+    thumb.classList.add('dragging');
+    thumb.setPointerCapture(pointerId);
+    thumb.addEventListener('pointermove', move);
+    thumb.addEventListener('pointerup', end);
+    thumb.addEventListener('pointercancel', end);
+    thumb.addEventListener('lostpointercapture', end);
+    // don't start a text selection while dragging
+    event.preventDefault();
+  });
+
+  // not redundant to the observer above: it only reports while we are rendered
+  measure();
+  position();
+}
+// === end of classic scrollbar quirks ========================================
+
 function initMenuScrollbar() {
   if (isPrint) {
     return;
   }
 
   var elm = document.querySelector('#R-content-wrapper');
-  var elt = document.querySelector('.topbar-button.topbar-flyout .topbar-content-wrapper');
 
-  var autofocus = true;
   document.addEventListener('keydown', function (event) {
     // for initial keyboard scrolling support, no element
     // may be hovered, but we still want to react on
-    // cursor/page up/down. because we can't hack
-    // the scrollbars implementation, we try to trick
-    // it and give focus to the scrollbar - only
-    // to just remove the focus right after scrolling
-    // happend
-    autofocus = false;
+    // cursor/page up/down; a scroll container only reacts to
+    // those keys if it contains the focus, so hand it over
+    // to the element the user expects to scroll
     if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.which < 32 || event.which > 40) {
-      // if tab key was pressed, we are ended with our initial
-      // focus job
+      return;
+    }
+
+    var elt = document.querySelector('.topbar-button.topbar-flyout .topbar-content-wrapper');
+    var scroller = (elm && elm.contains(event.target) && elm) || (elt && elt.contains(event.target) && elt) || (elc && elc.contains(event.target) && elc);
+    if (scroller) {
+      // the focus already is in one of our scroll containers; taking it away
+      // would scroll the wrong one, but browsers disagree on whether they
+      // scroll the focused container themselves, so we always do it ourselves
+      var by = 0;
+      if (event.which == 38) {
+        by = -LINE_SCROLL;
+      } else if (event.which == 40) {
+        by = LINE_SCROLL;
+      } else if (event.which == 33) {
+        by = -scroller.clientHeight;
+      } else if (event.which == 34) {
+        by = scroller.clientHeight;
+      } else if (event.which == 36) {
+        by = -scroller.scrollHeight;
+      } else if (event.which == 35) {
+        by = scroller.scrollHeight;
+      }
+      if (by) {
+        // left/right stay untouched, they page to the prev/next article
+        scroller.scrollBy({ top: by });
+        event.preventDefault();
+      }
       return;
     }
 
@@ -966,97 +1228,27 @@ function initMenuScrollbar() {
     var t = elt && elt.matches(':hover');
     var f = event.target.matches(formelements);
     if (!c && !m && !t && !f) {
-      // only do this hack if none of our scrollbars
-      // is hovered
+      // only do this if none of our scrollable areas is hovered
+      // as the browser scrolls the hovered one anyways
       // if we are showing the sidebar as a flyout we
       // want to scroll the content-wrapper, otherwise we want
       // to scroll the body
       var nt = document.querySelector('body').matches('.topbar-flyout');
       var nm = document.querySelector('body').matches('.sidebar-flyout');
       if (nt) {
-        var psb = pst.get(document.querySelector('.topbar-button.topbar-flyout'));
-        psb && psb.scrollbarY.focus();
+        elt && elt.focus();
       } else if (nm) {
-        psm && psm.scrollbarY.focus();
+        elm && elm.focus();
       } else {
-        document.querySelector('#R-body-inner').focus();
-        psc && psc.scrollbarY.focus();
+        elc.focus();
       }
     }
   });
-  // scrollbars will install their own keyboard handlers
-  // that need to be executed inbetween our own handlers
-  // PSC removed for #242 #243 #244
-  // psc = elc && new PerfectScrollbar('#R-body-inner');
-  psm = elm && new PerfectScrollbar('#R-content-wrapper', { scrollingThreshold: 2000, swipeEasing: false, wheelPropagation: false });
   document.querySelectorAll('.topbar-button .topbar-content-wrapper').forEach(function (e) {
-    var button = getTopbarButtonParent(e);
-    if (!button) {
-      return;
-    }
-    pst.set(button, new PerfectScrollbar(e, { scrollingThreshold: 2000, swipeEasing: false, wheelPropagation: false }));
     e.addEventListener('click', toggleTopbarFlyoutEvent);
   });
 
-  document.addEventListener('keydown', function () {
-    // if we facked initial scrolling, we want to
-    // remove the focus to not leave visual markers on
-    // the scrollbar
-    if (autofocus) {
-      psc && psc.scrollbarY.blur();
-      psm && psm.scrollbarY.blur();
-      pst.forEach(function (psb) {
-        psb.scrollbarY.blur();
-      });
-      autofocus = false;
-    }
-  });
-  // on resize, we have to redraw the scrollbars to let new height
-  // affect their size
-  window.addEventListener('resize', function () {
-    pst.forEach(function (psb) {
-      setTimeout(function () {
-        psb.update();
-      }, 10);
-    });
-    psm &&
-      setTimeout(function () {
-        psm.update();
-      }, 10);
-    psc &&
-      setTimeout(function () {
-        psc.update();
-      }, 10);
-  });
-  // now that we may have collapsible menus, we need to call a resize
-  // for the menu scrollbar if sections are expanded/collapsed
-  document.querySelectorAll('#R-sidebar .collapsible-menu input').forEach(function (e) {
-    e.addEventListener('change', function () {
-      psm &&
-        setTimeout(function () {
-          psm.update();
-        }, 10);
-    });
-  });
-  // bugfix for PS in RTL mode: the initial scrollbar position is off;
-  // calling update() once, fixes this
-  pst.forEach(function (psb) {
-    setTimeout(function () {
-      psb.update();
-    }, 10);
-  });
-  psm &&
-    setTimeout(function () {
-      psm.update();
-    }, 10);
-  psc &&
-    setTimeout(function () {
-      psc.update();
-    }, 10);
-
-  // finally, we want to adjust the contents end padding if there is a scrollbar visible
-  window.addEventListener('resize', adjustContentWidth);
-  adjustContentWidth();
+  initMenuThumb(elm);
 }
 
 function imageEscapeHandler(event) {
@@ -1119,11 +1311,6 @@ function openNav() {
   closeSomeTopbarButtonFlyout();
   var b = document.querySelector('body');
   b.classList.add('sidebar-flyout');
-  psm &&
-    setTimeout(function () {
-      psm.update();
-    }, 10);
-  psm && psm.scrollbarY.focus();
   var a = document.querySelector('#R-sidebar a');
   if (a) {
     a.focus();
@@ -1164,12 +1351,6 @@ function openTopbarButtonFlyout(button) {
   var body = document.querySelector('body');
   button.classList.add('topbar-flyout');
   body.classList.add('topbar-flyout');
-  var psb = pst.get(button);
-  psb &&
-    setTimeout(function () {
-      psb.update();
-    }, 10);
-  psb && psb.scrollbarY.focus();
   var a = button.querySelector('.topbar-content-wrapper a');
   if (a) {
     a.focus();
@@ -1207,7 +1388,7 @@ function toggleTopbarFlyout(e) {
 }
 
 function toggleTopbarFlyoutEvent(event) {
-  if (event.target.classList.contains('topbar-content') || event.target.classList.contains('topbar-content-wrapper') || event.target.classList.contains('ps__rail-x') || event.target.classList.contains('ps__rail-y') || event.target.classList.contains('ps__thumb-x') || event.target.classList.contains('ps__thumb-y')) {
+  if (event.target.classList.contains('topbar-content') || event.target.classList.contains('topbar-content-wrapper')) {
     // the scrollbar was used, don't close flyout
     return;
   }
@@ -1236,16 +1417,6 @@ function showPrint() {
   if (l) {
     l.click();
   }
-}
-
-function navPrev() {
-  var e = document.querySelector('.topbar-button-prev a');
-  location.href = e && e.getAttribute('href');
-}
-
-function navNext() {
-  var e = document.querySelector('.topbar-button-next a');
-  location.href = e && e.getAttribute('href');
 }
 
 function initToc() {
@@ -1336,14 +1507,11 @@ function initExpand() {
 }
 
 function clearHistory() {
-  var visitedItem = window.relearn.absBaseUri + '/visited-url/';
-  for (var item in sessionStorage) {
+  var visitedItem = window.relearn.absBaseUri + '/visited-url';
+  for (var item in window.sessionStorage) {
     if (item.substring(0, visitedItem.length) === visitedItem) {
-      window.relearn.removeItem(window.sessionStorage, item);
+      window.sessionStorage.removeItem(item);
       var url = item.substring(visitedItem.length);
-      // in case we have `relativeURLs=true` we have to strip the
-      // relative path to root
-      url = url.replace(/\.\.\//g, '/').replace(/^\/+\//, '/');
       document.querySelectorAll('[data-nav-id="' + url + '"]').forEach(function (e) {
         e.classList.remove('visited');
       });
@@ -1352,16 +1520,15 @@ function clearHistory() {
 }
 
 function initHistory() {
-  var visitedItem = window.relearn.absBaseUri + '/visited-url/';
-  window.relearn.setItem(window.sessionStorage, visitedItem + document.querySelector('body').dataset.url, 1);
+  var visitedItem = window.relearn.absBaseUri + '/visited-url';
+  window.sessionStorage.setItem(visitedItem + document.querySelector('body').dataset.origin, 1);
 
   // loop through the sessionStorage and see if something should be marked as visited
-  for (var item in sessionStorage) {
-    if (item.substring(0, visitedItem.length) === visitedItem && window.relearn.getItem(window.sessionStorage, item) == 1) {
+  for (var item in window.sessionStorage) {
+    if (item.substring(0, visitedItem.length) === visitedItem && window.sessionStorage.getItem(item) == 1) {
       var url = item.substring(visitedItem.length);
       // in case we have `relativeURLs=true` we have to strip the
       // relative path to root
-      url = url.replace(/\.\.\//g, '/').replace(/^\/+\//, '/');
       document.querySelectorAll('[data-nav-id="' + url + '"]').forEach(function (e) {
         e.classList.add('visited');
       });
@@ -1370,16 +1537,15 @@ function initHistory() {
 }
 
 function initScrollPositionSaver() {
+  var scrollPositionKey = window.relearn.absBaseUri + '/scroll-position/' + document.querySelector('body').dataset.origin;
+
   function savePosition(event) {
     // #959 if we fiddle around with the history during print preview
     // GC will close the preview immediatley
     if (isPrintPreview) {
       return;
     }
-    var state = window.history.state || {};
-    state = Object.assign({}, typeof state === 'object' ? state : {});
-    state.contentScrollTop = +elc.scrollTop;
-    window.history.replaceState(state, '', window.location);
+    window.sessionStorage.setItem(scrollPositionKey, +elc.scrollTop);
   }
 
   var ticking = false;
@@ -1394,7 +1560,26 @@ function initScrollPositionSaver() {
     }
   });
 
-  document.addEventListener('click', savePosition);
+  document.addEventListener('click', transferScrollToHistory);
+  window.addEventListener('pagehide', transferScrollToHistory);
+  window.addEventListener('beforeunload', transferScrollToHistory);
+}
+
+function transferScrollToHistory(event) {
+  // #959 Don't modify history during print preview
+  if (isPrintPreview) {
+    return;
+  }
+
+  var scrollPositionKey = window.relearn.absBaseUri + '/scroll-position/' + document.querySelector('body').dataset.origin;
+  var scrollTop = window.sessionStorage.getItem(scrollPositionKey);
+  if (scrollTop != null) {
+    var state = window.history.state || {};
+    state = Object.assign({}, typeof state === 'object' ? state : {});
+    state.contentScrollTop = +scrollTop;
+    window.history.replaceState(state, '');
+    window.sessionStorage.removeItem(scrollPositionKey);
+  }
 }
 
 function scrollToPositions() {
@@ -1425,10 +1610,10 @@ function scrollToPositions() {
     return;
   }
 
-  var search = window.relearn.getItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value');
-  if (search && search.length) {
-    search = regexEscape(search);
-    var found = elementContains(search, elc);
+  var search = window.sessionStorage.getItem(window.relearn.absBaseUri + '/search-value');
+  var words = (search ?? '').split(' ').filter((word) => word.trim() != '');
+  if (words && words.length) {
+    var found = elementContains(words, elc);
     var searchedElem = found.length && found[0];
     if (searchedElem) {
       searchedElem.scrollIntoView();
@@ -1499,26 +1684,30 @@ const observer = new PerformanceObserver(function () {
 observer.observe({ type: 'navigation' });
 
 function mark() {
+  var search = window.sessionStorage.getItem(window.relearn.absBaseUri + '/search-value');
+  var words = (search ?? '').split(' ').filter((word) => word.trim() != '');
+  if (!words || !words.length) {
+    return;
+  }
+
   // mark some additional stuff as searchable
   var bodyInnerLinks = document.querySelectorAll('#R-body-inner a:not(.lightbox-link):not(.btn):not(.lightbox-back)');
   for (var i = 0; i < bodyInnerLinks.length; i++) {
     bodyInnerLinks[i].classList.add('highlight');
   }
 
-  var value = window.relearn.getItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value');
   var highlightableElements = document.querySelectorAll('.highlightable');
-  highlight(highlightableElements, value, { element: 'mark', className: 'search' });
+  highlight(highlightableElements, words, { element: 'mark', className: 'search' });
 
   var markedElements = document.querySelectorAll('mark.search');
   for (var i = 0; i < markedElements.length; i++) {
     var parent = markedElements[i].parentNode;
     while (parent && parent.classList) {
       if (parent.classList.contains('expand')) {
-        var expandInputs = parent.querySelectorAll('input:not(.expand-marked)');
-        if (expandInputs.length) {
-          expandInputs[0].classList.add('expand-marked');
-          expandInputs[0].dataset.checked = expandInputs[0].checked ? 'true' : 'false';
-          expandInputs[0].checked = true;
+        if (!parent.classList.contains('expand-marked')) {
+          parent.classList.add('expand-marked');
+          parent.dataset.open = parent.open ? 'true' : 'false';
+          parent.open = true;
         }
       }
       if (parent.tagName.toLowerCase() === 'li' && parent.parentNode && parent.parentNode.tagName.toLowerCase() === 'ul' && parent.parentNode.classList.contains('collapsible-menu')) {
@@ -1532,10 +1721,6 @@ function mark() {
       parent = parent.parentNode;
     }
   }
-  psm &&
-    setTimeout(function () {
-      psm.update();
-    }, 10);
 }
 window.relearn.markSearch = mark;
 
@@ -1548,21 +1733,12 @@ function highlight(es, words, options) {
   };
   Object.assign(settings, options);
 
-  if (!words) {
+  if (!words.length) {
     return;
   }
-  if (words.constructor === String) {
-    words = [words];
-  }
-  words = words.filter(function (word, i) {
-    return word != '';
-  });
   words = words.map(function (word, i) {
     return regexEscape(word);
   });
-  if (words.length == 0) {
-    return this;
-  }
 
   var flag = settings.caseSensitive ? '' : 'i';
   var pattern = '(' + words.join('|') + ')';
@@ -1605,7 +1781,6 @@ function highlightNode(node, re, nodeName, className) {
 }
 
 function unmark() {
-  window.relearn.removeItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value');
   var markedElements = document.querySelectorAll('mark.search');
   for (var i = 0; i < markedElements.length; i++) {
     var parent = markedElements[i].parentNode;
@@ -1619,11 +1794,10 @@ function unmark() {
         }
       }
       if (parent.classList.contains('expand')) {
-        var expandInputs = parent.querySelectorAll('input.expand-marked');
-        if (expandInputs.length) {
-          expandInputs[0].checked = expandInputs[0].dataset.checked === 'true';
-          expandInputs[0].dataset.checked = null;
-          expandInputs[0].classList.remove('expand-marked');
+        if (parent.classList.contains('expand-marked')) {
+          parent.open = parent.dataset.open === 'true';
+          parent.dataset.open = null;
+          parent.classList.remove('expand-marked');
         }
       }
       parent = parent.parentNode;
@@ -1632,10 +1806,6 @@ function unmark() {
 
   var highlighted = document.querySelectorAll('.highlightable');
   unhighlight(highlighted, { element: 'mark', className: 'search' });
-  psm &&
-    setTimeout(function () {
-      psm.update();
-    }, 10);
 }
 
 function unhighlight(es, options) {
@@ -1656,32 +1826,73 @@ function unhighlight(es, options) {
 }
 
 // replace jQuery.createPseudo with https://stackoverflow.com/a/66318392
-function elementContains(txt, e) {
-  var regex = RegExp(txt, 'i');
-  var nodes = [];
-  if (e) {
-    var tree = document.createTreeWalker(
-      e,
-      4 /* NodeFilter.SHOW_TEXT */,
-      function (node) {
-        return regex.test(node.data);
-      },
-      false
-    );
-    var node = null;
-    while ((node = tree.nextNode())) {
-      nodes.push(node.parentElement);
-    }
+function elementContains(words, e) {
+  var settings = {
+    caseSensitive: false,
+    wordsOnly: false,
+  };
+
+  if (!words.length) {
+    return [];
   }
+  if (!e) {
+    return [];
+  }
+  words = words.map(function (word, i) {
+    return regexEscape(word);
+  });
+  var flag = settings.caseSensitive ? '' : 'i';
+  var nodes = [];
+
+  var pattern = '(' + words.join('|') + ')';
+  if (settings.wordsOnly) {
+    pattern = '\\b' + pattern + '\\b';
+  }
+  var regex = new RegExp(pattern, flag);
+
+  var tree = document.createTreeWalker(
+    e,
+    4, // NodeFilter.SHOW_TEXT
+    function (node) {
+      return regex.test(node.data);
+    },
+    false
+  );
+  var node = null;
+  while ((node = tree.nextNode())) {
+    nodes.push(node.parentElement);
+  }
+
   return nodes;
 }
 
 function searchInputHandler(value) {
+  window.sessionStorage.removeItem(window.relearn.absBaseUri + '/search-value');
   unmark();
   if (value.length) {
-    window.relearn.setItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value', value);
+    window.sessionStorage.setItem(window.relearn.absBaseUri + '/search-value', value);
     mark();
+    scrollMarkedIntoView();
   }
+}
+
+function scrollMarkedIntoView() {
+  // marking expands the sections on the way to a match, so the match itself can
+  // end up below the menus fold without anything telling the reader about it
+  var wrapper = document.querySelector('#R-content-wrapper');
+  var marked = wrapper && wrapper.querySelector('mark.search');
+  if (!marked) {
+    return;
+  }
+  var port = wrapper.getBoundingClientRect();
+  var box = marked.getBoundingClientRect();
+  if (box.top >= port.top && box.bottom <= port.bottom) {
+    // it can be seen already, so don't move the menu under the readers eyes
+    return;
+  }
+  // center it like we do for the active entry; a section can be taller than the
+  // menu, so we go for the match itself and not for the section containing it
+  wrapper.scrollTop += box.top - port.top - (port.height - box.height) / 2;
 }
 
 function initSearch() {
@@ -1691,15 +1902,16 @@ function initSearch() {
     e.addEventListener('keydown', function (event) {
       if (event.key == 'Escape') {
         var input = event.target;
-        var search = window.relearn.getItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value');
-        if (!search || !search.length) {
+        var search = window.sessionStorage.getItem(window.relearn.absBaseUri + '/search-value');
+        var words = (search ?? '').split(' ').filter((word) => word.trim() != '');
+        if (!words || !words.length) {
           input.blur();
         }
         searchInputHandler('');
         inputs.forEach(function (e) {
           e.value = '';
         });
-        if (!search || !search.length) {
+        if (!words || !words.length) {
           documentFocus();
         }
       }
@@ -1724,6 +1936,7 @@ function initSearch() {
         event.initEvent('input', false, false);
         e.dispatchEvent(event);
       });
+      window.sessionStorage.removeItem(window.relearn.absBaseUri + '/search-value');
       unmark();
     });
   });
@@ -1731,13 +1944,13 @@ function initSearch() {
   var urlParams = new URLSearchParams(window.location.search);
   var value = urlParams.get('search-by');
   if (value) {
-    window.relearn.setItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value', value);
+    window.sessionStorage.setItem(window.relearn.absBaseUri + '/search-value', value);
+    mark();
   }
-  mark();
 
   // set initial search value for inputs on page load
-  if (window.relearn.getItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value')) {
-    var search = window.relearn.getItem(window.sessionStorage, window.relearn.absBaseUri + '/search-value');
+  var search = window.sessionStorage.getItem(window.relearn.absBaseUri + '/search-value');
+  if (search) {
     inputs.forEach(function (e) {
       e.value = search;
       var event = document.createEvent('Event');
@@ -1746,8 +1959,8 @@ function initSearch() {
     });
   }
 
-  window.relearn.isSearchInit = true;
-  window.relearn.runInitialSearch && window.relearn.runInitialSearch();
+  window.relearn.isSearchInterfaceReady = true;
+  window.relearn.executeInitialSearch && window.relearn.executeInitialSearch();
 }
 
 document.addEventListener('themeVariantLoaded', function (ev) {
@@ -1780,15 +1993,6 @@ function useMermaid(config) {
 }
 if (window.relearn.themeUseMermaid) {
   useMermaid(window.relearn.themeUseMermaid);
-}
-
-function useOpenapi(config) {
-  if (config.css && config.cssInProject) {
-    config.css = window.relearn.relBasePath + config.css;
-  }
-}
-if (window.relearn.themeUseOpenapi) {
-  useOpenapi(window.relearn.themeUseOpenapi);
 }
 
 function ready(fn) {
@@ -1895,9 +2099,9 @@ ready(function () {
       });
   }
   function moveTopbarButtons() {
-    var isS = body.classList.contains('menu-width-s');
-    var isM = body.classList.contains('menu-width-m');
-    var isL = body.classList.contains('menu-width-l');
+    var isS = body.classList.contains('menu-s-width');
+    var isM = body.classList.contains('menu-m-width');
+    var isL = body.classList.contains('menu-l-width');
     // move buttons once, width has a distinct value
     if (isS && !isM && !isL) {
       moveAreaTopbarButtons('s');
@@ -1926,26 +2130,22 @@ ready(function () {
             }
           });
         } else {
-          var clone = wrapper.cloneNode(true);
-          var irrelevant = clone.querySelectorAll('div.ps__rail-x, div.ps__rail-y');
-          irrelevant.forEach(function (e) {
-            e.parentNode.removeChild(e);
-          });
-          isEmpty = !clone.innerHTML.trim();
+          isEmpty = !wrapper.innerHTML.trim();
         }
         button.querySelector('button').disabled = isEmpty;
+        button.querySelector('.btn').classList.toggle('interactive', !isEmpty);
         button.style.display = isEmpty && button.dataset.contentEmpty == 'hide' ? 'none' : 'inline-block';
       }
     });
   }
   function setWidthS(e) {
-    body.classList[e.matches ? 'add' : 'remove']('menu-width-s');
+    body.classList[e.matches ? 'add' : 'remove']('menu-s-width');
   }
   function setWidthM(e) {
-    body.classList[e.matches ? 'add' : 'remove']('menu-width-m');
+    body.classList[e.matches ? 'add' : 'remove']('menu-m-width');
   }
   function setWidthL(e) {
-    body.classList[e.matches ? 'add' : 'remove']('menu-width-l');
+    body.classList[e.matches ? 'add' : 'remove']('menu-l-width');
   }
   function onWidthChange(setWidth, e) {
     setWidth(e);
@@ -1967,20 +2167,6 @@ ready(function () {
     moveTopbarButtons();
     adjustEmptyTopbarContents();
   }
-})();
-
-(function () {
-  var body = document.querySelector('body');
-  function setWidth(e) {
-    body.classList[e.matches ? 'add' : 'remove']('main-width-max');
-  }
-  function onWidthChange(setWidth, e) {
-    setWidth(e);
-  }
-  var width = getColorValue('MAIN-WIDTH-MAX');
-  var mqm = window.matchMedia('screen and ( min-width: ' + width + ')');
-  mqm.addEventListener('change', onWidthChange.bind(null, setWidth));
-  setWidth(mqm);
 })();
 
 function getColorValue(c) {

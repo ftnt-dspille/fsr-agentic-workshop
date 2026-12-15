@@ -1,0 +1,9 @@
+{{- /* strip the theme's CSS-lightbox duplicate for the single-page/print view.
+      the relearn image hook emits every image twice: a visible copy plus a
+      hidden enlarged overlay copy inside a .lightbox-back anchor (see
+      themes/hugo-theme-relearn/layouts/partials/shortcodes/image.html). in
+      allpages that overlay is dead weight, and in the PDF the browser still
+      embeds the image data a second time for it. keep the visible copy and
+      remove the overlay anchor. */ -}}
+{{- $content := replaceRE `<a href="#R-image-[0-9a-f]{32}" class="lightbox-link">(<img [^>]*>)</a>\s*<a href="javascript:history\.back\(\);" class="lightbox-back" id="R-image-[0-9a-f]{32}"><img [^>]*></a>` `$1` .content -}}
+{{- $content | safeHTML -}}

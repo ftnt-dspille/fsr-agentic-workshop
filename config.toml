@@ -2,7 +2,7 @@
 baseURL = "http://tec.myfortinet.com"
 canonifyURLs = false
 relativeURLs = false
-languageCode = "en-US"
+locale = "en-US"
 defaultContentLanguage = "en"
 theme = ["hugo-theme-relearn"]
 metaDataFormat = "yaml"
@@ -38,7 +38,7 @@ logoBannerSubText = "Internal"
 # Shows a checkmark for visited pages on the menu
 showVisitedLinks = true
 # Disable search function. It will hide search bar
-disableSearch = false
+search.disable = false
 # Javascript and CSS cache are automatically busted when new version of site is generated.
 # Set this to true to disable this behavior (some proxies don't handle well this optimization)
 disableAssetsBusting = true
@@ -69,15 +69,8 @@ name = "<i class='fas fa-print'></i> Single Page View (for printing)"
 url = "allpages.html"
 weight = 1
 
-[outputFormats.allpages]
-mediaType = "text/html"
-baseName = "allpages"
-isHTML = true
-isPlainText = false
-permalinkable = false
-
 [outputs]
-home = ["HTML", "markdown", "allpages"]
+home = ["HTML", "markdown"]
 page = ["HTML", "markdown"]
 section = ["HTML", "markdown"]
 
@@ -96,3 +89,6 @@ unsafe = true
 # [services]
 # [services.googleAnalytics]
 # id = 'G-X00NPMLQFJ'
+
+[markup.highlight]
+guessSyntax = true

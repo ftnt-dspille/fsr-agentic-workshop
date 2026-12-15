@@ -1,11 +1,3 @@
-{{- $assetBase := absURL "" -}}
-{{- if site.Params.offlineBuild -}}
-  {{- $assetBase = "" -}}
-  {{- $dir := path.Dir .RelPermalink -}}
-  {{- range split (strings.Trim $dir "/") "/" -}}
-    {{- if ne . "" -}}{{- $assetBase = printf "../%s" $assetBase -}}{{- end -}}
-  {{- end -}}
-{{- end -}}
 <style>
   :root {
     /* Colors */
@@ -88,7 +80,7 @@
     font-weight: 100 1000;
     font-stretch: 100%;
     font-display: swap;
-    src: url('{{ printf "%sfonts/Inter-V.ttf" $assetBase }}');
+    src: url('/fonts/Inter-V.ttf');
   }
   ::placeholder {
     /* Chrome, Firefox, Opera, Safari 10.1+ */
@@ -134,10 +126,32 @@
     background: rgba(var(--theme-color), 0.75) !important;
   }
 
-  #R-header #logo {
+  #logo {
     display: flex;
     justify-content: space-around;
     flex-direction: column;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    hyphens: none;
+  }
+  #R-body-inner .flex-block-wrapper article
+    :is(h1, h2, h3, h4, h5, h6, p, li, blockquote) {
+    text-wrap: pretty;
+  }
+
+  span.copy-to-clipboard .inline-copy-to-clipboard-button {
+    visibility: hidden;
+  }
+  span.copy-to-clipboard:hover .inline-copy-to-clipboard-button,
+  span.copy-to-clipboard:focus-within .inline-copy-to-clipboard-button,
+  span.copy-to-clipboard.show-copy-btn-always .inline-copy-to-clipboard-button {
+    visibility: visible;
+  }
+  @media (any-hover: none) {
+    span.copy-to-clipboard .inline-copy-to-clipboard-button {
+      visibility: visible;
+    }
   }
 
   @media screen and (min-width: 1300px) {
@@ -183,10 +197,9 @@
       --INTERNAL-BOX-BG-color: white;
       --INTERNAL-BOX-NEUTRAL-TEXT-color: black;
     }
-  }
-
-  #logo img {
-    content: url('{{ printf "%simages/white-logo.svg" $assetBase }}');
+    span.copy-to-clipboard .inline-copy-to-clipboard-button {
+      visibility: hidden !important;
+    }
   }
 </style>
 
@@ -280,7 +293,9 @@ let analyticsData = {
   '{{ $pageTitle := ""}} {{ with .Page.Title }} {{ $pageTitle = . }} {{ else }} {{ $pageTitle = .Page.Params.tec_title }} {{ end }}{{ $pageTitle }}'
   .trim()
   .replace(/"/g, ""),
-  url: window.location.href,
+  // root-relative path: the server validates it against its project urls
+  // and derives the analytics project key from it
+  url: window.location.pathname,
 }
 function logAnalytics() {
   analyticsData.action =
@@ -314,10 +329,29 @@ window.onload = () => {
 setThemeMode()
 </script>
 
+<!--inline-copy-->
+{{ $minLen := int (site.Params.inlineCopyAlwaysShowMinLength | default 9) }}
+<script>
+  // Always show the copy-to-clipboard button for inline code at least
+  // {{ $minLen }} characters long; shorter inline code stays hover-only
+  // (see the CSS above). Runs on load, after the deferred theme.js has
+  // built the buttons.
+  window.addEventListener('load', function () {
+    var MIN_LEN = {{ $minLen -}};
+    document
+      .querySelectorAll('#R-body-inner span.copy-to-clipboard > code')
+      .forEach(function (code) {
+        if (code.textContent.length >= MIN_LEN) {
+          code.parentElement.classList.add('show-copy-btn-always');
+        }
+      });
+  });
+</script>
+
 <!--quiz-->
-<script src="https://cdn.jsdelivr.net/npm/quizdown@0.6.0/public/build/quizdown.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/quizdown@0.6.0/public/build/extensions/quizdownKatex.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/quizdown@0.6.0/public/build/extensions/quizdownHighlight.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/quizdown@latest/public/build/quizdown.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/quizdown@latest/public/build/extensions/quizdownKatex.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/quizdown@latest/public/build/extensions/quizdownHighlight.js"></script>
 <script>
   quizdown.register(quizdownHighlight).register(quizdownKatex).init()
 </script>
@@ -330,12 +364,11 @@ setThemeMode()
 <!-- mermaid logo icons -->
 <script>
   document.addEventListener('DOMContentLoaded', function (event) {
-    if (!window.mermaid) return;
     mermaid.registerIconPacks([
       {
         name: 'logos',
         loader: () =>
-          fetch('https://unpkg.com/@iconify-json/logos@1.2.17/icons.json').then(
+          fetch('https://unpkg.com/@iconify-json/logos@1/icons.json').then(
             (res) => res.json(),
           ),
       },

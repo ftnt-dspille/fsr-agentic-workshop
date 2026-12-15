@@ -5,15 +5,15 @@
     <meta property="og:site_name" content="{{ . }}">
 {{- end }}
 
-{{- with partial "title.gotmpl" (dict "page" . "fullyQualified" true "reverse" true) | plainify }}
+{{- with (partial "title.gotmpl" (dict "page" . "fullyQualified" true "reverse" true) | plainify) }}
     <meta property="og:title" content="{{ . }}">
 {{- end }}
 
-{{- with trim (or .Description .Summary | plainify | htmlUnescape) "\n\r\t " }}
+{{- with trim (or .Description .Summary | plainify | htmlUnescape | replaceRE `\r` " ") "\n\r\t " }}
     <meta property="og:description" content="{{ . }}">
 {{- end }}
 
-{{- with site.Language.LanguageCode }}
+{{- with site.Language.Locale }}
     <meta property="og:locale" content="{{ replace . `-` `_` }}">
 {{- end }}
 
@@ -36,7 +36,7 @@
     <meta property="og:type" content="website">
 {{- end }}
 
-{{- with partial "_funcs/get-page-images" . }}
+{{- with (partial "_funcs/get-page-images" .) }}
   {{- range . | first 6 }}
     <meta property="og:image" content="{{ .Permalink }}">
   {{- end }}

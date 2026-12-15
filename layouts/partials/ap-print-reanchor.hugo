@@ -1,0 +1,46 @@
+{{- /* re-anchor relative <img>/<video> srcs for the single-page allpages view:
+      the content is rendered at the site root, so prefix page-relative srcs
+      (e.g. "../media/x.png") with the folder the page's source file lives in.
+      uses .File.Dir (content-relative) so the result stays relative no matter
+      how baseURL/relativeURLs are configured (prod subfolder vs local/PDF).
+      the dir is normalized because hugo normalizes all output paths
+      (preserveExistingCase defaults to false), so content/chapter-02-MARKDOWN/
+      is built into public/chapter-02-markdown/
+
+      hugo renders images in _index.md files (home + branch bundles) as
+      absolute URLs carrying the baseURL path (e.g.
+      /myproject/chapter-1-safety_equipment/x.jpg) instead of page-relative
+      ones. That path exists on the production server but not under the PDF's
+      local server, where it 404s and prints as a broken-image icon. So the
+      baseURL path is stripped off, turning them site-root-relative. */ -}}
+{{ $segments := slice }}
+{{ range (split .page.File.Dir "/") }}
+    {{ if ne . "" }}
+        {{- /*Normalize file path to match hugo generated url*/ -}}
+        {{/* 1. Convert spaces to hyphens */}}
+        {{ $slug := replaceRE `\s` "-" . }}
+        {{/* 2. Strip out all special characters entirely (leaves only letters, numbers, and hyphens) */}}
+        {{ $slug = replaceRE `[^a-zA-Z0-9\-_]` "" $slug }}
+        {{/* 3. Lowercase the segment */}}
+        {{ $slug = lower $slug }}
+        {{/* 4. Append to our array */}}
+        {{ $segments = $segments | append $slug }}
+    {{ end }}
+{{ end }}
+{{- $urlizedDir := path.Join $segments -}}
+{{- $pageDir := strings.TrimSuffix "/" $urlizedDir -}}
+{{- if not $pageDir -}}
+{{- $pageDir = "." -}}
+{{- end -}}
+{{- /* 1. prefix page-relative srcs (no leading "/", no URL scheme - the ":"
+      exclusion keeps external https:/data: URLs out); "/"-prefixed and
+      absolute srcs are left for step 2 */ -}}
+{{- $content := replaceRE `<img (.*)src="([^":/][^":]*)"` (printf `<img ${1}src="%s/${2}"` $pageDir) .content -}}
+{{- $content = replaceRE `<video (.*)src="([^":/][^":]*)"` (printf `<video ${1}src="%s/${2}"` $pageDir) $content -}}
+{{- /* 2. absolute srcs under the baseURL path (images in _index.md files)
+      become site-root-relative */ -}}
+{{- $baseURLPath := strings.TrimSuffix "/" (urls.Parse site.BaseURL).Path -}}
+{{- if and $baseURLPath (eq (substr $baseURLPath 0 1) "/") -}}
+{{- $content = replace $content (printf "src=\"%s/" $baseURLPath) "src=\"" -}}
+{{- end -}}
+{{- $content | safeHTML -}}
