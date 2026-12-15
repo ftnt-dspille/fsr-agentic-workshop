@@ -25,6 +25,10 @@ file), then the process environment:
     FSR_PASSWORD      <admin-password>
     FSR_VERIFY_SSL    1 (default) or 0 for a self-signed appliance certificate
 
+``check`` (and ``prepare``) warn when FSR_VERIFY_SSL is on against a box whose
+certificate is self-signed -- the lab pods all present one, and that combination
+fails every login with an SSL verification error.
+
 Requires the pyfsr package.
 """
 
@@ -266,6 +270,11 @@ def setting(name: str, env: dict[str, str], default: str | None = None) -> str |
     return env.get(name) or os.environ.get(name) or default
 
 
+def verify_flag(env: dict[str, str]) -> bool:
+    """True when TLS verification is wanted for this connection (FSR_VERIFY_SSL, default on)."""
+    return (setting("FSR_VERIFY_SSL", env, "1") or "1").lower() not in ("0", "false", "no")
+
+
 def resolve_env(args) -> dict[str, str]:
     if getattr(args, "instance", None):
         return read_instance(args.instance)
@@ -278,7 +287,7 @@ def build_client(env: dict[str, str], *, require_admin: bool = False):
     base = setting("FSR_BASE_URL", env)
     if not base:
         sys.exit("lab_setup: FSR_BASE_URL is required")
-    verify = (setting("FSR_VERIFY_SSL", env, "1") or "1").lower() not in ("0", "false", "no")
+    verify = verify_flag(env)
     if not verify or (setting("FSR_SUPPRESS_INSECURE_WARNINGS", env) or "").lower() in ("1", "true", "yes"):
         try:
             import urllib3
@@ -300,6 +309,104 @@ def build_client(env: dict[str, str], *, require_admin: bool = False):
     if api_key:
         return FortiSOAR(base, api_key=api_key, verify_ssl=verify)
     sys.exit("lab_setup: set FSR_USERNAME and FSR_PASSWORD (preferred), or FSR_API_KEY")
+
+
+# ---------------------------------------------------------------------------
+# the check command's FSR_VERIFY_SSL warning
+
+def _der_tlv(buf: bytes, off: int) -> tuple[int, int, int]:
+    """One DER TLV at buf[off]: (tag, content start, content end). Definite lengths only."""
+    tag = buf[off]
+    i = off + 1
+    first = buf[i]
+    i += 1
+    if first & 0x80:
+        n = first & 0x7F
+        length = int.from_bytes(buf[i:i + n], "big")
+        i += n
+    else:
+        length = first
+    return tag, i, i + length
+
+
+def _x509_issuer_eq_subject(der: bytes) -> bool | None:
+    """The self-signed test on a DER X.509 certificate: its issuer DN equals its subject DN.
+
+    Walks only the outer frames (Certificate -> tbsCertificate -> the first five named fields);
+    None when the bytes do not parse, so a caller never warns off a guess.
+    """
+    try:
+        _, s, _ = _der_tlv(der, 0)            # Certificate SEQUENCE
+        _, s, e = _der_tlv(der, s)            # tbsCertificate SEQUENCE
+        field = 0                             # 1 serial, 2 signature, 3 issuer, 4 validity, 5 subject
+        issuer = subject = None
+        pos = s
+        while pos < e and field < 5:
+            tag, cs, ce = _der_tlv(der, pos)
+            if tag == 0xA0:                   # [0] EXPLICIT version (absent on a v1 certificate)
+                pos = ce
+                continue
+            field += 1
+            if field == 3:
+                issuer = der[pos:ce]
+            elif field == 5:
+                subject = der[pos:ce]
+            pos = ce
+        if issuer is None or subject is None:
+            return None
+        return issuer == subject
+    except (IndexError, ValueError):
+        return None
+
+
+def cert_is_self_signed(base_url: str, timeout: float = 5.0) -> bool | None:
+    """Peek at the box's leaf certificate without verifying it: True = self-signed.
+
+    Only a TLS handshake runs -- no credentials are sent, and verification stays off for
+    this one peek, which is the point: with verification on the handshake would die before
+    saying anything. False = a CA issued it. None = unreachable or unreadable; the caller
+    stays quiet, the connection error elsewhere tells that story.
+    """
+    import socket
+    import ssl
+    from urllib.parse import urlparse
+
+    u = urlparse(base_url or "")
+    if u.scheme != "https" or not u.hostname:
+        return None
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection((u.hostname, u.port or 443), timeout=timeout) as sock:
+            with ctx.wrap_socket(sock, server_hostname=u.hostname) as tls:
+                der = tls.getpeercert(binary_form=True)
+    except OSError:
+        return None
+    if not der:
+        return None
+    return _x509_issuer_eq_subject(der)
+
+
+def warn_verify_ssl(env: dict[str, str]) -> None:
+    """The check command's doctor note: verification on against a self-signed box cannot log in.
+
+    The lab pods all present a self-signed Fabric Studio CA, so a stale FSR_VERIFY_SSL=true in
+    .env.lab fails every login -- and it fails inside the client's eager authentication, before
+    check prints anything. Runs before the client is built for exactly that reason. A probe
+    that cannot run (or fails unexpectedly) stays silent: this is a note, never a new failure.
+    """
+    if not verify_flag(env):
+        return
+    try:
+        self_signed = cert_is_self_signed(setting("FSR_BASE_URL", env) or "")
+    except Exception:  # noqa: BLE001 - the warning must never become the failure
+        return
+    if self_signed:
+        print("WARNING: FSR_VERIFY_SSL is on and the box presents a self-signed certificate, so the login "
+              "will fail with an SSL verification error. Regenerate the env file with "
+              "tools/make_lab_env.py (a pod run forces FSR_VERIFY_SSL=false), or set FSR_VERIFY_SSL=false.",
+              file=sys.stderr)
 
 
 # ---------------------------------------------------------------------------
@@ -1225,6 +1332,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run(args, env: dict[str, str]) -> int:
+    if args.cmd in ("check", "prepare"):
+        # Before the client build: the stale-true failure happens inside the eager login, and
+        # the warning must be on screen next to it, not buried under the traceback.
+        warn_verify_ssl(env)
     if args.cmd == "grant":
         client = build_client(env, require_admin=True)
         return cmd_grant(client, env)

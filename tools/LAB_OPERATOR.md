@@ -5,6 +5,12 @@ instance (`--instance NAME`, resolved from `~/.pyfsr/instances.toml`), or from
 `FSR_ENV_FILE` / the environment (`FSR_BASE_URL`, `FSR_API_KEY`, or
 `FSR_USERNAME` + `FSR_PASSWORD`, `FSR_VERIFY_SSL`).
 
+The lab pods present a self-signed Fabric Studio certificate, so pod runs of
+`tools/make_lab_env.py` always write `FSR_VERIFY_SSL=false` (a stale `true`
+surviving a regeneration used to break every pod login). `check` warns when
+`FSR_VERIFY_SSL` is on against a box whose certificate is self-signed; put it
+back on only with `--set FSR_VERIFY_SSL=true` on a box that has a trusted CA.
+
 ## The rerun cycle
 
 ```bash

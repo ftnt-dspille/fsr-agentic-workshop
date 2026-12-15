@@ -33,6 +33,12 @@ PY="${FSR_PYTHON:-/tmp/fsa-venv/bin/python}"
 
 # 4. the box answers an authenticated read through the same client the effect
 #    checks use.
+#    A stale FSR_VERIFY_SSL=1/true fails that read on every pod: the pod's Fabric
+#    Studio certificate is self-signed. make_lab_env now forces false on a pod
+#    run (override: --set FSR_VERIFY_SSL=true); warn when an old .env.lab has it on.
+if grep -Eiq "^FSR_VERIFY_SSL=['\"]?(1|true|yes)" .env.lab 2>/dev/null; then
+  echo "preflight WARNING: FSR_VERIFY_SSL is on in .env.lab, but the pod's certificate is self-signed -- the read below will fail. Regenerate .env.lab with tools/make_lab_env.py (or --set FSR_VERIFY_SSL=false)."
+fi
 "$PY" - <<'EOF' || fail "the box did not answer an authenticated read -- check .env.lab and the box"
 from pyfsr import FortiSOAR
 c = FortiSOAR.from_env_file('.env.lab')
