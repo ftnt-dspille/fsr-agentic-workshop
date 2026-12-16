@@ -29,9 +29,9 @@
 // deployed from static/examples/playbooks/).
 // Run one spec through Playwright:
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 11-agent-led-investigation
-import { assembleClip, chapter, env, expect, pointAt, pollUntil, promptFor, recordPage, regionOf, skipStep, smoothScrollTo, type Capture, type StepCtx } from 'docubot';
+import { assembleClip, chapter, env, expect, pointAt, pollUntil, promptFor, recordPage, regionOf, skipStep, smoothScrollTo, jsonField, findJsonObjects, jsonString, type Capture, type StepCtx } from 'docubot';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, HEARTBEAT_SCHEDULE, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
-import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openComments, closeComments, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
+import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openComments, closeComments, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, labSeed, rows, toolkit, type FortisoarSession, type ToolkitResults } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
 import * as path from 'path';
 import { AGENT_CWD, laptopAgentReal } from '../lib/agentlab';
@@ -95,16 +95,8 @@ function stagedAlerts(): StagedAlert[] {
     summary: false,
   });
   // The result envelope is not pinned: collect every object that looks like an alert.
-  const found: StagedAlert[] = [];
-  const walk = (v: any) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      if (typeof v.name === 'string' && /Beaconing from web-server-01/.test(v.name)) found.push(v);
-      else Object.values(v).forEach(walk);
-    }
-  };
-  walk(out);
-  return found;
+  return findJsonObjects(out, (o) => typeof o.name === 'string' && /Beaconing from web-server-01/.test(o.name))
+    .map((o) => ({ uuid: jsonString(o, 'uuid'), name: String(o.name), severity: o.severity, description: jsonString(o, 'description') }));
 }
 
 /** The staged description's own sentence: the playbook appends to it, the write-up must never replace it. */
@@ -115,7 +107,7 @@ const WRITEUP = (text: string) => /verdict|disposition/i.test(text) && /confiden
 /** The comment texts on an alert, read back through the toolkit (the comments trail). */
 function commentTexts(uuid: string): string[] {
   const out = toolkit('list_comments', { module: 'alerts', ref: uuid });
-  return (Array.isArray(out?.comments) ? out.comments : []).map((c: any) => String(c?.text ?? ''));
+  return (Array.isArray(out?.comments) ? out.comments : []).map((c) => String(c?.text ?? ''));
 }
 
 /** True once the alert carries the agent's write-up as a comment. */
@@ -171,7 +163,7 @@ const enrichEntries: Allowed[] = ENRICH_CONNECTORS.map((connector) => ({
   // list_operations_placeholder) reaches the agent as a decline message it learns from,
   // and the turn goes on -- enrichment is optional, so guessing must not fail the step
   // (seen live: two runs died on optional enrichment guesses).
-  check: (a) => (ENRICH_CONNECTORS.includes(a.connector) && LOOKUP_OP.test(String(a.operation ?? ''))
+  check: (a) => ((ENRICH_CONNECTORS as readonly unknown[]).includes(a.connector) && LOOKUP_OP.test(String(a.operation ?? ''))
     ? undefined : 'only a read-only lookup on an approved enrichment connector is approved'),
   soft: true,
 }));
@@ -254,7 +246,7 @@ export default chapter('11-agent-led-investigation', {
       // reused alert has no new run to wait for either; both are reported as not run rather than failed.
       const TAG_TRIGGER_PREFIX = 'Suspicious login';
       if (staged && ALERT_NAME.startsWith(TAG_TRIGGER_PREFIX)) {
-        let run: any;
+        let run: ToolkitResults['wait_for_playbook_run'];
         try {
           run = toolkit('wait_for_playbook_run', { playbook: TAG_PLAYBOOK, since, timeout: 120 });
         } catch (err) {
@@ -457,7 +449,7 @@ export default chapter('11-agent-led-investigation', {
             // (600s inside the turn).
             await approvedTurn(run, fetchHint, [{
               tool: 'update_record', args: { module: 'alerts' }, required: false,
-              check: (a) => (investigationRefCheck('the write-back')(a) ?? (/closed/i.test(JSON.stringify(a.data?.status ?? '')) ? 'the page says never close the alert' : undefined)),
+              check: (a) => (investigationRefCheck('the write-back')(a) ?? (/closed/i.test(JSON.stringify(jsonField(a.data, 'status') ?? '')) ? 'the page says never close the alert' : undefined)),
             }], { nudge: 'Yes, go ahead.', tolerateDeny: SHELL_POKES, timeoutMs: 20 * 60 * 1000 });
             screen = run.real.term.plainScreen();
           }
@@ -681,8 +673,8 @@ export default chapter('11-agent-led-investigation', {
         let gone = '';
         try {
           gone = JSON.stringify(toolkit('diagnose_schedule', { name: HEARTBEAT_SCHEDULE }));
-        } catch (err: any) {
-          gone = String(err?.message ?? err);
+        } catch (err) {
+          gone = String(err instanceof Error ? err.message : err);
         }
         await cap(ctx).agent('fsa10-07c-fix-failing-run', shot);
         return { screen, fixed: !stillBroken(after), ranOk: Boolean(after.last_run && after.last_run.id > failed && /finished/.test(after.last_run.status)), gone };
@@ -979,7 +971,7 @@ export default chapter('11-agent-led-investigation', {
           return found.length ? found : null;
         }, { timeoutMs: 60_000, intervalMs: 5_000, message: 'the playbook raised no alert for LT-0042 (polled 60s)' });
         // Proof in the product itself: the module the agent built, showing its record.
-        const newest = devices.reduce((a: any, b: any) => (Number(b.createDate) > Number(a.createDate) ? b : a));
+        const newest = devices.reduce((a, b) => (Number(b.createDate) > Number(a.createDate) ? b : a));
         const soar = await open(ctx);
         // The saved session's cached module list predates the agent's module.
         await forgetModuleCache(soar.page);

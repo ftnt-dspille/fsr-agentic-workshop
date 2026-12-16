@@ -3,7 +3,7 @@
 // instead of assuming the earlier step ran. Selectors and waits live in the kit's fsr-ui driver, not in this file.
 import { randomBytes } from 'crypto';
 import { spawnSync } from 'child_process';
-import { env, expect, jsonField, jsonObjects, pollUntil, type StepCtx } from 'docubot';
+import { env, expect, isJsonObject, jsonField, jsonObjects, pollUntil, type JsonObject, type StepCtx } from 'docubot';
 import {
   askAgenticAssistant, askUntilStaged, decideAgenticCard, fillStagedCardBlanks, findAlert, fortigateBanState, labSeed, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, pendingActionCard, pendingDecisions, chatComposerOpen, waitForChatIdle, waitForPlaybookOffer, pressBuildFromTriage, playbookOfferAccept, undoableDecisions, cannotUndoRows, waitForIndicatorsExtracted, tapChatFeed, type ChatFeed, type MonitorTab, FSR_WORKFLOW_KIND, type FortisoarSession,
   AGENTIC_ASSISTANT_CONNECTOR, FSR_AUTONOMY_POLICY_KIND, FSR_FORTIGATE_BLOCK_KIND, FSR_COLLECTION_KIND, FSR_CONNECTOR_CONFIG_KIND, FSR_HUNT_KIND, fsrRecordKind, toolkit, pyfsrEnv,
@@ -412,15 +412,18 @@ const NO_POLICY = { version: 1, enabled: false, mode: 'shadow', rules: [] };
  * (why: no_verdict, needs_review, awaiting_approval, ...) and the stop reason. Read from the op's own result fields
  * (ops_autonomy.auto_triage returns verdict and why), never inferred from the block.
  */
-export function describeTriage(triData: any): string {
-  const d = triData ?? {};
+export function describeTriage(triData: unknown): string {
+  const d: JsonObject = isJsonObject(triData) ? triData : {};
   if (d.skipped) return `skipped (${String(d.skipped)})`;
-  const v = d.verdict ?? null;
-  const disposition = v?.disposition ?? 'none';
-  const confidence = typeof v?.confidence === 'number' ? v.confidence.toFixed(2) : 'n/a';
-  const why = Array.isArray(d.why) && d.why.length ? d.why.join(',') : 'none';
-  const summary = v?.summary ? String(v.summary).slice(0, 160) : '';
-  return `disposition=${disposition} confidence=${confidence} reason=${why} stop=${d.stop_reason ?? 'n/a'}${summary ? ` summary="${summary}"` : ''}`;
+  const v = jsonField(d, 'verdict') ?? null;
+  const disposition = jsonField(v, 'disposition') ?? 'none';
+  const conf = jsonField(v, 'confidence');
+  const confidence = typeof conf === 'number' ? conf.toFixed(2) : 'n/a';
+  const reasons = jsonField(d, 'why');
+  const why = Array.isArray(reasons) && reasons.length ? reasons.join(',') : 'none';
+  const sum = jsonField(v, 'summary');
+  const summary = sum ? String(sum).slice(0, 160) : '';
+  return `disposition=${disposition} confidence=${confidence} reason=${why} stop=${jsonField(d, 'stop_reason') ?? 'n/a'}${summary ? ` summary="${summary}"` : ''}`;
 }
 
 /** The one enforce-mode rule the run needs: a true-positive verdict on an external address blocks it on the FortiGate. */

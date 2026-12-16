@@ -5,7 +5,7 @@
 //   node_modules/.bin/playwright test --config=<kit>/playwright.config.ts <repo>/docubot/10-widgets-dashboards/fortiagent.spec.ts
 // One step at a time: DOCUBOT_ONLY_STEPS=<id>. fsa10-30 and fsa10-40 need the widgets of the steps before them on the box.
 import { claimRecords, ownedDeleteRecords } from '../lib/owned';
-import { anyStepSelected, env, expect, test, shouldRunStep, promptFor } from 'docubot';
+import { anyStepSelected, env, expect, jsonField, jsonObjects, jsonString, test, shouldRunStep, promptFor } from 'docubot';
 import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, enterPictureSpace } from '../lib/fortiagent-page';
@@ -80,15 +80,15 @@ test('chapter 10 widgets - fortiagent', async ({ capture }) => {
         log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
         soc.claimDashboards([OPEN_WORK]);
         const d = toolkit('get_dashboard', { dashboard: OPEN_WORK });
-        const tiles = (d.rows ?? []).flatMap((row: any) => (row.columns ?? []).flatMap((c: any) => c.tiles ?? []));
+        const tiles = (d.rows ?? []).flatMap((row) => (row.columns ?? []).flatMap((c) => c.tiles ?? []));
         expect(tiles.length, `no tile on ${OPEN_WORK}`).toBeGreaterThan(0);
         // config_saved: the widget the agent placed keeps its module config (the sources of both modules). Read from the dashboard's
         // own widgets, not by widget name: the agent names its widget (openWorkTotal or openWork), and a name lookup misses the other.
         const full = toolkit('get_dashboard', { dashboard: OPEN_WORK, full: true });
         // The stored widgets (with their config) are under config.rows; the top-level rows hold the tiles without it.
-        const placed = ((full.config?.rows ?? []) as any[]).flatMap((row) => (row.columns ?? []).flatMap((c: any) => c.widgets ?? c.tiles ?? []));
-        const sources: Array<{ module?: string }> = placed.flatMap((w: any) => w.config?.sources ?? []);
-        expect(sources.map((x) => x.module).sort(), 'the widget config does not keep both modules (config_saved false)').toEqual(['alerts', 'incidents']);
+        const placed = jsonObjects(jsonField(full.config, 'rows')).flatMap((row) => jsonObjects(jsonField(row, 'columns')).flatMap((c) => jsonObjects(jsonField(c, 'widgets') ?? jsonField(c, 'tiles'))));
+        const sourceModules = placed.flatMap((w) => jsonObjects(jsonField(jsonField(w, 'config'), 'sources'))).map((x) => jsonString(x, 'module')).sort();
+        expect(sourceModules, 'the widget config does not keep both modules (config_saved false)').toEqual(['alerts', 'incidents']);
         await shot(app, STEP);
       });
 

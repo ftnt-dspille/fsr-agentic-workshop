@@ -9,7 +9,7 @@ import * as path from 'path';
 import type { Page } from '@playwright/test';
 import { buildExpect, governClaude, governedTurn, type Expect, type GovernedAllow, type GovernedRecord, type GovernedTolerate, type PendingCall } from 'docubot/agents';
 import { escapeRe, toolkitSkills } from 'docubot/products/fortisoar';
-import { env } from 'docubot';
+import { env, type JsonValue } from 'docubot';
 import { AGENT_CWD, startClaudeApproval } from './agentlab';
 
 /** Lab-scoped claude settings: deferred tool loading off. ENABLE_TOOL_SEARCH is honored
@@ -29,7 +29,7 @@ const TOOLKIT_TARGET_KEYS = ['module', 'connector', 'server', 'name', 'dashboard
 /** Claude's own tools that never change anything on the box or the machine; every other built-in is denied unless the step lists it. */
 export const READ_BUILTINS = ['Read', 'Glob', 'Grep', 'TodoWrite', 'ToolSearch', 'Skill', 'WaitForMcpServers'];
 
-export type Args = Record<string, any>;
+export type Args = Record<string, JsonValue>;
 
 /** Observe mode: see the builtinRules note in startClaude and the event log in approvedTurn. */
 const OBSERVE = process.env.DOCUBOT_OBSERVE === '1';
@@ -81,8 +81,8 @@ export async function startClaude(page: Page, o: { bash?: string | Array<string 
   if (!env.flag('DOCUBOT_NO_SKILLS')) toolkitSkills.claude?.(skills);
   let config = path.resolve(mcp);
   if (o.mcpEnv) {
-    const conf = JSON.parse(fs.readFileSync(config, 'utf8'));
-    for (const server of Object.values<any>(conf.mcpServers ?? {})) server.env = { ...server.env, ...o.mcpEnv };
+    const conf = JSON.parse(fs.readFileSync(config, 'utf8')) as { mcpServers?: Record<string, { env?: Record<string, string> }> };
+    for (const server of Object.values(conf.mcpServers ?? {})) server.env = { ...server.env, ...o.mcpEnv };
     config = path.join(fs.mkdtempSync(path.join(path.dirname(cwd), 'mcp-')), '.mcp.json');
     fs.writeFileSync(config, JSON.stringify(conf, null, 2), { mode: 0o600 });
   }

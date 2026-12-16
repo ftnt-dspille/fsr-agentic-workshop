@@ -5,6 +5,7 @@
 import { startAgent } from './agentlab';
 import type { Allowed } from './approve';
 import { jsonField, type GovernedAllow } from 'docubot/agents';
+import { findJsonObjects } from 'docubot';
 import { toolkit } from 'docubot/products/fortisoar';
 
 /** The standard laptop agent session the workshop's TUI shots run in. */
@@ -31,16 +32,8 @@ export const FELL_BACK_TO_HANDS = /couldn't (?:finish|complete|publish|build)|co
 /** The lab's alerts whose name starts with `prefix`: uuid, name, severity and description, as the box reads them. */
 export function alertsNamed(prefix: string): Array<{ uuid: string; name: string; severity: unknown; description: unknown }> {
   const out = toolkit('search_records', { module: 'alerts', term: prefix, fields: ['uuid', 'name', 'severity', 'description'], summary: false });
-  const found: Array<{ uuid: string; name: string; severity: unknown; description: unknown }> = [];
-  const walk = (v: any) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      if (typeof v.name === 'string' && v.name.startsWith(prefix)) found.push({ uuid: String(v.uuid ?? ''), name: v.name, severity: v.severity, description: v.description });
-      else Object.values(v).forEach(walk);
-    }
-  };
-  walk(out);
-  return found;
+  return findJsonObjects(out, (o) => typeof o.name === 'string' && o.name.startsWith(prefix))
+    .map((o) => ({ uuid: String(o.uuid ?? ''), name: String(o.name), severity: o.severity, description: o.description }));
 }
 
 /** The check for a connector write that must name the Dad Joke connector (the lab's one connector in this section). */

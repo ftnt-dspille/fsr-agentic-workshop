@@ -14,7 +14,7 @@
 //   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa07-02-create-module-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/07-users-modules-records/fortiagent.spec.ts
-import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
+import { env, expect, jsonField, test, shouldRunStep, promptFor, type JsonObject } from 'docubot';
 import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
 import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
 import { ensureDeviceInventory, grantModuleAccess } from '../lib/device-inventory';
@@ -30,7 +30,7 @@ const SEEDS = ['db-server-01', 'web-server-01', 'jump-host-01', 'core-switch-01'
 const beacon = (n: unknown) => /Beaconing from web-server-01|Outbound beacon to known C2 range/.test(String(n));
 const log = stamp('fsa07-fortiagent');
 // A read-only look at the lab folder (ls, cat, find of its own files) is the agent's own workspace, not a write: allowed on every sheet.
-const READS_OWN_FOLDER: [RegExp, (i: Record<string, any>) => boolean] = [/^Bash$/, (i) => readOnlyLabCommand(String(i.command ?? ''))];
+const READS_OWN_FOLDER: [RegExp, (i: JsonObject) => boolean] = [/^Bash$/, (i) => readOnlyLabCommand(String(i.command ?? ''))];
 
 // The close step's question (the closure reason) may carry no Recommended option: take the False Positive one the prompt names.
 // The card may word the reason another way than the page names it (Benign, Expected activity, Authorized travel...): take
@@ -108,7 +108,7 @@ test('chapter 7 - fortiagent', async ({ capture }) => {
         await app.runTurn({
           allow: allowOnly([READS_OWN_FOLDER,
             [/provision_module/, (i) => i.module === MODULE],
-            [/create_record|upsert_record|get_or_create_record/, (i) => i.module === MODULE && i.data?.hostname === 'build-server-01'],
+            [/create_record|upsert_record|get_or_create_record/, (i) => i.module === MODULE && jsonField(i.data, 'hostname') === 'build-server-01'],
           ]),
           onSheet: async () => 'approve',
           onQuestion: recommended,

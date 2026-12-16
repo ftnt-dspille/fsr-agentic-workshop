@@ -12,6 +12,6 @@ export const DEMO_ALERT_NAMES = [
 ];
 
 /** The demo alerts' rows, read by exact name (one query per name). */
-export const demoAlertRows = (fields: string[]): any[] =>
+export const demoAlertRows = (fields: string[]) =>
   DEMO_ALERT_NAMES.flatMap((name) => queryRows('alerts', [{ field: 'name', operator: 'eq', value: name }], { fields }))
     .filter((r) => DEMO_ALERT_NAMES.includes(String(r.name)));

@@ -13,7 +13,7 @@
 //   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa08-01-compile-yaml-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/08-playbook/fortiagent.spec.ts
-import { env, expect, test, shouldRunStep, promptFor, promptYaml, pollUntil, pageYaml as pageYamlOf } from 'docubot';
+import { env, expect, jsonField, jsonString, test, shouldRunStep, promptFor, promptYaml, pollUntil, pageYaml as pageYamlOf, type JsonObject } from 'docubot';
 import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
 import { queryRows, recordUuid, rows, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, enterPictureSpace } from '../lib/fortiagent-page';
@@ -40,17 +40,17 @@ const log = stamp('fsa08-fortiagent');
 const playbookRows = (name: string) => queryRows('workflows', [{ field: 'name', operator: 'eq', value: name }]);
 const chapterPlaybookCount = () => CHAPTER_PLAYBOOKS.reduce((n, name) => n + playbookRows(name).length, 0);
 function wfActive(uuid: string): boolean {
-  const r: any = toolkit('get_record', { module: 'workflows', ref: uuid });
-  const rec = r?.record ?? r;
-  return rec?.isActive === true || rec?.active === true;
+  const r: unknown = toolkit('get_record', { module: 'workflows', ref: uuid });
+  const rec = jsonField(r, 'record') ?? r;
+  return jsonField(rec, 'isActive') === true || jsonField(rec, 'active') === true;
 }
-const yamlIs = (name: string) => (i: Record<string, any>) => String(i.yaml_text ?? i.yaml ?? '').includes(name);
+const yamlIs = (name: string) => (i: JsonObject) => String(i.yaml_text ?? i.yaml ?? '').includes(name);
 // An alert create that names a test alert of this family (the gallery's own prefix), and nothing else.
-const newAlert = (family: string) => (i: Record<string, any>) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(family);
-const val = (v: any) => (v && typeof v === 'object' ? v.itemValue ?? v['@id'] : v);
-const alertsLike = (prefix: string): any[] =>
+const newAlert = (family: string) => (i: JsonObject) => i.module === 'alerts' && jsonString(i.data, 'name').startsWith(family);
+const val = (v: unknown) => (v && typeof v === 'object' ? jsonField(v, 'itemValue') ?? jsonField(v, '@id') : v);
+const alertsLike = (prefix: string) =>
   rows(toolkit('search_records', { module: 'alerts', term: prefix, fields: ['name', 'status', 'severity', 'sourceIp', 'uuid'], summary: false, limit: 50 }))
-    .filter((r: any) => String(r?.name ?? '').startsWith(prefix));
+    .filter((r) => String(r?.name ?? '').startsWith(prefix));
 
 test.describe.configure({ mode: 'serial' });
 
@@ -188,7 +188,7 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
         try {
           await app.send(promptFor(CHAPTER, GALLERY, n));
           // A published playbook may also be run by name and then deleted (the sweep asks for no leftovers): only this step's own one.
-          const own = (i: Record<string, any>) => playbookRows(playbook).some((r: any) => [r.uuid, r['@id'], r.name].includes(String(i.ref ?? i.uuid ?? i.id ?? i.playbook ?? '')) || String(i.ref ?? '').endsWith(String(r.uuid)));
+          const own = (i: JsonObject) => playbookRows(playbook).some((r) => [r.uuid, r['@id'], r.name].includes(String(i.ref ?? i.uuid ?? i.id ?? i.playbook ?? '')) || String(i.ref ?? '').endsWith(String(r.uuid)));
           await turn(allowOnly([[/publish_playbook|run_playbook_yaml|build_playbook/, yamlIs(playbook)], [/create_record/, newAlert(prefix)],
             [/run_playbook$/, (i) => i.playbook === playbook], [/delete_record$/, (i) => i.module === 'workflows' && own(i)]]));
           expect(await app.lastReply()).not.toMatch(FELL_BACK_TO_HANDS);
@@ -221,7 +221,7 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
         gallery('fsa08-09-noc-checklist-fortiagent', 3, 'Core switch down', 'Device Down Check', () => {
           const r = alertsLike('Core switch down');
           expect(r.length, 'no sample alert').toBeGreaterThan(0);
-          const notes = r.map((x: any) => text(toolkit('record_timeline', { ref: x.uuid, module: 'alerts', source: 'comments' })));
+          const notes = r.map((x) => text(toolkit('record_timeline', { ref: x.uuid, module: 'alerts', source: 'comments' })));
           expect(notes.some((n) => /ping/i.test(n)), notes.join(' | ').slice(0, 1500)).toBe(true);
         }));
 

@@ -1,6 +1,7 @@
 // The Device Inventory module (device_inventory) that chapter 7 builds, as an arrange for a step run alone. The chapter's
 // own steps build it through the agent; this file lets a copilot or single-step rerun (ONLY=<id>) put the same state on
 // the box without them: the module with its fields, the seed records, and core-switch-01 handed over to net-ops.
+import { jsonField } from 'docubot';
 import { provisionModuleReadable, queryRows, toolkit } from 'docubot/products/fortisoar';
 import { claimBox } from './owned';
 
@@ -43,9 +44,9 @@ export function ensureDeviceInventory(o: { handover?: boolean } = {}): void {
   claimBox('module', DEVICE_MODULE);
   for (const data of DEVICE_SEEDS) toolkit('get_or_create_record', { module: DEVICE_MODULE, data, key: 'hostname' });
   if (o.handover) {
-    const row = queryRows(DEVICE_MODULE, [{ field: 'hostname', operator: 'eq', value: 'core-switch-01' }])[0] as any;
+    const row = queryRows(DEVICE_MODULE, [{ field: 'hostname', operator: 'eq', value: 'core-switch-01' }])[0];
     const uuid = String(row?.uuid || String(row?.['@id'] ?? '').split('/').pop() || '');
-    const owner = String(row?.owner?.name ?? row?.owner ?? '');
+    const owner = String(jsonField(row?.owner, 'name') ?? row?.owner ?? '');
     if (uuid && owner !== 'net-ops') {
       toolkit('update_record', { module: DEVICE_MODULE, ref: uuid, data: { owner: 'net-ops', notes: 'Handed over to net-ops in the change window.' } });
     }
