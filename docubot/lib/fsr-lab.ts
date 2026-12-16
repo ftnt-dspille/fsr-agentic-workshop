@@ -22,7 +22,7 @@ export const yamlNames = (playbook: string): NonNullable<Allowed['check']> =>
 /** A `create_record` call must name the test alert with `prefix` — nothing else on the box gets written. */
 export const alertNamed = (prefix: string): GovernedAllow => ({
   tool: 'create_record', args: { module: 'alerts' },
-  check: (a) => (String(a.data?.name ?? '').startsWith(prefix) ? undefined : `a test alert must be named starting with "${prefix}"`),
+  check: (a) => (String((a.data as { name?: unknown } | undefined)?.name ?? '').startsWith(prefix) ? undefined : `a test alert must be named starting with "${prefix}"`),
 });
 
 /** The screen text of an agent that gave up and tells the student to do the work by hand. */
