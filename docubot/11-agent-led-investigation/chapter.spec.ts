@@ -349,13 +349,13 @@ export default chapter('11-agent-led-investigation', {
         r.mark('look');
         await pointAt(page, { selector: '#toggle-collab-panel' }, { press: true });
         await openComments(page);
-        const verdict = page.locator('text=/VERDICT:|Verdict:/ >> visible=true').first();
+        const verdict = page.locator('text=/VERDICT:|Verdict:|Disposition:/ >> visible=true').first();
         await expect(verdict, 'the write-up comment is not on the alert: run fsa10-02 first').toBeVisible({ timeout: 30_000 });
         r.mark('scroll');
-        await smoothScrollTo(page, { selector: '*', text: /^\s*(SOC ANALYST SUMMARY|VERDICT:)/, last: true }, { durationMs: 2200, marginPx: 12 });
+        await smoothScrollTo(page, { selector: '*', text: /^\s*(SOC ANALYST SUMMARY|INVESTIGATION SUMMARY|VERDICT:|Verdict:|Disposition:)/, last: true }, { durationMs: 2200, marginPx: 12 });
         r.mark('verdict');
-        await pointAt(page, { selector: '*', text: /^\s*VERDICT:/ });
-        focus = await regionOf(page, /VERDICT:/, 1);
+        await pointAt(page, { selector: '*', text: /^\s*(VERDICT|Verdict|Disposition):/ });
+        focus = await regionOf(page, /VERDICT:|Verdict:|Disposition:/, 1);
       }, { fps: 12 });
       const k = rec.scale;
       const end = rec.frames[rec.frames.length - 1].t;
