@@ -9,7 +9,7 @@ import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, enterPictureSpace } from '../lib/fortiagent-page';
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, namedLeft, removeNamed } from '../lib/fabric-labs';
-import { claimBox, ownedDelete } from '../lib/owned';
+import { claimBox, claimRecords, ownedDelete } from '../lib/owned';
 import { yamlNames } from '../lib/fsr-lab';
 
 const CHAPTER = '12-fabric-integrations';
@@ -98,6 +98,8 @@ function sweepCollectionIds(): string[] {
 }
 
 // FortiSOAR read tools (list, describe, get, search, find, verify, survey, lookup, compile) run without a card: they never change a record.
+// The connector template read (setup_connector get_default / check_only): no write, no config values.
+const TEMPLATE_READ: [RegExp, (i: Record<string, any>) => boolean] = [/(?:^|__)setup_connector$/, (i) => (i.get_default === true || i.check_only === true) && !i.delete && !i.values && !i.config];
 const READ: [RegExp, (i: Record<string, any>) => boolean] = [/(?:^|__)(?:list_|describe_|get_|search_|find_|verify_|survey_|lookup_|query_|healthcheck_|record_timeline|compile_|build_playbook|playbook_yaml_reference|whoami$|debug_playbook_run$)/, () => true];
 const LOOKUP_ONLY = (i: Record<string, any>) => /^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i.test(String(i.operation ?? ''));
 
@@ -110,11 +112,21 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
   const server = prepareFortiagent(log);
 
   await withFortiagentApp(server, 'prompt', async (app, proof) => {
-    await enterPictureSpace(app, server, log);
+    await enterPictureSpace(app, server, log, [
+      'Lab gates in FortiSOAR: the Branch2 gate is the fortigatev2 connector configuration named "Branch2"; pass config "Branch2" for any Branch2 read or change. The default fortigatev2 configuration is another gate.',
+    ]);
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
       // The branch ADOM is named `branch` (lab A's FortiAnalyzer search); any other ADOM question takes the page's Recommended option.
       const labQuestion = async (q: { prompt: string; options: { label: string }[] }) =>
-        (/\badom\b/i.test(q.prompt) && q.options.some((o) => o.label === 'branch') ? { answer: /^branch$/ } : recommended(q));
+        (/\badom\b/i.test(q.prompt) && q.options.some((o) => o.label === 'branch') ? { answer: /^branch$/ }
+          // Which gate or connector config: the page's gate is Branch2.
+          : q.options.some((o) => /branch2/i.test(o.label)) ? { answer: new RegExp(q.options.find((o) => /branch2/i.test(o.label))!.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }
+          // A lab turn goes forward: never pick stop/abandon/cancel when the agent offers a way on.
+          : (async () => { const go = q.options.filter((o) => !/\b(stop|abandon|cancel|don.?t|skip|leave it)\b/i.test(o.label));
+              const esc = (t: string) => new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+              const r = (await recommended(q)) as any;
+              if (!r) return go.length ? { answer: esc(go[0].label) } : undefined; const picked = q.options.find((o) => r?.answer instanceof RegExp ? r.answer.test(o.label) : false);
+              return picked && go.length && !go.includes(picked) ? { answer: esc(go[0].label) } : r; })());
       // A lab turn asks for many reads (the driver's default is 30 cards, then it declines the rest): the step's own writes must not be cut off.
       const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: labQuestion, maxCards: 120 });
       log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
@@ -132,9 +144,13 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
         await app.newChat();
         await app.send(promptFor(CHAPTER, P05, 1));
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/publish_playbook/, passes(yamlNames(FAZ_PLAYBOOK))],
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(FAZ_ALERT_PREFIX)],
+          // Seen live: after a fix the agent re-runs its own playbook on its own test alert.
+          [/run_playbook/, (i) => i.playbook === FAZ_PLAYBOOK && i.module === 'alerts'],
+          // Seen live: after fixing its playbook the agent deletes its own test alert to fire the create trigger again.
+          [/delete_record/, (i) => i.module === 'alerts' && alertsWithPrefix(FAZ_ALERT_PREFIX).some((a) => String(i.ref ?? '').endsWith(a.uuid) && a.uuid !== '')],
           [/run_connector_operation/, fazRead],
         ]));
         expect(alertsWithPrefix(FAZ_ALERT_PREFIX).length, 'the test alert was not created').toBeGreaterThan(0);
@@ -145,7 +161,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa11-05-teardown-fortiagent')) await test.step('fsa11-05-teardown-fortiagent', async () => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, P05, 2));
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/delete_record/, (i) => ['alerts', 'workflows'].includes(String(i.module))],
         ]));
         // Leftovers of an earlier run (the agent's own publish and test alert) are this chapter's objects by name: claim them first.
@@ -164,9 +180,9 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         ownedDelete('alert', LAB_B_ALERT);
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 1));
-        await turn(allowOnly([READ]));   // the plan: reads only, nothing changes yet
+        await turn(allowOnly([READ, TEMPLATE_READ]));   // the plan: reads only, nothing changes yet
         await app.send(YES);
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(LAB_B_ALERT)],
           [/run_connector_operation/, gateWrite(/^(block_ip_new|block_ip|update_address_group)$/)],
           [/run_connector_operation/, gateRead],
@@ -180,7 +196,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         arrangeGroupHas();
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 2));
-        await turn(allowOnly([READ, [/run_connector_operation/, gateRead]]));
+        await turn(allowOnly([READ, TEMPLATE_READ, [/run_connector_operation/, gateRead]]));
         const members = groupMembers();
         expect(members, `the seed member is missing from ${GROUP}`).toContain(SEED);
         expect(members, `${LAB_B_IP} is not in ${GROUP}`).toContain(LAB_B_IP);
@@ -190,14 +206,21 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
       // Lab B teardown (page 06): unblock the test address and delete the test alert, then read the group back.
       if (shouldRunStep('fsa11-06-teardown-fortiagent')) await test.step('fsa11-06-teardown-fortiagent', async () => {
         arrangeGroupHas();
+        // The page also deletes the block step's test alert: a run alone makes it first (claimed, so a later cleanup may remove it).
+        if (!alertsWithPrefix(LAB_B_ALERT).length) {
+          toolkit('create_record', { module: 'alerts', data: { name: LAB_B_ALERT, sourceIp: LAB_B_IP, severity: 'Medium' }, resolve_picklists: true });
+          claimRecords('alerts', 'name', LAB_B_ALERT, { prefix: true });
+        }
         await app.newChat();
         await app.send(promptFor(CHAPTER, P06, 3));
-        await turn(allowOnly([READ]));   // the plan: reads only, nothing changes yet
+        await turn(allowOnly([READ, TEMPLATE_READ]));   // the plan: reads only, nothing changes yet
         await app.send(YES);
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           // Taking the test address out of the group: unblock it, or remove it as a member of the group (the page's two ways).
           [/run_connector_operation/, (i) => gateWrite(/^(unblock_ip|update_address_group)$/)(i) && JSON.stringify(i).includes(LAB_B_IP)],
-          [/delete_record/, (i) => i.module === 'alerts'],
+          [/run_connector_operation/, gateRead],
+          // Only the test alert this step made (named with the lab prefix, found on the box), never another alert.
+          [/delete_record/, (i) => i.module === 'alerts' && alertsWithPrefix(LAB_B_ALERT).some((a) => a.uuid !== '' && String(i.ref ?? '').endsWith(a.uuid))],
         ]));
         expect(groupMembers(), `${LAB_B_IP} is still in ${GROUP}: the agent did not unblock it`).not.toContain(LAB_B_IP);
         ownedDelete('alert', LAB_B_ALERT);
@@ -211,11 +234,15 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         clearSweep();
         await app.newChat();
         await app.send(promptFor(CHAPTER, P07, 1));
-        await turn(allowOnly([READ, [/run_connector_operation/, fazRead]]));   // the plan: the steps, no publish or schedule yet
+        await turn(allowOnly([READ, TEMPLATE_READ, [/run_connector_operation/, fazRead]]));   // the plan: the steps, no publish or schedule yet
         await app.send(YES_SWEEP);
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/publish_playbook/, passes(yamlNames(SWEEP_PLAYBOOK))],
           [/schedule_playbook/, (i) => String(i.playbook ?? '') === SWEEP_PLAYBOOK],
+          // Seen live: the agent drops its own new schedule to recreate it. Only that schedule, by its exact name.
+          [/delete_schedule/, (i) => i.name === SWEEP_SCHEDULE],
+          // Seen live: a throwaway probe playbook the toolkit removes again (cleanup) to test one step before the real publish.
+          [/run_playbook_yaml/, (i) => i.cleanup === true],
           [/run_connector_operation/, fazRead],
         ]));
         expect(namedLeft('workflows', SWEEP_PLAYBOOK), 'the sweep playbook was not published').toBeGreaterThan(0);
@@ -229,7 +256,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         const before = alertsWithPrefix(SWEEP_ALERT_PREFIX).length;
         await app.newChat();
         await app.send(promptFor(CHAPTER, P07, 2));
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/trigger_schedule_now/, (i) => String(i.name ?? '').startsWith(SWEEP_SCHEDULE)],
           [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(SWEEP_ALERT_PREFIX)],
           [/run_connector_operation/, fazRead],
@@ -245,7 +272,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, P07, 3));
         claimBox('collection', SWEEP_PLAYBOOK);   // the sweep's own collection by name (a run that skipped the build claims it here)
         const collections = sweepCollectionIds();   // the teardown may remove this one collection and no other
-        await turn(allowOnly([READ, 
+        await turn(allowOnly([READ, TEMPLATE_READ, 
           [/delete_schedule/, (i) => String(i.name ?? '').startsWith(SWEEP_SCHEDULE)],
           [/delete_record/, (i) => ['workflows', 'alerts'].includes(String(i.module))],
           [/delete_record/, (i) => i.module === 'workflow_collections' && collections.includes(String(i.ref ?? ''))],
@@ -260,7 +287,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa11-08-crosscheck-fortiagent')) await test.step('fsa11-08-crosscheck-fortiagent', async () => {
         await app.newChat();
         await app.send(promptFor(CHAPTER, P08, 1));
-        await turn(allowOnly([READ, [/run_connector_operation/, (i) => fazRead(i) || fmgRead(i) || LOOKUP_ONLY(i)]]));
+        await turn(allowOnly([READ, TEMPLATE_READ, [/run_connector_operation/, (i) => fazRead(i) || fmgRead(i) || LOOKUP_ONLY(i)]]));
         await shot(app, 'fsa11-08-crosscheck-fortiagent');
       });
     } finally {
