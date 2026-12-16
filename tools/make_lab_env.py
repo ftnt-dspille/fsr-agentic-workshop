@@ -9,7 +9,12 @@ Sources, all local to this workstation:
 
 Values are written single-quoted and are meant to be PARSED, never sourced: a password can contain '$'.
 Read the file with tools/with_lab_env.py, or point FSR_ENV_FILE at it (docubot and lab_setup parse it).
-Nothing is printed except key names.
+Nothing is printed except key names (and, on stderr, a note when a value is overridden).
+
+A --pod run always writes FSR_VERIFY_SSL=false: a Fabric Studio pod presents a self-signed CA, so
+verification always fails (a stale true left over from an earlier .env.lab used to survive
+regeneration and then broke every pod login). Verification back on is an explicit operator choice:
+    python tools/make_lab_env.py --set FSR_VERIFY_SSL=true   # only for a box with a trusted CA
 
   python tools/make_lab_env.py --pod <pod-host> --fabric <fabric> --fsr-env <file> --fsr-port <gui port> \\
       --ssh-port Branch1=<port> --ssh-port FortiSOAR=<port> ...
@@ -26,6 +31,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / ".env.lab"
+HOSTS_TOML = Path("~/.config/fabric-ssh/hosts.toml")   # the pod's device logins (expanduser() at read)
 
 # Device name in the fabric -> env prefix. Forward ports are per pod: pass them with --ssh-port.
 DEVICES = {
@@ -63,7 +69,7 @@ def quote(v: str) -> str:
     return f"'{v}'"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pod")
     ap.add_argument("--fabric")
@@ -72,14 +78,14 @@ def main() -> int:
     ap.add_argument("--ssh-port", action="append", default=[], metavar="DEVICE=PORT",
                     help="a device's forwarded SSH port on the pod (repeatable; FortiSOAR=<port> sets SOAR_SSH_PORT)")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
 
     env = read_env(OUT)
     ports = dict(kv.split("=", 1) for kv in a.ssh_port)
     if a.pod and a.fabric:
         if not a.fsr_port:
             raise SystemExit("--fsr-port is required with --pod")
-        pods = tomllib.loads(Path("~/.config/fabric-ssh/hosts.toml").expanduser().read_text())["pods"]
+        pods = tomllib.loads(HOSTS_TOML.expanduser().read_text())["pods"]
         pod = pods[a.pod]
         env["LAB_POD_HOST"] = a.pod
         env["LAB_FABRIC"] = a.fabric
@@ -96,7 +102,15 @@ def main() -> int:
                 env[f"{prefix}_HOST"] = dev["ip"]
         env["FSR_BASE_URL"] = f"https://{a.pod}:{a.fsr_port}"
         env["FSR_PORT"] = str(a.fsr_port)  # some tools pass port= separately and would default to 443
-        env.setdefault("FSR_VERIFY_SSL", "false")
+        # The pod's Fabric Studio certificate is self-signed: verification always fails, so the
+        # pod owns this key and a stale true never survives a regeneration (it used to, via
+        # setdefault, and then broke every pod login). The only override is the explicit --set
+        # below, which runs after this block.
+        if not any(kv.split("=", 1)[0] == "FSR_VERIFY_SSL" for kv in a.set) \
+                and env.get("FSR_VERIFY_SSL", "false").lower() not in ("0", "false", "no"):
+            print("note: FSR_VERIFY_SSL reset to false (the pod's certificate is self-signed; "
+                  "verification back on: --set FSR_VERIFY_SSL=true)", file=sys.stderr)
+        env["FSR_VERIFY_SSL"] = "false"
         if "FortiSOAR" in ports:
             env["SOAR_SSH_PORT"] = ports["FortiSOAR"]
         env["SOAR_OS_USER"] = "csadmin"

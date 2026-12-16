@@ -1,6 +1,7 @@
 public/
 node_modules/
 .env*
+__pycache__/
 docubot/labconfig.local.yaml
 docubot/labconfig.*.local.yaml
 dist/
