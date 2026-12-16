@@ -1,7 +1,7 @@
 // The picklist-value-that-was-renamed lab (advanced labs, section 7): a small custom module with a status picklist, a
 // playbook that sets the status to Triaged, and the break a student makes in Settings > Picklists (the value is renamed).
 // The playbook still runs and still names the old value, so its writes stop matching the picklist.
-import { expectJson as J, type JsonValue } from 'docubot';
+import { expectJson as J, findJsonObjects, type JsonValue } from 'docubot';
 import { pyfsrJson, toolkit } from 'docubot/products/fortisoar';
 import type { Allowed } from './approve';
 import { claimBox, ownedDelete } from './owned';
@@ -112,7 +112,7 @@ export function reviewModuleExists(): boolean {
 /** The picklist behind the module's status field, as the module describes it (its name and current values). */
 export function statusPicklist(): { picklist_name: string; picklist_values: string[] } {
   const d = toolkit('describe_module', { module: REVIEW_MODULE });
-  const f = (d.fields ?? []).find((x: any) => x.name === 'status');
+  const f = (d.fields ?? []).find((x) => x.name === 'status');
   if (!f?.picklist_name) throw new Error(`the ${REVIEW_MODULE} status field has no picklist`);
   return { picklist_name: String(f.picklist_name), picklist_values: (f.picklist_values ?? []) as string[] };
 }
@@ -142,16 +142,8 @@ export function publishReviewPlaybook(): void {
 /** The module's records named with the lab prefix: title and status, as the box reads them. */
 export function reviewRecords(): Array<{ title: string; status: unknown }> {
   const out = toolkit('search_records', { module: REVIEW_MODULE, term: REVIEW_PREFIX, fields: ['title', 'status'], summary: false });
-  const found: Array<{ title: string; status: unknown }> = [];
-  const walk = (v: any) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      if (typeof v.title === 'string' && v.title.startsWith(REVIEW_PREFIX)) found.push({ title: v.title, status: v.status });
-      else Object.values(v).forEach(walk);
-    }
-  };
-  walk(out);
-  return found;
+  return findJsonObjects(out, (o) => typeof o.title === 'string' && o.title.startsWith(REVIEW_PREFIX))
+    .map((o) => ({ title: String(o.title), status: o.status }));
 }
 
 // Section 7: a run of the review playbook, or a probe of the same module's trigger before it publishes (any YAML that names the module).

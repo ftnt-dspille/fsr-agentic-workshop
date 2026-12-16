@@ -1,7 +1,7 @@
 // The FortiSOC steps (chapters 6 and 9) need a signed-in tenant tab in the kept-open sign-in window. Without one the
 // product's own login throws, and the step FAILS. The FortiSOC steps are skipped by decision when no tenant is signed
 // in, so a run without that window reports them as skipped (skipStep) rather than failed. Signed in, they run as before.
-import { skipStep } from 'docubot';
+import { skipStep, type StepCtx } from 'docubot';
 
 /** The sign-in window's remote-debugging port (the kit's FortiSOC keeper). A local browser port, not a box. */
 const KEEPER_LIST = 'http://127.0.0.1:9333/json/list';
@@ -23,10 +23,10 @@ export async function fortisocSkipReason(): Promise<string | null> {
 }
 
 /** Wrap each FortiSOC step: skipped cleanly (skipStep) unless the tenant is signed in. */
-export function gateFortisoc<T extends Record<string, (ctx: any) => Promise<unknown>>>(steps: T): T {
-  const out: Record<string, (ctx: any) => Promise<unknown>> = {};
+export function gateFortisoc<T extends Record<string, (ctx: StepCtx) => Promise<unknown>>>(steps: T): T {
+  const out: Record<string, (ctx: StepCtx) => Promise<unknown>> = {};
   for (const [id, run] of Object.entries(steps)) {
-    out[id] = async (ctx: any) => {
+    out[id] = async (ctx: StepCtx) => {
       const reason = await fortisocSkipReason();
       if (reason) { skipStep(id, reason); return; }
       return run(ctx);

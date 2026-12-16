@@ -2,7 +2,7 @@
 // ledger (owned.ts): an object is removed only if a run claimed its id, so a same-named object nobody claimed makes the step
 // throw and nothing is deleted. The reads (namedLeft, alertsWithPrefix) prove what is left after a teardown.
 import { execFileSync } from 'node:child_process';
-import { env } from 'docubot';
+import { env, findJsonObjects, jsonString } from 'docubot';
 import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
 import { ownedDelete } from './owned';
 
@@ -59,16 +59,8 @@ export function namedLeft(kind: 'workflows' | 'schedules', name: string): number
 /** Alerts whose name starts with a lab's prefix (the page's test alerts), read through the toolkit. */
 export function alertsWithPrefix(prefix: string): Array<{ uuid: string; name: string }> {
   const out = toolkit('search_records', { module: 'alerts', term: prefix, fields: ['uuid', 'name'], summary: false });
-  const found: Array<{ uuid: string; name: string }> = [];
-  const walk = (v: any) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      if (typeof v.name === 'string' && v.name.startsWith(prefix)) found.push({ uuid: String(v.uuid ?? ''), name: v.name });
-      else Object.values(v).forEach(walk);
-    }
-  };
-  walk(out);
-  return found;
+  return findJsonObjects(out, (o) => typeof o.name === 'string' && o.name.startsWith(prefix))
+    .map((o) => ({ uuid: jsonString(o, 'uuid'), name: String(o.name) }));
 }
 
 // ── Boxed approval turns ──
@@ -86,14 +78,14 @@ export async function approvedTurnBoxed(
   page: Page,
   prompt: string,
   allowed: Allowed[],
-  o: { nudge?: string; timeoutMs?: number; tolerateDeny?: RegExp; bash?: any; rows?: number } = {},
+  o: { nudge?: string; timeoutMs?: number; tolerateDeny?: RegExp; bash?: NonNullable<Parameters<typeof startClaude>[1]>['bash']; rows?: number } = {},
 ) {
-  const run = await startClaude(page, o as any);
+  const run = await startClaude(page, o);
   try {
     // A fresh agent often lists its folder first; that declined shell read is harmless and the turn goes on without it.
     await approvedTurn(run, prompt, allowed, { nudge: o.nudge, timeoutMs: o.timeoutMs, tolerateDeny: o.tolerateDeny ?? /\b(?:Bash|Write|Edit|MultiEdit)\b/ });
     const first = escapeRe(prompt.split('\n')[0].trim().slice(0, 24));
-    const held = await (run.real as any).snap({ startAt: new RegExp(`^\\s*[>❯]\\s+${first}`), lastMatch: true, endAt: TURN_DONE_ROW, redact: true });
+    const held = await run.real.snap({ startAt: new RegExp(`^\\s*[>❯]\\s+${first}`), lastMatch: true, endAt: TURN_DONE_ROW, redact: true });
     return { run, held, plain: run.real.term.plainScreen() };
   } finally {
     run.session.kill();

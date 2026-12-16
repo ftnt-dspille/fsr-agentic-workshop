@@ -5,8 +5,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import type { Page } from '@playwright/test';
-import { env, pollUntil } from 'docubot';
-import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
+import { env, isJsonObject, jsonField, jsonString, pollUntil } from 'docubot';
+import { pyfsrEnv, toolkit, type ToolkitResults } from 'docubot/products/fortisoar';
 import type { Allowed } from './approve';
 import { claim as claimOwned, owned, LEDGER_DIR } from './owned';
 
@@ -27,16 +27,16 @@ export const NO_SEVERITY = 'None';
 export interface Tile { type: string; wid: string; settings: Record<string, unknown> }
 
 export const tilesOf = (dashboard: string): Tile[] => {
-  let d: any;
+  let d: ToolkitResults['get_dashboard'];
   try { d = toolkit('get_dashboard', { dashboard, full: true }); } catch { return []; }
   const out: Tile[] = [];
-  const walk = (v: any): void => {
-    if (Array.isArray(v)) return v.forEach(walk);
-    if (!v || typeof v !== 'object') return;
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return (v as unknown[]).forEach(walk);
+    if (!isJsonObject(v)) return;
     if (typeof v.wid === 'string' && typeof v.type === 'string') {
       const { wid, type, ...settings } = v;
-      out.push({ type, wid, settings });
-    } else if (typeof v.type === 'string' && v.config && typeof v.config.wid === 'string') {
+      out.push({ type: String(type), wid: String(wid), settings });
+    } else if (typeof v.type === 'string' && isJsonObject(v.config) && typeof v.config.wid === 'string') {
       // The saved layout (config.rows[].columns[].widgets[]): the placement id sits under config, not beside the type.
       out.push({ type: v.type, wid: v.config.wid, settings: v.config });
     }
@@ -291,11 +291,11 @@ const readLedger = (): Record<string, string[]> => { try { return JSON.parse(fs.
  * off, the box unreachable) is thrown: a claim that swallows it leaves the run's dashboard unrecorded, and the next run refuses it. */
 function dashboardUuid(dashboard: string): string | null {
   try {
-    const d = toolkit('get_dashboard', { dashboard }) as Record<string, any>;
-    const u = d?.uuid ?? d?.dashboard?.uuid ?? String(d?.['@id'] ?? '').split('/').pop();
+    const d: unknown = toolkit('get_dashboard', { dashboard });
+    const u = jsonField(d, 'uuid') ?? jsonField(jsonField(d, 'dashboard'), 'uuid') ?? jsonString(d, '@id').split('/').pop();
     return u ? String(u) : null;
-  } catch (err: any) {
-    if (/no dashboard named/i.test(String(err?.message ?? err))) return null;
+  } catch (err) {
+    if (/no dashboard named/i.test(err instanceof Error ? err.message : String(err))) return null;
     throw err;
   }
 }

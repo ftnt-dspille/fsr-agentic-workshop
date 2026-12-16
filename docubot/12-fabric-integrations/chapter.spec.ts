@@ -20,8 +20,8 @@
 // Run one spec through Playwright:
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 12-fabric-integrations
 import { request, test, chromium } from '@playwright/test';
-import { chapter, env, expect, pollUntil, promptFor, skipStep, type StepCtx } from 'docubot';
-import { findAlert, fortisoar, fortisoarPolicy, labSeed, openRecord, toolkit, waitForRecordPicklist, type FortisoarSession } from 'docubot/products/fortisoar';
+import { chapter, env, expect, findJsonObjects, jsonField, jsonString, pollUntil, promptFor, skipStep, type JsonObject, type StepCtx } from 'docubot';
+import { findAlert, fortisoar, fortisoarPolicy, labSeed, openRecord, rows, toolkit, waitForRecordPicklist, type FortisoarSession } from 'docubot/products/fortisoar';
 import { agentScreen, agentTurn } from '../lib/agentlab';
 import { approvedTurnOnce, type Allowed } from '../lib/approve';
 import { FELL_BACK_TO_HANDS, alertNamed, laptopAgent, yamlNames } from '../lib/fsr-lab';
@@ -109,10 +109,10 @@ function scanAlerts(): ScanAlert[] {
     limit: 10,
   });
   // One retry: a single transient toolkit failure (seen once, 0.5 s into the block step) must not fail the step.
-  let out: any;
+  let out: unknown;
   try { out = query(); } catch (err) { console.log(`[ch11] scan-alert query failed once, retrying: ${(err as Error).message}`); out = query(); }
   const found: ScanAlert[] = [];
-  for (const v of (out?.members ?? []) as any[]) {
+  for (const v of rows(out)) {
     if (typeof v.name !== 'string' || !SCAN_ALERT.test(v.name)) continue;
     const source = (typeof v.sourceIp === 'string' && v.sourceIp) || /from:\s*(\d+\.\d+\.\d+\.\d+)/.exec(v.name)?.[1];
     if (source) found.push({ id: String(v.uuid ?? ''), name: v.name, source, modifyDate: Number(v.modifyDate ?? 0) });
@@ -182,21 +182,13 @@ async function firePortScan(): Promise<number | undefined> {
 /** The members of the containment group, read through the toolkit's connector operation. */
 function groupMembers(): string[] {
   const out = toolkit('run_connector_operation', { connector: 'fortigatev2', operation: 'get_address_groups', config: GATE_CONFIG, params: {} });
-  const names: string[] = [];
-  const walk = (v: any) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      if (v.name === GROUP && Array.isArray(v.member)) names.push(...v.member.map((m: any) => String(m.name)));
-      else Object.values(v).forEach(walk);
-    }
-  };
-  walk(out);
-  return names;
+  return findJsonObjects(out, (o) => o.name === GROUP && Array.isArray(o.member))
+    .flatMap((o) => (Array.isArray(o.member) ? o.member.map((m) => jsonString(m, 'name')) : []));
 }
 
 /** The IP of the scan source, from the arguments of a block or unblock call. */
-const ipOf = (a: Record<string, any>): string[] => {
-  const v = a.params?.ip;   // a list, or one string (or a comma-separated one): the agent uses either
+const ipOf = (a: JsonObject): string[] => {
+  const v = jsonField(a.params, 'ip');   // a list, or one string (or a comma-separated one): the agent uses either
   return Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean) : [];
 };
 
@@ -212,15 +204,15 @@ const blockCall = (source: string): Allowed => ({
     // The other way to the same goal: add the source's address object to the group (add_member, the connector's own parameter;
     // a guessed name is ignored by the connector and changes nothing). The gate read-back after the turn proves the member landed.
     if (a.operation === 'update_address_group') {
-      if (a.params?.group_name !== GROUP) return 'the call edits a group other than the containment group';
-      if (!a.params?.add_member) return 'the group edit adds no member (the connector ignores unknown parameter names)';
-      if (a.params?.remove_member) return 'the group edit removes members';
+      if (jsonField(a.params, 'group_name') !== GROUP) return 'the call edits a group other than the containment group';
+      if (!jsonField(a.params, 'add_member')) return 'the group edit adds no member (the connector ignores unknown parameter names)';
+      if (jsonField(a.params, 'remove_member')) return 'the group edit removes members';
       return undefined;
     }
     if (!/^block_ip/.test(String(a.operation))) return `${a.operation} is not a block operation`;
     if (JSON.stringify(ipOf(a)) !== JSON.stringify([source])) return `the call blocks ${JSON.stringify(ipOf(a))}, not the scan source`;
-    if (a.params?.ip_group_name !== undefined && a.params.ip_group_name !== GROUP) return 'the call names the wrong group';
-    if (a.params?.ip_block_policy !== undefined && a.params.ip_block_policy !== POLICY) return 'the call names the wrong policy';
+    if (jsonField(a.params, 'ip_group_name') !== undefined && jsonField(a.params, 'ip_group_name') !== GROUP) return 'the call names the wrong group';
+    if (jsonField(a.params, 'ip_block_policy') !== undefined && jsonField(a.params, 'ip_block_policy') !== POLICY) return 'the call names the wrong policy';
     return undefined;
   },
 });
@@ -232,7 +224,7 @@ const unblockCall = (source: string): Allowed => ({
     if (a.operation !== 'unblock_ip') return 'the call is not unblock_ip';
     if (a.config !== GATE_CONFIG) return 'the call does not name the Branch2 configuration';
     if (JSON.stringify(ipOf(a)) !== JSON.stringify([source])) return `the call unblocks ${JSON.stringify(ipOf(a))}, not the scan source`;
-    if (a.params?.ip_group_name !== GROUP) return 'the call names the wrong group';
+    if (jsonField(a.params, 'ip_group_name') !== GROUP) return 'the call names the wrong group';
     return undefined;
   },
 });
@@ -522,7 +514,7 @@ export default chapter('12-fabric-integrations', {
         claimBox('workflow', FAZ_PLAYBOOK, { since: stepStart });
         claimBox('alert', FAZ_ALERT_PREFIX, { prefix: true, since: stepStart });
         const alerts = alertsWithPrefix(FAZ_ALERT_PREFIX);
-        const comments = alerts.flatMap((a) => (toolkit('list_comments', { module: 'alerts', ref: a.uuid })?.comments ?? []).map((c: any) => String(c?.text ?? '')));
+        const comments = alerts.flatMap((a) => (toolkit('list_comments', { module: 'alerts', ref: a.uuid })?.comments ?? []).map((c) => String(c?.text ?? '')));
         const run = toolkit('list_playbook_runs', { playbook: FAZ_PLAYBOOK, limit: 1 });
         return { plain, alerts: alerts.map((a) => a.name), comments, lastRun: JSON.stringify(run) };
       },
