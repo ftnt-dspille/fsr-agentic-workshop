@@ -145,7 +145,7 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
     // ("agentic-assistant-pack-1.2.2.zip" reads as a 24-char token), and it is
     // the student's downloaded file, not a secret. IPs/hosts/emails still scan.
     const dialog = soar.locator('.modal-content, [role=dialog]').first();
-    await capture.shot(soar, 'fsa01-20-import-upload', SCRUB.with(SCRUB.dates, 'key-like-token'), { target: dialog });
+    await capture.shot(soar, 'fsa01-20-import-upload', { ...SCRUB.with(SCRUB.dates, 'key-like-token'), target: dialog });
   });
 
   // The real install (user-approved on this box: the connector is reinstalled at the pack's version). The
@@ -173,7 +173,7 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
     // key-like-token skip: same reason as fsa01-20 (the pack's own file name is
     // displayed throughout the wizard).
     if (await dialog.isVisible()) {
-      await capture.shot(soar, 'fsa01-22-import-installed', SCRUB.with(SCRUB.dates, 'key-like-token'), { target: dialog });
+      await capture.shot(soar, 'fsa01-22-import-installed', { ...SCRUB.with(SCRUB.dates, 'key-like-token'), target: dialog });
     } else {
       await capture.shot(soar, 'fsa01-22-import-installed', SCRUB.with(SCRUB.dates, 'key-like-token'));
     }

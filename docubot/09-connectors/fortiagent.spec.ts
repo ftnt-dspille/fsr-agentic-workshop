@@ -113,8 +113,8 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
   await withFortiagentApp(server, 'prompt', async (app, proof) => {
     await enterPictureSpace(app, server, log);
     // An offer of extra work the prompt did not ask for ("Run a test call?") is skipped; any other question takes the recommended answer.
-    const skipExtras: typeof recommended = async (q, n) =>
-      (q.options.some((o) => /^skip/i.test(o.label)) ? { answer: /^skip/i } : recommended(q, n));
+    const skipExtras: typeof recommended = async (q) =>
+      (q.options.some((o) => /^skip/i.test(o.label)) ? { answer: /^skip/i } : recommended(q));
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
       const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: skipExtras });
       log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);

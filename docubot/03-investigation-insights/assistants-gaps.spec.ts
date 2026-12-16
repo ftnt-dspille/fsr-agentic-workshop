@@ -61,7 +61,7 @@ export default chapter('03-assistants-gaps', {
           timeoutMs: 12 * 60_000, intervalMs: 10_000,
           // Timeout: keep the hunt record and the Monitor's queue state with the failure, so the cause is diagnosable from
           // the run's files (the wait used to end with a bare "not ready in 720 s" and no evidence).
-          orElse: async () => {
+          orElse: () => {
             keepHuntEvidence('fsj03-42-gap-c-hunt-ran', name, { hunt: listHunts().find((x) => x.name === name) ?? null, all: listHunts() });
             throw new Error(`fsj03-42-gap-c-hunt-ran: the hunt "${name}" reported no outcome in 720 s (evidence kept under .docubot/failures/)`);
           },

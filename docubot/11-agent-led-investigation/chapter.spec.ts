@@ -324,7 +324,7 @@ export default chapter('11-agent-led-investigation', {
         await soar.reloadAppRoot();
         return evidence;
       },
-      verify: (e: { written: Array<{ uuid: string | null; severity: unknown }> }) => [
+      verify: (e: { written: Array<{ uuid: string | null; severity: unknown; kept: boolean }> }) => [
         ...(e.written.length ? [] : ['no investigation alert carries the agent findings; run fsa10-02 first']),
         // The prompt says never close the alert: severity must still be a real value.
         ...(e.written.length && !e.written.some((a) => a.severity != null) ? ['no alert with findings kept a severity'] : []),

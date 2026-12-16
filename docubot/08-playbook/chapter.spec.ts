@@ -316,7 +316,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
       }
   };
 
-  if (shouldRunStep('fsa08-06-escalate-critical')) await test.step('fsa08-06-escalate-critical', () => gallery('fsa08-06-escalate-critical', 1, 'Critical ransomware', 'Escalate Critical Alerts', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Escalate Critical Alerts') }, alertNamed('Critical ransomware')], () => {
+  if (shouldRunStep('fsa08-06-escalate-critical')) await test.step('fsa08-06-escalate-critical', () => gallery('fsa08-06-escalate-critical', 1, 'Critical ransomware', 'Escalate Critical Alerts', [{ tool: 'publish_playbook', args: {}, anyTarget: true, required: true, check: yamlNames('Escalate Critical Alerts') }, alertNamed('Critical ransomware')], () => {
     const rows = alertsLike('Critical ransomware');
     const crit = rows.filter((r) => /critical/i.test(String(val(r.severity))));
     const low = rows.filter((r) => /low/i.test(String(val(r.severity))));
@@ -326,7 +326,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     expect(low.every((r) => val(r.status) === 'Open')).toBe(true);
   }));
 
-  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Phishing link', 'Extract IOCs', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Extract IOCs') }, { tool: 'run_playbook_yaml', anyTarget: true, required: false, check: yamlNames('Extract IOCs') }, alertNamed('Phishing link')], () => {
+  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Phishing link', 'Extract IOCs', [{ tool: 'publish_playbook', args: {}, anyTarget: true, required: true, check: yamlNames('Extract IOCs') }, { tool: 'run_playbook_yaml', args: {}, anyTarget: true, required: false, check: yamlNames('Extract IOCs') }, alertNamed('Phishing link')], () => {
     const rows = alertsLike('Phishing link');
     expect(rows.some((r) => r.sourceIp === '198.51.100.23'), `no 'Phishing link' alert carries the IP (${JSON.stringify(rows)}); an empty list means the alert is gone, not unparsed`).toBe(true);
   }));
@@ -339,9 +339,9 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     expect(notes.some((n) => /ping/i.test(n)), `no checklist comment on ${JSON.stringify(r)}: ${notes.join(' | ').slice(0, 1500)}`).toBe(true);
   };
 
-  if (shouldRunStep('fsa08-09-noc-checklist')) await test.step('fsa08-09-noc-checklist', () => gallery('fsa08-09-noc-checklist', 3, 'Core switch down', 'Device Down Check', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Device Down Check') }, alertNamed('Core switch down')], () => hasChecklist('Core switch down')));
+  if (shouldRunStep('fsa08-09-noc-checklist')) await test.step('fsa08-09-noc-checklist', () => gallery('fsa08-09-noc-checklist', 3, 'Core switch down', 'Device Down Check', [{ tool: 'publish_playbook', args: {}, anyTarget: true, required: true, check: yamlNames('Device Down Check') }, alertNamed('Core switch down')], () => hasChecklist('Core switch down')));
 
-  if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 4, 'Port sweep', 'Close Port Sweep Alerts', [alertNamed('Port sweep'), { tool: 'run_playbook_yaml', anyTarget: true, required: true, check: yamlNames('Close Port Sweep Alerts') }], () => {
+  if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 4, 'Port sweep', 'Close Port Sweep Alerts', [alertNamed('Port sweep'), { tool: 'run_playbook_yaml', args: {}, anyTarget: true, required: true, check: yamlNames('Close Port Sweep Alerts') }], () => {
     const rows = alertsLike('Port sweep');
     expect(rows.length).toBe(3);
     expect(rows.every((r) => val(r.status) === 'Closed'), JSON.stringify(rows)).toBe(true);
