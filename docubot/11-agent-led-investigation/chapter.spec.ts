@@ -29,9 +29,9 @@
 // deployed from static/examples/playbooks/).
 // Run one spec through Playwright:
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=<kit>/playwright.config.ts 11-agent-led-investigation
-import { chapter, env, expect, pollUntil, promptFor, skipStep, type Capture, type StepCtx } from 'docubot';
+import { assembleClip, chapter, env, expect, pointAt, pollUntil, promptFor, recordPage, regionOf, skipStep, smoothScrollTo, type Capture, type StepCtx } from 'docubot';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, HEARTBEAT_SCHEDULE, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
-import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openComments, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
+import { closeModals, ensureInvestigation, findAlert, forgetModuleCache, fortisoar, fortisoarPolicy, openAlertAiInvestigation, openComments, closeComments, openRecord, openTracePanel, pyfsrEnv, readVerdictTab, readVerdictText, labSeed, rows, toolkit, type FortisoarSession } from 'docubot/products/fortisoar';
 import { execFileSync } from 'child_process';
 import * as path from 'path';
 import { AGENT_CWD, laptopAgentReal } from '../lib/agentlab';
@@ -332,6 +332,39 @@ export default chapter('11-agent-led-investigation', {
       ],
     },
 
+    // Clip (c), a recording (no picture): the FortiSOAR alert the agent investigated, with visible clicks. The cursor opens the
+    // Workspace (comments) panel, the panel scrolls smoothly to the agent's write-up, and the clip zooms on its verdict line.
+    // Written to DOCUBOT_CLIP_DIR; never published into the page by make publish.
+    'fsa10-92-rec-alert-walk': async (ctx) => {
+      const soar = await open(ctx);
+      const page = soar.page;
+      const alert = await findAlert(page, ALERT_RE, { search: 'Beaconing from web-server-01' });
+      expect(alert, 'investigation alert not found in the UI: stage it (fsa10-01) and investigate it (fsa10-02) first').toBeTruthy();
+      await openRecord(page, 'alerts', alert!.id, { tab: 'Alert Details' });
+      // Start with the Workspace closed, so the clip shows the click that opens it.
+      await closeComments(page);
+      const dir = path.join(process.env.DOCUBOT_CLIP_DIR || path.join(process.cwd(), '.scratch-clips'), 'fsa10-92-rec-alert-walk-frames');
+      let focus: { x: number; y: number; width: number; height: number } | undefined;
+      const rec = await recordPage(page, dir, async (r) => {
+        r.mark('look');
+        await pointAt(page, { selector: '#toggle-collab-panel' }, { press: true });
+        await openComments(page);
+        const verdict = page.locator('text=/VERDICT:|Verdict:/ >> visible=true').first();
+        await expect(verdict, 'the write-up comment is not on the alert: run fsa10-02 first').toBeVisible({ timeout: 30_000 });
+        r.mark('scroll');
+        await smoothScrollTo(page, { selector: '*', text: /^\s*(SOC ANALYST SUMMARY|VERDICT:)/, last: true }, { durationMs: 2200, marginPx: 12 });
+        r.mark('verdict');
+        await pointAt(page, { selector: '*', text: /^\s*VERDICT:/ });
+        focus = await regionOf(page, /VERDICT:/, 1);
+      }, { fps: 12 });
+      const k = rec.scale;
+      const end = rec.frames[rec.frames.length - 1].t;
+      const clip = assembleClip(rec.frames, path.join(path.dirname(dir), 'fsa10-92-rec-alert-walk'), {
+        width: 960, marks: rec.marks, speeds: { look: 1, scroll: 1, verdict: 1 }, lastHoldS: 4, maxHoldS: 1.2,
+        zooms: focus ? [{ from: end, to: end, region: { x: (focus.x - 40) * k, y: (focus.y - 30) * k, width: (focus.width + 80) * k, height: (focus.height + 60) * k }, easeS: 0.9 }] : [],
+      });
+      return { clip: clip.mp4, lengthS: clip.lengthS, frames: rec.frames.length };
+    },
     'fsa10-03-native-compare': {
       run: async (ctx): Promise<Screen> => {
         seed();

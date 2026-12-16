@@ -3,7 +3,18 @@ title: FortiSOC/FortiSOAR Agentic Operations Workshop
 linkTitle: Agentic Workshop
 weight: 10
 description: "Hands-on workshop on running FortiSOC and FortiSOAR with AI agents: how agents and MCP servers fit together, how to investigate alerts with an agent, and how to bottle a proven investigation into a playbook."
+whatyoubuild:
+  - image: 08-playbook/fsa08-02-publish-playbook-canvas.png
+    caption: "Chapter 8: the agent writes and publishes a playbook"
+  - image: 09-connectors/fsa09-07b-whois-configured.png
+    caption: "Chapter 9: the agent installs and configures a connector, healthcheck Available"
+  - image: 10-widgets-dashboards/fsa10-30-assemble-dashboard-dashboard.png
+    caption: "Chapter 10: the agent builds and places dashboard widgets"
+  - image: 06-setup-agent/fsa06-05-claude-approval.png
+    caption: "Chapter 6: nothing is written until you approve it"
 ---
+
+{{< home-hero >}}
 
 ## Workshop Overview
 
@@ -25,6 +36,12 @@ Wherever a step differs on FortiSOC, the page says so in an **On FortiSOC:** not
 ## How it works
 
 The workshop puts an AI agent to work two ways: the agentic features that ship inside the product, and an external coding agent that drives FortiSOAR through the fsr-agentic-toolkit. Along the way an agent will investigate real alerts with cited verdicts, and you will turn the investigations that work into playbooks that run on their own.
+
+![You give your coding agent a goal in plain English; it calls the fsr-agentic-toolkit MCP server, which works in FortiSOC or FortiSOAR over the REST API; you approve every write, and the evidence and verdicts come back to you](diagram-home-how-it-fits.png)
+
+## What you will build
+
+{{< carousel name="whatyoubuild" height="520px" >}}
 
 ## Two Tracks
 

@@ -1,0 +1,86 @@
+{{- /* Landing-page hero: headline, call to action, an animated replay of the chapter 11 investigation (wording from that run), and stat tiles. Self-contained styles, scoped under .hh. */ -}}
+<div class="hh">
+  <div class="hh-bg"></div>
+  <div class="hh-grid">
+    <div class="hh-copy">
+      <div class="hh-kicker">FortiSOC &middot; FortiSOAR &middot; Hands-on workshop</div>
+      <h1 class="hh-title">Put an AI agent<br>on your <span>SOC shift</span></h1>
+      <p class="hh-lead">Tell it what you need in plain English. It investigates alerts with cited evidence, builds playbooks, connectors and dashboards, and asks before it changes anything.</p>
+      <div class="hh-cta">
+        <a class="hh-btn" href="{{ "01-intro/" | relURL }}">Start chapter 1 &rarr;</a>
+        <span class="hh-note">6-8 hours &middot; no AI experience needed</span>
+      </div>
+    </div>
+    <div class="hh-term hh-fa hh-video">
+      <video autoplay muted loop playsinline preload="metadata" poster="{{ "clips/hero-investigation-poster.png" | relURL }}" aria-label="Recording of FortiAgent investigating the Beaconing from web-server-01 alert, sped up while it thinks">
+        <source src="{{ "clips/hero-investigation.mp4" | relURL }}" type="video/mp4">
+        <img src="{{ "clips/hero-investigation.gif" | relURL }}" alt="FortiAgent investigating the Beaconing from web-server-01 alert">
+      </video>
+    </div>
+  </div>
+  <div class="hh-stats">
+    <div><b>13</b><span>hands-on chapters</span></div>
+    <div><b>under 2 min</b><span>to a cited verdict on an alert</span></div>
+    <div><b>5</b><span>agents: Claude Code, Codex, OpenCode, Copilot, FortiAgent</span></div>
+    <div><b>2</b><span>platforms: FortiSOC and FortiSOAR</span></div>
+  </div>
+</div>
+<style>
+.hh{position:relative;overflow:hidden;border-radius:14px;margin:0 0 2rem;padding:2.4rem 2.2rem 1.6rem;color:#f2f2f2;background:#0b0d12;font-family:inherit}
+.hh-bg{position:absolute;inset:0;background:radial-gradient(900px 420px at 0% 0%,rgba(218,41,28,.55),transparent 60%),radial-gradient(700px 400px at 100% 100%,rgba(47,111,179,.45),transparent 60%);pointer-events:none}
+.hh-grid{position:relative;display:grid;grid-template-columns:1.05fr 1fr;gap:2rem;align-items:center}
+@media(max-width:900px){.hh-grid{grid-template-columns:1fr}}
+.hh-kicker{text-transform:uppercase;letter-spacing:.14em;font-size:.78rem;color:#ff8a80;font-weight:700}
+.hh .hh-title{text-align:left;font-size:2.9rem;line-height:1.05;margin:.6rem 0 1rem;color:#fff;font-weight:800;border:0}
+.hh-title span{background:linear-gradient(90deg,#ff5a4e,#ffb199);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hh-lead{font-size:1.12rem;line-height:1.55;color:#d6d9e0;margin:0 0 1.4rem}
+.hh-cta{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.hh .hh-btn{background:#da291c;color:#fff!important;text-decoration:none!important;padding:.75rem 1.3rem;border-radius:8px;font-weight:700;box-shadow:0 6px 22px rgba(218,41,28,.45)}
+.hh .hh-btn:hover{background:#f03a2c}
+.hh-note{color:#aab0bc;font-size:.92rem}
+.hh-term{background:rgba(14,17,24,.92);border:1px solid #2a3140;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.55);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86rem;min-height:360px}
+.hh-bar{display:flex;align-items:center;gap:6px;padding:.55rem .8rem;border-bottom:1px solid #222936;color:#7d8696;font-size:.75rem}
+.hh-bar i{width:10px;height:10px;border-radius:50%;background:#3a4150;display:inline-block}
+.hh-bar i:nth-child(1){background:#ff5f57}.hh-bar i:nth-child(2){background:#febc2e}.hh-bar i:nth-child(3){background:#28c840}
+.hh-bar span{margin-left:.6rem}
+.hh-body{padding:.9rem 1rem 1.1rem}
+.hh-line{margin:.35rem 0;color:#c9ced8}
+.hh-you{color:#fff;background:#1c2230;padding:.45rem .6rem;border-radius:6px;min-height:2.6em}
+.hh-you b{color:#ff6b5e}
+.hh-type::after{content:"\258C";animation:hhblink 1s steps(1) infinite;color:#ff6b5e}
+@keyframes hhblink{50%{opacity:0}}
+.hh-step{opacity:0;transform:translateY(6px);transition:opacity .45s,transform .45s}
+.hh-step.on{opacity:1;transform:none}
+.hh-line.hh-step::first-letter{color:#28c840}
+.hh-line em{font-style:normal;color:#6aa7ff;margin-left:.35rem}
+.hh-card{margin:.8rem 0 .5rem;border:1px solid #6b4b14;background:linear-gradient(180deg,rgba(254,188,46,.13),rgba(254,188,46,.04));border-radius:8px;padding:.6rem .75rem;font-family:inherit}
+.hh-card-h{font-weight:800;color:#febc2e;letter-spacing:.03em}
+.hh-meter{height:6px;background:#2a2f3a;border-radius:4px;margin:.45rem 0;overflow:hidden}
+.hh-meter span{display:block;height:100%;width:0;background:linear-gradient(90deg,#febc2e,#ff8a3d);transition:width 1.2s ease}
+.hh-card.on .hh-meter span{width:60%}
+.hh-card-b{color:#dcdfe6;font-size:.84rem;line-height:1.45}
+.hh-ask{color:#9fe3b0}
+.hh-yn{color:#fff;background:#1f6f3d;border-radius:4px;padding:0 .35rem;margin-left:.3rem;white-space:nowrap}
+.hh-stats{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-top:2rem}
+@media(max-width:900px){.hh-stats{grid-template-columns:repeat(2,1fr)}}
+.hh-stats div{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:10px;padding:.9rem 1rem}
+.hh-stats b{display:block;font-size:2rem;font-weight:800;color:#fff;line-height:1.1}
+.hh-stats span{color:#aab0bc;font-size:.86rem}
+.hh-fa{background:#fff;border-color:#e3e5ea;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:.86rem;color:#1d2330}
+.hh-fa .hh-bar{border-bottom:1px solid #eceef2;color:#5c6372;font-size:.78rem}
+.hh-fa .hh-bar b{color:#1d2330}
+.hh-fa .hh-you{margin:0 0 .8rem auto;max-width:88%;background:#eef0f3;color:#1d2330;border-radius:12px;padding:.6rem .75rem;line-height:1.45;min-height:4.4em}
+.hh-fa .hh-type::after{color:#da291c}
+.hh-act{color:#6b7280;font-size:.8rem;margin:.25rem 0;display:flex;justify-content:space-between;gap:.5rem}
+.hh-act .hh-t{color:#9aa1ad;white-space:nowrap}
+.hh-fa .hh-card{background:#fff8ea;border-color:#f3d79a}
+.hh-fa .hh-card-h{color:#8a5a00}
+.hh-fa .hh-meter{background:#f0e6d2}
+.hh-fa .hh-card-b{color:#2b3140}
+.hh-fa .hh-ask{color:#1d2330;margin-top:.6rem;line-height:1.5}
+.hh-fa .hh-ask code{background:#f1f2f5;padding:0 .25rem;border-radius:3px;font-size:.8rem}
+.hh-fa .hh-yn{background:#da291c;color:#fff;border-radius:6px;padding:.1rem .55rem;font-weight:600}
+.hh-no{border:1px solid #cfd3da;border-radius:6px;padding:.05rem .55rem;color:#3b4252;white-space:nowrap}
+.hh-video{min-height:0;padding:0;overflow:hidden;line-height:0}
+.hh-video video,.hh-video img{display:block;width:100%;height:auto;border-radius:12px}
+</style>

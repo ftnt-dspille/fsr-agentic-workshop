@@ -10,7 +10,7 @@ import path from 'node:path';
 //   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa10-01-stage-alert-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/11-agent-led-investigation/fortiagent.spec.ts
-import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
+import { assembleClip, env, phaseSegments, withActivity, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
 import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { claimBox, ownedDelete } from '../lib/owned';
@@ -30,7 +30,12 @@ const IDS = ['fsa10-01-stage-alert-fortiagent', 'fsa10-02-investigate-fortiagent
   'fsa10-13-trigger-build-fortiagent', 'fsa10-13b-trigger-fix-fortiagent',
   'fsa10-14-connector-build-fortiagent', 'fsa10-14b-connector-fix-fortiagent',
   'fsa10-15-picklist-build-fortiagent', 'fsa10-15b-picklist-fix-fortiagent',
-  'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent', 'fsa10-11b-approval-chat-fortiagent'];
+  'fsa10-08-plan-and-build-fortiagent', 'fsa10-09-record-forensics-fortiagent', 'fsa10-11b-approval-chat-fortiagent',
+  'fsa10-90-rec-hero-investigate', 'fsa10-91-rec-approval-sheet'];
+// Recordings (clips, not pictures): written here, published by hand to preview.lab; never into the Hugo page by make publish.
+const CLIPS = process.env.DOCUBOT_CLIP_DIR || path.join(process.cwd(), '.scratch-clips');
+// Phase pace for the clips: the prompt and the agent's waiting go fast, the approval and the verdict play at 1x.
+const PACE = { typing: 2.5, thinking: 8, approval: 1, verdict: 1 };
 
 const HEARTBEAT = 'Queue heartbeat';
 const LOST = 'lost_devices';
@@ -141,6 +146,67 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         expect(stagedAlerts().filter(hasFindings).some((a) => a.severity != null), 'the alert with findings lost its severity').toBe(true);
         expect(stagedAlerts().filter(hasFindings).every(descriptionKept), 'the write-up overwrote the alert description (it belongs in a comment)').toBe(true);
         await shot(app, 'fsa10-02-investigate-fortiagent');
+      });
+
+      // Clip (a): the investigation for the landing page. The prompt types into the composer, the agent works (sped up), the
+      // write-up's approval sheet is answered with a visible click, then the chat scrolls to the verdict and the clip zooms on it.
+      if (shouldRunStep('fsa10-90-rec-hero-investigate')) await test.step('fsa10-90-rec-hero-investigate', async () => {
+        const uuids = stagedAlerts().map((a) => a.uuid).filter((u): u is string => !!u);
+        expect(uuids.length, 'no staged investigation alert: run fsa10-01 first').toBeGreaterThan(0);
+        const onAlert = (i: Record<string, any>) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
+        // A write-up from an earlier run must not count: this turn has to add its own.
+        const before = new Map(uuids.map((u) => [u, commentTexts(u).filter(WRITEUP).length]));
+        await app.newChat();
+        const r = await app.record('fsa10-90-rec-hero-investigate', async () => {
+          await app.send(promptFor(CHAPTER, PAGE, 2));
+          await turn(allowOnly([
+            [/add_comment/, onAlert],
+            [/update_record/, (i) => onAlert(i) && Object.keys(i.data ?? {}).every((k) => k === 'severity')],
+            [/run_connector_operation/, (i) => ENRICH.includes(String(i.connector ?? '')) && LOOKUP.test(String(i.operation ?? ''))],
+          ]));
+          app.recMark('verdict');
+          await app.recScroll(/\b(Verdict|Disposition)\s*:/, { durationMs: 1600 });
+        }, { typeDelayMs: 10, focus: /\b(Verdict|Disposition)\s*:/, follow: true });
+        // This chat's own reply must carry the verdict: the alert may still hold an earlier run's write-up.
+        expect(r.focus, 'the recorded turn ended without a verdict in its reply (an empty turn): retake').toBeTruthy();
+        expect(uuids.some((u) => commentTexts(u).filter(WRITEUP).length > (before.get(u) ?? 0)), 'the recorded investigation posted no NEW write-up on the alert').toBe(true);
+        // Start the clip at the typing: anything before it (a connector sign-in the app ran first) is dead air.
+        const typedAt = r.marks.find((m) => m.phase === 'typing')?.t ?? 0;
+        r.frames = r.frames.filter((f) => f.t >= typedAt - 0.3);
+        const end = r.frames[r.frames.length - 1].t;
+        // Speeds from the recording itself: typing/approval/verdict by phase; inside the waits, each burst of new content the follow
+        // stamped plays readable (2.5x for 1.5 s on screen), and every quiet stretch between is capped at about 1 s on screen.
+        const segments = withActivity(phaseSegments(r.marks, PACE, end), r.changes, { readS: 1.5, readSpeed: 2.5, idleSpeed: 8, maxIdleShownS: 1 });
+        fs.writeFileSync(path.join(CLIPS, 'fsa10-90-rec-hero-investigate-segments.json'), JSON.stringify({ dir: r.dir, frames: r.frames, marks: r.marks, changes: r.changes, segments, cursor: r.cursor, focus: r.focus, crop: r.crop }, null, 1));
+        const clip = assembleClip(r.frames, path.join(CLIPS, 'fsa10-90-rec-hero-investigate'), {
+          crop: r.crop, width: 960, segments, lastHoldS: 4.5, fitS: 30, cursor: { events: r.cursor },
+          zooms: r.focus ? [{ from: end, to: end, region: { x: r.focus.x - 40, y: r.focus.y - 30, width: r.focus.width + 80, height: r.focus.height + 60 }, easeS: 0.9 }] : [],
+        });
+        log(`clip ${clip.mp4}: ${clip.lengthS.toFixed(1)}s from ${r.frames.length} frames, marks ${r.marks.map((m) => `${m.phase}@${m.t.toFixed(1)}`).join(' ')}`);
+      });
+
+      // The driver answers the sheet within ms of its showing, so the ~0.6 s it was up is held for ~2.5 s of clip.
+      const holdApproval = (marks: { t: number; phase: string }[], frames: { t: number }[]) => {
+        const end = frames.length ? frames[frames.length - 1].t : 0, at = marks.find((m) => m.phase === 'approval')?.t;
+        const base = phaseSegments(marks, { ...PACE, typing: 1.5 }, end);
+        return at === undefined ? base : [{ from: at - 0.6, to: at + 0.15, speed: 0.3 }, ...base];
+      };
+      // Clip (b): a turn that stops on an approval sheet; the cursor glides to "Allow once" and presses it, then the reply lands.
+      if (shouldRunStep('fsa10-91-rec-approval-sheet')) await test.step('fsa10-91-rec-approval-sheet', async () => {
+        const uuids = stagedAlerts().map((a) => a.uuid).filter((u): u is string => !!u);
+        expect(uuids.length, 'no staged investigation alert: run fsa10-01 first').toBeGreaterThan(0);
+        const onAlert = (i: Record<string, any>) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
+        await app.newChat();
+        const r = await app.record('fsa10-91-rec-approval-sheet', async () => {
+          await app.send(`Add a comment to the alert "${ALERT_NAME}" that says: Reviewed by the on-call analyst, keep watching for egress.`);
+          const t = await turn(allowOnly([[/add_comment/, onAlert]]));
+          expect(t.answers.filter((a) => a === 'approve').length, 'the comment turn never showed its approval sheet').toBeGreaterThan(0);
+        }, { typeDelayMs: 22 });
+        const typedAt = r.marks.find((m) => m.phase === 'typing')?.t ?? 0;
+        r.frames = r.frames.filter((f) => f.t >= typedAt - 0.3);
+        fs.writeFileSync(path.join(CLIPS, 'fsa10-91-rec-approval-sheet-segments.json'), JSON.stringify({ dir: r.dir, frames: r.frames, marks: r.marks, changes: r.changes, cursor: r.cursor, crop: r.crop }, null, 1));
+        const clip = assembleClip(r.frames, path.join(CLIPS, 'fsa10-91-rec-approval-sheet'), { crop: r.crop, width: 960, segments: holdApproval(r.marks, r.frames), lastHoldS: 3.5, fitS: 22, cursor: { events: r.cursor } });
+        log(`clip ${clip.mp4}: ${clip.lengthS.toFixed(1)}s from ${r.frames.length} frames, marks ${r.marks.map((m) => `${m.phase}@${m.t.toFixed(1)}`).join(' ')}`);
       });
 
       if (shouldRunStep('fsa10-04-registered-mcp-tool-fortiagent')) await test.step('fsa10-04-registered-mcp-tool-fortiagent', async () => {
