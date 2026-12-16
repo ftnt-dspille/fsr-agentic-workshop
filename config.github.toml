@@ -4,3 +4,4 @@ relativeURLs = false
 
 [params]
   logoBannerSubText = ""
+  pdfDownload = false

@@ -1,4 +1,5 @@
 {{ $pdfName := printf "%s.pdf" (.Site.Title | anchorize) }}
+{{ $pdfDownload := not (eq (printf "%v" .Site.Params.pdfDownload) "false") }}
 <!doctype html>
 <html>
   <head>
@@ -45,12 +46,14 @@
         font-family: Inter, Helvetica, Tahoma, Verdana, sans-serif;
       }
 
+      {{ if $pdfDownload }}
       #download-button {
         position: fixed;
         right: 1.5rem;
         top: 1.5rem;
         font-size: x-large;
       }
+      {{ end }}
 
       img:not(.inline) {
         display: block;
@@ -132,6 +135,7 @@
   </head>
 
   <body>
+    {{ if $pdfDownload }}
     <a
       id="download-button"
       class="no-print"
@@ -140,6 +144,7 @@
       download="{{ $pdfName }}"
       ><i class="fas fa-download"></i
     ></a>
+    {{ end }}
 
     <h1>{{ .Site.Title }}</h1>
     <div class="toc">

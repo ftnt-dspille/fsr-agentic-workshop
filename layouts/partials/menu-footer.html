@@ -1,4 +1,5 @@
 {{ $pdfName := printf "%s.pdf" (.Site.Title | anchorize) }}
+{{ $pdfDownload := not (eq (printf "%v" .Site.Params.pdfDownload) "false") }}
 <style>
   #footer {
     font-size: 0.8125rem;
@@ -29,6 +30,7 @@
         updateThemeButton()
       </script>
     </span>
+    {{ if $pdfDownload }}
     <div>|</div>
     <div>Download PDF:</div>
     <a
@@ -37,6 +39,7 @@
       title="Download the whole document as PDF"
       ><i class="fas fa-fw fa-file-pdf"></i
     ></a>
+    {{ end }}
   </div>
   <div style="margin-bottom: 6px;">Crafted by the US CSE Team</div>
 
