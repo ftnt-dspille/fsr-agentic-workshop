@@ -38,7 +38,7 @@ import { demoAlertRows } from '../lib/demo-alerts';
 import { governedTurnIn, snapFrom, startClaude } from '../lib/approve';
 import type { GovernedAllow } from 'docubot/agents';
 import { LAB_READ_SHELL } from '../lib/lab-shell';
-import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
+import { labSeed, moduleExists, queryRows, recordUuid, toolkit } from 'docubot/products/fortisoar';
 import { shouldRunStep } from 'docubot';
 import { promptFor } from 'docubot';
 
@@ -164,7 +164,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     expect(notes, 'no comment that gives the reason').toMatch(/Lisbon|conference/i);
 
     const soar = await gui('soar');
-    await openRecord(soar, 'alerts', target.uuid, { tab: 'Alert Details' });
+    await openRecord(soar, 'alerts', recordUuid(target, 'target alert'), { tab: 'Alert Details' });
     await capture.shot(soar, 'fsa07-01b-close-false-positive-alert', SKIP_RECORD);
   });
 

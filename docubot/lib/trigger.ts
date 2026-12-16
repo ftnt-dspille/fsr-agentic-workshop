@@ -2,9 +2,8 @@
 // student makes it in the designer. The On Create step's condition field is changed from Name to Description, so a
 // Name-prefix test alert can never match. The agent writes the playbook from plain words, so the trigger step is found
 // by what it does (an on-create step with a field-based filter), never by a step name.
-import { execFileSync } from 'node:child_process';
-import { env } from 'docubot';
-import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
+import { expectJson as J, findJsonObjects, JsonShapeError, type JsonObject, type JsonValue } from 'docubot';
+import { pyfsrJson, toolkit } from 'docubot/products/fortisoar';
 import { claimBox, ownedDelete } from './owned';
 
 export const TRIGGER_PLAYBOOK = 'Severity Escalation';
@@ -73,28 +72,37 @@ else:
     raise SystemExit(f"unknown {cmd}")
 `;
 
-function py(...args: string[]): any {
-  const out = execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', PY, ...args],
-    { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 });
-  return JSON.parse(out.trim().split('\n').pop() || '{}');
-}
+const py = (...args: string[]): JsonValue => pyfsrJson(PY, args);
 
 export interface TriggerState {
   active: boolean | null;
-  filters: Array<{ field: string | null; operator: string | null; value: unknown }>;
+  filters: Array<{ field: string | null; operator: string | null; value: JsonValue }>;
 }
 
 /** Start of the lab: the trigger playbook this run claimed is deleted (an unclaimed copy throws, nothing is deleted). */
 export const removeTrigger = (): void => ownedDelete('workflow', TRIGGER_PLAYBOOK);
 /** The playbook's current on-create condition (raises if the playbook is not on the box). */
-export const triggerState = (): TriggerState => py('state', TRIGGER_PLAYBOOK);
+export function triggerState(): TriggerState {
+  const o = J.object(py('state', TRIGGER_PLAYBOOK), 'trigger state');
+  return {
+    active: J.nullable(o, 'active', J.boolean, 'trigger state'),
+    filters: J.array(o.filters, 'trigger state.filters').map((f, i) => {
+      const w = J.object(f, `trigger state.filters[${i}]`);
+      return { field: J.nullable(w, 'field', J.string, 'filter'), operator: J.nullable(w, 'operator', J.string, 'filter'), value: w.value ?? null };
+    }),
+  };
+}
 /** Break: the condition's field changed from Name to Description (a no-op when it already reads Description). */
-export const breakTrigger = (): { changed: number; filters: unknown[] } => py('break', TRIGGER_PLAYBOOK);
+export function breakTrigger(): { changed: number; filters: JsonValue[] } {
+  const o = J.object(py('break', TRIGGER_PLAYBOOK), 'break trigger');
+  return { changed: J.number(o, 'changed', 'break trigger'), filters: J.array(o.filters, 'break trigger.filters') };
+}
 
 /** Seed the playbook when the agent's copy is not on the box (a step run alone), keeping the agent's own copy otherwise. */
 export function ensureTrigger(): void {
   let exists = true;
-  try { triggerState(); } catch { exists = false; }
+  // Absent raises in the script; a reply of the wrong shape is a real discrepancy, never read as "absent".
+  try { triggerState(); } catch (e) { if (e instanceof JsonShapeError) throw e; exists = false; }
   if (!exists) {
     toolkit('publish_playbook', { yaml_text: TRIGGER_YAML });
     claimBox('workflow', TRIGGER_PLAYBOOK);
@@ -104,14 +112,6 @@ export function ensureTrigger(): void {
 /** The test alerts' state: the names the lab's alerts carry and their severity as FortiSOAR shows it. */
 export function triggerAlerts(): Array<{ uuid: string; name: string; severity: unknown }> {
   const out = toolkit('search_records', { module: 'alerts', term: TRIGGER_PREFIX, fields: ['uuid', 'name', 'severity'], summary: false });
-  const found: Array<{ uuid: string; name: string; severity: unknown }> = [];
-  const walk = (v: any) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      if (typeof v.name === 'string' && v.name.startsWith(TRIGGER_PREFIX)) found.push({ uuid: String(v.uuid ?? ''), name: v.name, severity: v.severity });
-      else Object.values(v).forEach(walk);
-    }
-  };
-  walk(out);
-  return found;
+  return findJsonObjects(out, (o) => typeof o.name === 'string' && o.name.startsWith(TRIGGER_PREFIX))
+    .map((o: JsonObject) => ({ uuid: String(o.uuid ?? ''), name: String(o.name), severity: o.severity }));
 }

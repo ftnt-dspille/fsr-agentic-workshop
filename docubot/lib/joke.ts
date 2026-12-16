@@ -1,9 +1,8 @@
 // The connector-that-starts-failing lab (advanced labs, section 6): the Dad Joke connector's configuration gets a
 // server address that does not resolve, the way a student changes it on the Connectors page and saves. The playbook
 // and the connector stay as built; only the configuration changes, so the fix must come from the configuration.
-import { execFileSync } from 'node:child_process';
-import { env } from 'docubot';
-import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
+import { expectJson as J, type JsonValue } from 'docubot';
+import { pyfsrJson, toolkit } from 'docubot/products/fortisoar';
 import type { Allowed } from './approve';
 import { claimBox, ownedDelete } from './owned';
 
@@ -82,11 +81,7 @@ else:
     raise SystemExit(f"unknown {cmd}")
 `;
 
-function py(...args: string[]): any {
-  const out = execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', PY, ...args],
-    { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 });
-  return JSON.parse(out.trim().split('\n').pop() || '{}');
-}
+const py = (...args: string[]): JsonValue => pyfsrJson(PY, args);
 
 export interface JokeConfig { config_id: string; name: string; server: string | null }
 
@@ -94,10 +89,16 @@ export interface JokeConfig { config_id: string; name: string; server: string | 
 export const JOKE_PROBE = 'Dad Joke Probe';
 /** Start of the lab: the joke playbook and probe this run claimed are deleted (an unclaimed copy throws, nothing is deleted). */
 export const removeJoke = (): void => { ownedDelete('workflow', JOKE_PROBE); ownedDelete('workflow', JOKE_PLAYBOOK); };
-export const jokeConfig = (): JokeConfig => py('config', JOKE_CONNECTOR);
+export function jokeConfig(): JokeConfig {
+  const o = J.object(py('config', JOKE_CONNECTOR), 'joke config');
+  return { config_id: J.string(o, 'config_id', 'joke config'), name: J.string(o, 'name', 'joke config'), server: J.nullable(o, 'server', J.string, 'joke config') };
+}
 /** The break, or the restore: the configuration's server, saved the way the Connectors page saves it. */
-export const setJokeServer = (server: string): { config_id: string; server: string } => py('set-server', JOKE_CONNECTOR, server);
-export const jokePlaybookPresent = (): boolean => py('playbook', JOKE_PLAYBOOK).present > 0;
+export function setJokeServer(server: string): { config_id: string; server: string } {
+  const o = J.object(py('set-server', JOKE_CONNECTOR, server), 'set server');
+  return { config_id: J.string(o, 'config_id', 'set server'), server: J.string(o, 'server', 'set server') };
+}
+export const jokePlaybookPresent = (): boolean => J.number(J.object(py('playbook', JOKE_PLAYBOOK), 'playbook'), 'present', 'playbook') > 0;
 
 /** Seed the playbook when the agent's copy is not on the box (a step run alone), keeping the agent's own copy otherwise. */
 export function ensureJoke(): void {

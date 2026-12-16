@@ -1,9 +1,8 @@
 // The picklist-value-that-was-renamed lab (advanced labs, section 7): a small custom module with a status picklist, a
 // playbook that sets the status to Triaged, and the break a student makes in Settings > Picklists (the value is renamed).
 // The playbook still runs and still names the old value, so its writes stop matching the picklist.
-import { execFileSync } from 'node:child_process';
-import { env } from 'docubot';
-import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
+import { expectJson as J, type JsonValue } from 'docubot';
+import { pyfsrJson, toolkit } from 'docubot/products/fortisoar';
 import type { Allowed } from './approve';
 import { claimBox, ownedDelete } from './owned';
 
@@ -78,18 +77,14 @@ else:
     raise SystemExit(f"unknown {cmd}")
 `;
 
-function py(...args: string[]): any {
-  const out = execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', PY, ...args],
-    { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 });
-  return JSON.parse(out.trim().split('\n').pop() || '{}');
-}
+const py = (...args: string[]): JsonValue => pyfsrJson(PY, args);
 
 /** Start of the lab: the review playbook this run claimed is deleted (an unclaimed copy throws, nothing is deleted). */
 export const removeReviewPlaybook = (): void => ownedDelete('workflow', REVIEW_PLAYBOOK);
 /** Start of the lab: the review module this run claimed is deleted with its records (an unclaimed module throws).
  * The ledger verb deletes it the way the old toolkit call did: orphaned tables dropped, the removal published. */
 export const removeReviewModule = (): void => ownedDelete('module', REVIEW_MODULE);
-export const reviewPlaybookPresent = (): boolean => py('playbook', REVIEW_PLAYBOOK).present > 0;
+export const reviewPlaybookPresent = (): boolean => J.number(J.object(py('playbook', REVIEW_PLAYBOOK), 'playbook'), 'present', 'playbook') > 0;
 
 /** The status picklist lists a build generates. Only a list a run claimed (claimReviewPicklist) is deleted. */
 const REVIEW_PICKLISTS = ['review_queue status', 'ReviewQueueStatus'];
@@ -125,9 +120,9 @@ export function statusPicklist(): { picklist_name: string; picklist_values: stri
 /** The break: the admin deletes the Triaged value and adds Triage Complete (Settings > Picklists). */
 export function replaceStatus(from: string, to: string): { deleted: number } {
   const { picklist_name } = statusPicklist();
-  const out = py('replace', picklist_name, from, to);
+  const out = J.object(py('replace', picklist_name, from, to), 'replace status');
   claimBox('picklist_value', `${picklist_name}/${to}`);   // the value this run added
-  return out;
+  return { deleted: J.number(out, 'deleted', 'replace status') };
 }
 
 /** Back to the start: the replaced value removed, the original value present again. */

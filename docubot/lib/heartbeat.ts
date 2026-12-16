@@ -2,9 +2,8 @@
 // designer: Active switched off, then the find step's filter value left as an unclosed `{{ ...`. The agent writes
 // the playbook from plain words, so the find step is located by what it does (a find whose filter tests the alert
 // status), never by a step name or a name prefix.
-import { execFileSync } from 'node:child_process';
-import { env } from 'docubot';
-import { pyfsrEnv, toolkit } from 'docubot/products/fortisoar';
+import { expectJson as J, type JsonValue } from 'docubot';
+import { pyfsrJson, toolkit } from 'docubot/products/fortisoar';
 import { claimBox, ownedDelete } from './owned';
 
 export const HEARTBEAT_PLAYBOOK = 'Queue Heartbeat';
@@ -56,25 +55,32 @@ else:
     raise SystemExit(f"unknown {cmd}")
 `;
 
-function py(...args: string[]): any {
-  const out = execFileSync(env.value('DOCUBOT_PYTHON', 'python3'), ['-c', PY, ...args],
-    { encoding: 'utf8', env: pyfsrEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 });
-  return JSON.parse(out.trim().split('\n').pop() || '{}');
-}
+const py = (...args: string[]): JsonValue => pyfsrJson(PY, args);
 
 export interface HeartbeatState {
   active: boolean | null;
-  filter_values: unknown[];
+  filter_values: JsonValue[];
   last_run: { id: number; status: string; created: string } | null;
 }
 
 /** Start of the lab: the heartbeat playbook this run claimed is deleted (an unclaimed copy throws, nothing is deleted). */
 export const removeHeartbeat = (): void => ownedDelete('workflow', HEARTBEAT_PLAYBOOK);
-export const heartbeatState = (): HeartbeatState => py('state', HEARTBEAT_PLAYBOOK);
+export function heartbeatState(): HeartbeatState {
+  const o = J.object(py('state', HEARTBEAT_PLAYBOOK), 'heartbeat state');
+  const run = o.last_run === null || o.last_run === undefined ? null : J.object(o.last_run, 'heartbeat state.last_run');
+  return {
+    active: J.nullable(o, 'active', J.boolean, 'heartbeat state'),
+    filter_values: J.array(o.filter_values, 'heartbeat state.filter_values'),
+    last_run: run && { id: J.number(run, 'id', 'last_run'), status: J.string(run, 'status', 'last_run'), created: J.string(run, 'created', 'last_run') },
+  };
+}
 /** Break 1: switch the playbook off (the designer's Active button, then Save Playbook). */
-export const switchHeartbeatOff = (): { active: boolean } => py('deactivate', HEARTBEAT_PLAYBOOK);
+export const switchHeartbeatOff = (): { active: boolean } => ({ active: J.boolean(J.object(py('deactivate', HEARTBEAT_PLAYBOOK), 'deactivate'), 'active', 'deactivate') });
 /** Break 2: the find step's filter value left as an unclosed expression. */
-export const typoInHeartbeat = (): { step: string; value: string } => py('typo', HEARTBEAT_PLAYBOOK, TYPO);
+export function typoInHeartbeat(): { step: string; value: string } {
+  const o = J.object(py('typo', HEARTBEAT_PLAYBOOK, TYPO), 'typo');
+  return { step: J.string(o, 'step', 'typo'), value: J.string(o, 'value', 'typo') };
+}
 /** True while any filter still carries an unclosed `{{`. */
 export const stillBroken = (s: HeartbeatState): boolean =>
   s.filter_values.some((v) => typeof v === 'string' && (v.match(/\{\{/g)?.length ?? 0) > (v.match(/\}\}/g)?.length ?? 0));

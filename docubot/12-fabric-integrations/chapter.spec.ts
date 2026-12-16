@@ -270,7 +270,7 @@ async function groupReadTurn(ctx: StepCtx, page: string, n: number, id: string, 
     // A fresh agent often lists its folder first; that read is harmless. Every other shell command stays denied.
     bash: LOOK_AROUND, rows: 160,
   });
-  await (ctx.capture as any).agent(id, held, { expect: [expect] });
+  await ctx.capture.agent(id, held, { expect: [expect] });
   return plain;
 }
 
@@ -350,7 +350,7 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         const screen = await turn(ctx, P02, 1);
-        const cap = ctx.capture as any;
+        const cap = ctx.capture;
         await cap.screen('ch11-02-find-alert', screen, agentShot(SCAN_ALERT));
         return { screen };
       },
@@ -365,7 +365,7 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         const screen = await turn(ctx, P02, 2);
-        const cap = ctx.capture as any;
+        const cap = ctx.capture;
         await cap.screen('ch11-02-faz-evidence', screen, agentShot(/policy/i));
         return { screen };
       },
@@ -383,7 +383,7 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         const screen = await turn(ctx, P02, 3);
-        const cap = ctx.capture as any;
+        const cap = ctx.capture;
         await cap.screen('ch11-02-investigate', screen, agentShot(/verdict|indicator|evidence/i));
         return { screen };
       },
@@ -407,7 +407,7 @@ export default chapter('12-fabric-integrations', {
         // group member that carries this IP, whatever name the gate gave the address object.
         containment.add(source);
         const member = groupMembers().find((m) => m !== SEED && m.includes(source)) ?? source;
-        await (ctx.capture as any).agent('ch11-03-block', held, { expect: [new RegExp(GROUP)] });
+        await ctx.capture.agent('ch11-03-block', held, { expect: [new RegExp(GROUP)] });
         return { source, member, plain, inGroup: membersFor(groupMembers(), source).length > 0 };
       },
       // The effect, read from the gate: the source is a group member. The agent's wording is not the proof.
@@ -453,7 +453,7 @@ export default chapter('12-fabric-integrations', {
           // A directory listing (ls, find) is harmless and declined by the read-only shell: the check is about gate changes.
           tolerateDeny: /\bBash\b[^\n]*\b(ls|find)\b/,
         });
-        await (ctx.capture as any).agent('ch11-03-denies', held, { expect: [/deny/i] });
+        await ctx.capture.agent('ch11-03-denies', held, { expect: [/deny/i] });
         return { screen: plain };
       },
       verify: (e: { screen: string }) => [
@@ -472,7 +472,7 @@ export default chapter('12-fabric-integrations', {
           // The page's prompt asks for a yes in chat first: a short wait for the approval, then the student's yes as the nudge.
           nudge: 'Yes, go ahead and run it.', timeoutMs: 4 * 60 * 1000, bash: LOOK_AROUND, rows: 160,
         });
-        await (ctx.capture as any).agent('ch11-04-undo', held, { expect: [/newly_unblocked|newly unblocked/i] });
+        await ctx.capture.agent('ch11-04-undo', held, { expect: [/newly_unblocked|newly unblocked/i] });
         return { plain };
       },
       verify: (e: { plain: string }) => [
@@ -516,7 +516,7 @@ export default chapter('12-fabric-integrations', {
           // The agent's own cleanup of the test alert it created in this turn: an alert whose name starts with the Lab A prefix only.
           { tool: 'delete_record', args: { module: 'alerts' }, check: (a) => (String(a.module) === 'alerts' && String(toolkit('get_record', { module: 'alerts', ref: String(a.ref ?? '') })?.name ?? '').startsWith(FAZ_ALERT_PREFIX) ? undefined : 'the delete is not an Agent Lab FAZ alert') },
         ], { timeoutMs: 12 * 60 * 1000, rows: 160, tolerateDeny: /delete_record[^\n]*comments/ });   // declined on purpose: the page only deletes the test alert
-        await (ctx.capture as any).agent('ch11-05-enrich-faz', held, { expect: [/log lines/i], redact: true });
+        await ctx.capture.agent('ch11-05-enrich-faz', held, { expect: [/log lines/i], redact: true });
         // The agent's own publish and alert are not ledger claims: claim what this step made (since its start), so the next run's
         // start and this step's teardown can delete them (owned-delete refuses unclaimed matches).
         claimBox('workflow', FAZ_PLAYBOOK, { since: stepStart });
@@ -544,7 +544,7 @@ export default chapter('12-fabric-integrations', {
           { tool: 'delete_record', args: { module: 'alerts' }, required: 'teardown', check: (a) => (String(a.ref ?? '') && String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
           { tool: 'delete_record', args: { module: 'workflows' }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
         ], { timeoutMs: 8 * 60 * 1000, rows: 160 });
-        await (ctx.capture as any).agent('ch11-05-teardown', held, { expect: [/left|removed|gone/i], redact: true });
+        await ctx.capture.agent('ch11-05-teardown', held, { expect: [/left|removed|gone/i], redact: true });
         // Belt and braces: the hard delete the spec owns, then the read-back that proves it.
         removeNamed('workflows', FAZ_PLAYBOOK);
         ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
@@ -571,7 +571,7 @@ export default chapter('12-fabric-integrations', {
           { ...gateReads, args: { connector: 'fortigatev2' } },
           setupDefaultRead,
         ], { nudge: 'Yes, go ahead and run it.', timeoutMs: 8 * 60 * 1000, rows: 130 });
-        await (ctx.capture as any).agent('ch11-06-block', held, { expect: [new RegExp(GROUP)], redact: true });
+        await ctx.capture.agent('ch11-06-block', held, { expect: [new RegExp(GROUP)], redact: true });
         return { plain, inGroup: membersFor(groupMembers(), LAB_B_IP).length > 0 };
       },
       verify: (e: { plain: string; inGroup: boolean }) => [
@@ -589,7 +589,7 @@ export default chapter('12-fabric-integrations', {
         ], {
           nudge: 'Yes, go ahead and read it.', timeoutMs: 4 * 60 * 1000, rows: 160,
         });
-        await (ctx.capture as any).agent('ch11-06-group-check', held, { expect: [new RegExp(SEED)], redact: true });
+        await ctx.capture.agent('ch11-06-group-check', held, { expect: [new RegExp(SEED)], redact: true });
         return { plain, members: groupMembers() };
       },
       verify: (e: { members: string[] }) => [
@@ -609,7 +609,7 @@ export default chapter('12-fabric-integrations', {
           { tool: 'run_connector_operation', args: { connector: 'fortigatev2' }, required: false, check: (a) => (a.operation === 'update_address_group' && a.config === GATE_CONFIG && JSON.stringify(a.params ?? {}).includes(LAB_B_IP) && JSON.stringify(a.params ?? {}).includes(GROUP) ? undefined : 'the call does not remove the test address from the containment group') },
           { tool: 'delete_record', args: { module: 'alerts' }, required: false, check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
         ], { nudge: 'Yes, go ahead and remove it.', timeoutMs: 8 * 60 * 1000, rows: 160 });
-        await (ctx.capture as any).agent('ch11-06-teardown', held, { expect: [new RegExp(SEED)], redact: true });
+        await ctx.capture.agent('ch11-06-teardown', held, { expect: [new RegExp(SEED)], redact: true });
         // Belt and braces: the read-back is the proof. Any leftover address or test alert is removed here, then read back.
         arrangeGroupClean(LAB_B_IP);
         // The agent's test alert is named with the prefix ("Agent Lab Contain ..."): claim it, then delete it by prefix.
@@ -635,7 +635,7 @@ export default chapter('12-fabric-integrations', {
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
           setupFazDefaultRead,
         ], { nudge: 'Yes, go ahead.', timeoutMs: 12 * 60 * 1000, rows: 150, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|delete_schedule|trigger_schedule_now|run_connector_operation|RemoteTrigger)\b/ });
-        await (ctx.capture as any).agent('ch11-07-sweep', held, { expect: [/Agent Lab FAZ Sweep/], redact: true });
+        await ctx.capture.agent('ch11-07-sweep', held, { expect: [/Agent Lab FAZ Sweep/], redact: true });
         return { plain, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
       },
       verify: (e: { plain: string; alerts: number }) => [
@@ -655,7 +655,7 @@ export default chapter('12-fabric-integrations', {
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
           setupFazDefaultRead,
         ], { nudge: 'Yes, run it again.', timeoutMs: 15 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|RemoteTrigger)\b/ });
-        await (ctx.capture as any).agent('ch11-07-runs', held, { expect: [/Agent Lab Sweep/], redact: true });
+        await ctx.capture.agent('ch11-07-runs', held, { expect: [/Agent Lab Sweep/], redact: true });
         return { plain, before, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
       },
       verify: (e: { plain: string; before: number; alerts: number }) => [
@@ -672,7 +672,7 @@ export default chapter('12-fabric-integrations', {
           { tool: 'delete_record', args: { module: 'workflows' }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
           { tool: 'delete_record', args: { module: 'alerts' }, required: 'teardown', check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 8 * 60 * 1000, rows: 130 });
-        await (ctx.capture as any).agent('ch11-07-teardown', held, { expect: [/Agent Lab/], redact: true });
+        await ctx.capture.agent('ch11-07-teardown', held, { expect: [/Agent Lab/], redact: true });
         clearSweep();
         return { plain, alertsLeft: alertsWithPrefix(SWEEP_ALERT_PREFIX).length, playbooksLeft: namedLeft('workflows', SWEEP_PLAYBOOK) };
       },
@@ -691,7 +691,7 @@ export default chapter('12-fabric-integrations', {
           setupFazDefaultRead,
           { tool: 'run_connector_operation', args: { connector: 'fortinet-fortimanager-json-rpc' }, required: false, check: (a) => (String(a.operation ?? '').startsWith('get') || String(a.operation ?? '').startsWith('list') ? undefined : 'not a FortiManager read') },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 8 * 60 * 1000, rows: 130, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit)\b/ });
-        await (ctx.capture as any).agent('ch11-08-crosscheck', held, { expect: [/Branch1/], redact: true });
+        await ctx.capture.agent('ch11-08-crosscheck', held, { expect: [/Branch1/], redact: true });
         return { plain };
       },
       verify: (e: { plain: string }) => [
