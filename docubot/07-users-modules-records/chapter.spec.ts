@@ -83,8 +83,8 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
 
   if (shouldRunStep('fsa07-01-bulk-triage')) await test.step('fsa07-01-bulk-triage', async () => {
     const lab = () => demoAlertRows(['name', 'status']);
-    const isOpen = (r: { status?: string | null }) => /\bOpen\b/.test(text(r.status));
-    const isInvestigating = (r: { status?: string | null }) => /Investigating/.test(text(r.status));
+    const isOpen = (r: { status?: unknown }) => /\bOpen\b/.test(text(r.status));
+    const isInvestigating = (r: { status?: unknown }) => /Investigating/.test(text(r.status));
 
     // Precondition: exactly the seeded demo alerts, all Open. Earlier chapters and
     // reruns leave extra alerts behind, which would change what the
