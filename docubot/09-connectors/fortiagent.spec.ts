@@ -9,7 +9,7 @@
 //   DOCUBOT_ONLY_STEPS=fsa09-01-discover-connectors-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/09-connectors/fortiagent.spec.ts
 import { claimBox, ownedDelete } from '../lib/owned';
-import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
+import { env, expect, jsonField, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
 import fs from 'node:fs';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -253,8 +253,8 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa09-05-run-own-connector-fortiagent')) await test.step('fsa09-05-run-own-connector-fortiagent', async () => {
         expect(buildDir, 'fsa09-05 continues the fsa09-03 chat: run the build steps together').toBeTruthy();
         await pollUntil('the reinstalled connector serves the agent code', () => {
-          const data = toolkit('run_connector_operation', { connector: DADJOKE, operation: 'get_joke', params: {} }).data ?? {};
-          return data.joke ? data : null;
+          const data = toolkit('run_connector_operation', { connector: DADJOKE, operation: 'get_joke', params: {} }).data;
+          return jsonField(data, 'joke') ? data : null;
         }, { timeoutMs: 240_000, intervalMs: 10_000 });
         await app.send(promptFor(CHAPTER, '02-build-a-connector', 3));
         await turn(allowOnly([[/run_connector_operation/, (i) => i.connector === DADJOKE && i.operation === 'get_joke']]));

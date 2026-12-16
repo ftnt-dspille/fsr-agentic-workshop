@@ -15,7 +15,7 @@
 //   <repo>/docubot/08-playbook/fortiagent.spec.ts
 import { env, expect, test, shouldRunStep, promptFor, promptYaml, pollUntil, pageYaml as pageYamlOf } from 'docubot';
 import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
-import { queryRows, rows, toolkit } from 'docubot/products/fortisoar';
+import { queryRows, recordUuid, rows, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, text, enterPictureSpace } from '../lib/fortiagent-page';
 import { FELL_BACK_TO_HANDS } from '../lib/fsr-lab';
 import { claimBox, ownedDelete } from '../lib/owned';
@@ -99,7 +99,7 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
         }
         const wf = playbookRows(TAG_PLAYBOOK)[0];
         expect(wf, `${TAG_PLAYBOOK} not found on the box`).toBeTruthy();
-        expect(wfActive(wf.uuid), `${TAG_PLAYBOOK} published inactive`).toBe(true);
+        expect(wfActive(recordUuid(wf, 'playbook')), `${TAG_PLAYBOOK} published inactive`).toBe(true);
         await shot(app, 'fsa08-02-publish-playbook-fortiagent');
       });
 
@@ -148,7 +148,7 @@ test('chapter 8 - fortiagent', async ({ capture }) => {
         expect(await app.lastReply()).toMatch(/Tag Alert/);
         const wf = playbookRows(PRACTICE_PLAYBOOK)[0];
         expect(wf, `${PRACTICE_PLAYBOOK} not found on the box`).toBeTruthy();
-        expect(wfActive(wf.uuid)).toBe(true);
+        expect(wfActive(recordUuid(wf, 'playbook'))).toBe(true);
         const fixed = text(toolkit('get_playbook_yaml', { playbook: PRACTICE_PLAYBOOK, collection: COLLECTION }));
         expect(fixed, 'the published playbook still updates the missing record').not.toContain('00000000-0000-0000-0000-000000000000');
         await shot(app, 'fsa08-04-diagnose-run-fortiagent');

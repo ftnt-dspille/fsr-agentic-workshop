@@ -3,7 +3,7 @@
 // instead of assuming the earlier step ran. Selectors and waits live in the kit's fsr-ui driver, not in this file.
 import { randomBytes } from 'crypto';
 import { spawnSync } from 'child_process';
-import { env, expect, pollUntil, type StepCtx } from 'docubot';
+import { env, expect, jsonField, jsonObjects, pollUntil, type StepCtx } from 'docubot';
 import {
   askAgenticAssistant, askUntilStaged, decideAgenticCard, fillStagedCardBlanks, findAlert, fortigateBanState, labSeed, newAgenticConversation, openAgenticAssistant, openMonitor, openMonitorTab, pendingActionCard, pendingDecisions, chatComposerOpen, waitForChatIdle, waitForPlaybookOffer, pressBuildFromTriage, playbookOfferAccept, undoableDecisions, cannotUndoRows, waitForIndicatorsExtracted, tapChatFeed, type ChatFeed, type MonitorTab, FSR_WORKFLOW_KIND, type FortisoarSession,
   AGENTIC_ASSISTANT_CONNECTOR, FSR_AUTONOMY_POLICY_KIND, FSR_FORTIGATE_BLOCK_KIND, FSR_COLLECTION_KIND, FSR_CONNECTOR_CONFIG_KIND, FSR_HUNT_KIND, fsrRecordKind, toolkit, pyfsrEnv,
@@ -268,7 +268,7 @@ export interface ScratchHunt { name: string; cron?: string; case_id?: string; [k
 /** The hunts on the box, read through the connector's own list_hunts (the same call the Monitor's hunt tab makes). */
 export function listHunts(): ScratchHunt[] {
   const out = toolkit('run_connector_operation', { connector: AGENTIC_ASSISTANT_CONNECTOR_NAME, operation: 'list_hunts', params: {} });
-  return (out?.data?.hunts ?? out?.hunts ?? []) as ScratchHunt[];
+  return jsonObjects(jsonField(out.data, 'hunts')) as unknown as ScratchHunt[];   // the connector's hunt rows
 }
 
 /** Save a daily hunt for this run (once per process) through the connector's save_hunt, read it back, and track it. */
@@ -399,9 +399,9 @@ const AUTONOMY_ALERT = 'Autonomy lab - beaconing to an external address';
 /** The autonomy policy as the connector reads it (get_autonomy_policy). */
 export function readAutonomyPolicy(): { rules?: Array<{ id?: string }>; [k: string]: unknown } | null {
   const out = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'get_autonomy_policy', params: {} });
-  const data = out?.data ?? out;
-  expect(data?.ok, `the connector reads its autonomy policy: ${JSON.stringify(data?.error ?? data).slice(0, 300)}`).toBe(true);
-  return (data?.policy ?? null) as { rules?: Array<{ id?: string }> } | null;   // null: no policy saved on this box yet
+  const data = out.data;
+  expect(jsonField(data, 'ok'), `the connector reads its autonomy policy: ${JSON.stringify(jsonField(data, 'error') ?? data).slice(0, 300)}`).toBe(true);
+  return (jsonField(data, 'policy') ?? null) as { rules?: Array<{ id?: string }> } | null;   // null: no policy saved on this box yet
 }
 
 /** What teardown writes back when the box had no policy: one that is off and has no rules. */
@@ -462,8 +462,8 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
       // verb sets reviewer_roles (idempotent); the arrange runs it here so the step does not depend on an earlier prepare.
       labSeed('autonomy-policy');
       const set = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'set_autonomy_policy', params: { policy: enforcedBlockPolicy() } });
-      const setData = set?.data ?? set;
-      expect(setData?.ok, `set_autonomy_policy refused: ${JSON.stringify(setData?.error ?? setData).slice(0, 400)}`).toBe(true);
+      const setData = set.data;
+      expect(jsonField(setData, 'ok'), `set_autonomy_policy refused: ${JSON.stringify(jsonField(setData, 'error') ?? setData).slice(0, 400)}`).toBe(true);
       expect((readAutonomyPolicy()?.rules ?? []).some((r) => r.id === AUTONOMY_RULE_ID), 'the enforce-mode rule is saved').toBeTruthy();
       // A triage turn can end without a delivered verdict: the connector's coverage gate refuses a verdict while a lead the
       // turn revealed is unsearched (`open_lead_unsearched`), the model may then stage the block anyway, and the enforce rule
@@ -481,8 +481,8 @@ export function arrangeEnforcedBlock(ctx: StepCtx): Promise<string> {
         // which left the step waiting 300 s for a block that could never come. Read the result and fail with its words.
         const iri = alertId.startsWith('/api/') ? alertId : `/api/3/alerts/${alertId}`;
         const tri = toolkit('run_connector_operation', { connector: AUTONOMY_CONNECTOR, operation: 'auto_triage', params: { record: iri } });
-        const triData = tri?.data ?? tri;
-        expect(triData?.ok !== false, `auto_triage refused: ${JSON.stringify(triData?.error ?? triData).slice(0, 400)}`).toBe(true);
+        const triData = tri.data;
+        expect(jsonField(triData, 'ok') !== false, `auto_triage refused: ${JSON.stringify(jsonField(triData, 'error') ?? triData).slice(0, 400)}`).toBe(true);
         // The verdict the enforce rule reads (disposition must be true_positive): logged to the run and carried into the
         // failure message, so a block that never comes says what the triage decided.
         triage = describeTriage(triData);

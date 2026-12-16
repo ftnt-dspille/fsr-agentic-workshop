@@ -21,7 +21,7 @@
 // the env-reference path and the masked key field, and its Lab configuration is removed after.
 import * as fs from 'fs';
 import * as path from 'path';
-import { anyStepSelected, chapter, env, expect, pollUntil, promptFor, type StepCtx } from 'docubot';
+import { anyStepSelected, chapter, env, expect, jsonField, pollUntil, promptFor, type StepCtx } from 'docubot';
 import { connectorResultsCount, connectorDisplayLabel, fortisoar, fortisoarPolicy, openConnector, openConnectorTab, removeConnectorConfiguration, selectConfig, toolkit } from 'docubot/products/fortisoar';
 import { claimBox, ownedDelete } from '../lib/owned';
 import { AGENT_CWD, DADJOKE, laptopAgentReal } from '../lib/agentlab';
@@ -229,8 +229,8 @@ export default chapter('09-connectors', {
         // answers with a joke (the page's own bar: "You are done when: a joke comes back"). The agent's code may return the
         // joke's id next to the text, so the shape is not pinned to one key.
         await pollUntil('the reinstalled connector serves the agent code', () => {
-          const data = toolkit('run_connector_operation', { connector: DADJOKE, operation: 'get_joke', params: {} }).data ?? {};
-          return data.joke ? data : null;
+          const data = toolkit('run_connector_operation', { connector: DADJOKE, operation: 'get_joke', params: {} }).data;
+          return jsonField(data, 'joke') ? data : null;
         }, { timeoutMs: 240_000, intervalMs: 10_000 });
         try {
           await buildAgent.turn(promptFor('09-connectors', '02-build-a-connector', 3));
