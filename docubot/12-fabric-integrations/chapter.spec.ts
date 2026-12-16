@@ -77,7 +77,6 @@ const UNDECIDED = /\b(can(?:'|no)t|cannot|unable to|not possible to) (?:tell|det
 /** The client's own failure banner ("API Error: Can't reach the API server"): a turn that shows it never answered. */
 const CLIENT_API_ERROR = /API Error:/;
 
-const LOOK_AROUND = ['ls', 'ls -la', 'ls -l', 'ls -a', 'pwd'];
 
 /**
  * The deny-log check's shell reads, from observe-mode trials (DOCUBOT_OBSERVE=1) and live runs: folder look-around
