@@ -31,7 +31,7 @@ themeVariant = "Workshop"
 logoImage = "white-logo.svg"
 
 # The banner text under Fortinet logo on the top left of the project. Better to be short.
-logoBannerText = "FSR Agentic Workshop"
+logoBannerText = "Agentic SOC Workshop"
 # Small text under the title
 logoBannerSubText = "Internal"
 

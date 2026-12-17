@@ -8,4 +8,6 @@ echo "pre-push: make lint" >&2
 make --no-print-directory lint >/dev/null || { make --no-print-directory lint 2>&1 | grep -E "ERROR|Error" | head -20 >&2; echo "pre-push: lint failed" >&2; exit 1; }
 echo "pre-push: hugo build" >&2
 out="$(hugo --quiet --destination "$(mktemp -d)" 2>&1)" || { printf '%s\n' "$out" | tail -20 >&2; echo "pre-push: hugo build failed (the Pages deploy would too)" >&2; exit 1; }
+echo "pre-push: GitHub Pages links" >&2
+make --no-print-directory check-pages >&2 || { echo "pre-push: a local image or link would be broken on GitHub Pages" >&2; exit 1; }
 echo "pre-push: ok" >&2
