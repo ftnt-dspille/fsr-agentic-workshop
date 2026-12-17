@@ -71,6 +71,8 @@ jobs:
             --environment github \
             --config config.toml,config.github.toml \
             --cacheDir "${{ runner.temp }}/hugo_cache"
+      - name: Check no local image or link is broken under the Pages path
+        run: python3 tools/check-site-links.py
       - name: Cache Save
         id: cache-save
         uses: actions/cache/save@v4

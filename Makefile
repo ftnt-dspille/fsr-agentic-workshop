@@ -3,7 +3,7 @@
 HUGO ?= hugo
 PYTHON ?= python3
 
-.PHONY: fa-restore help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test audit-pictures picture-review reset-lab reset-lab-check page-venv
+.PHONY: check-pages fa-restore help serve build lint lint-strict e2e e2e-install workshop-proof workshop-proof-report agent-drive agent-drive-plan agent-drive-test audit-pictures picture-review reset-lab reset-lab-check page-venv
 
 help:
 	@echo "serve            preview the site with drafts (hugo server -D)"
@@ -55,6 +55,9 @@ build:
 
 hooks: ## Link .githooks/pre-push (make lint + hugo build) into this clone's hooks
 	$(PYTHON) tools/install_hooks.py
+
+check-pages: ## fail on any image, stylesheet or link that would 404 on GitHub Pages (builds like CI)
+	$(PYTHON) tools/check-site-links.py
 
 lint:
 	$(PYTHON) tools/lint-steps.py

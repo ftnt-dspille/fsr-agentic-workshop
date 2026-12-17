@@ -1,5 +1,5 @@
 <a id="logo" href="{{- "index.html" | relURL -}}" title="{{ .Site.Title }}">
-  <img style="vertical-align: middle" height="70px" />
+  <img alt="Fortinet" style="vertical-align: middle; content: url('{{ printf "images/%s" (default "white-logo.svg" .Site.Params.logoImage) | relURL }}')" height="70px" />
   <logoBanner id="title">
     {{ with .Site.Params.logoBannerText }}
       {{ . }}
