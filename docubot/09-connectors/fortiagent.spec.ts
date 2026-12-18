@@ -276,6 +276,8 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
             [/setup_connector/, (i) => i.connector === 'virustotal' && !JSON.stringify(i).includes(key) && JSON.stringify(i).includes(VT_ENV)],
             [/setup_connector/, (i) => i.connector === 'virustotal' && (i.get_default === true || i.check_only === true)],
             [/install_connector/, (i) => i.name === 'virustotal'],
+            // the page's last step is a connection check: a healthcheck of the saved configuration is a read, not a write
+            [/healthcheck_connector/, (i) => i.connector === 'virustotal'],
           ]));
           expect(JSON.stringify(r.sheets).includes(key), 'a card carried the key itself').toBe(false);
           const reply = await app.lastReply();

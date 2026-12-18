@@ -12,13 +12,10 @@ This page needs both earlier widgets installed. The agent checks for them first.
 Give your agent this prompt:
 
 ```text
-Put my two SOC widgets on one dashboard called "SOC Overview": the
-open-work number from "Open Work" on the left, and the severity bars
-from "Severity 24h" on the right. Open work means open alerts (status not Closed)
-plus open incidents (status not Resolved and not Inactive). If one of the two
-widgets is not installed on this box, tell me which one and stop. Otherwise build
-the dashboard, open it, and tell me what each tile shows and where it gets its
-numbers.
+Put the Open Work number and the Severity 24h bars on one dashboard called
+"SOC Overview": Open Work on the left, Severity 24h on the right. If either
+widget isn't installed, tell me which one and stop. Otherwise build it and tell
+me what each tile shows and where its numbers come from.
 ```
 
 <!-- step: fsa10-30-assemble-dashboard -->
