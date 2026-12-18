@@ -45,19 +45,11 @@ The alert starts with only its creation in its history. The chapter 8 playbook d
 Give your agent this prompt:
 
 ```text
-Investigate the "Beaconing from web-server-01" alert like a SOC
-analyst and narrate your reasoning:
-1. Read the alert and its full lifecycle so far.
-2. Check our asset inventory (device_inventory) for the host involved: who
-   owns it, how critical is it?
-3. Enrich the destination with whatever configured connector fits
-   (reputation lookup if available; otherwise note the gap explicitly).
-4. Search alerts for other records mentioning the same host or destination.
-5. Reach a verdict with your confidence and cite which tool result supports
-   each claim.
-Then record your findings on the alert: a structured summary (verdict,
-evidence, recommended next steps) and raise its severity if your verdict
-warrants it. Do not close the alert.
+Can you look into the "Beaconing from web-server-01" alert the way an analyst
+would? Work out whether it's real, check who owns the host and how critical it
+is, check what we know about the destination, and see whether other alerts
+involve the same host or IP. Then give me a verdict with the evidence behind
+it, post your findings on the alert, and don't close it.
 ```
 
 <!-- step: fsa10-02-investigate -->

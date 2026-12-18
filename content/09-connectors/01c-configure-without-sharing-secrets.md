@@ -39,10 +39,10 @@ The tool enforces these rules:
 Give your agent this prompt:
 
 ```text
-Set up VirusTotal so we can check file hashes and URLs. Call the
-configuration "Lab", with server www.virustotal.com. The API key is already
-on this machine as FSR_SECRET_VIRUSTOTAL__API_KEY: use it, but never show it
-to me or ask me for it. Check that it works after you save it.
+Set up VirusTotal on this box so we can check file hashes and URLs. Name the
+configuration Lab. The API key is in the environment variable
+FSR_SECRET_VIRUSTOTAL__API_KEY; use it, but don't show it to me or ask me for
+it. Once it's saved, make sure it connects.
 ```
 
 The call the agent makes looks like this. There is no key in it:
@@ -59,7 +59,7 @@ The call the agent makes looks like this. There is no key in it:
 **You are done when:**
 
 - The check_only call says the configuration is ready to create, and one secret resolved. It names the environment variable as the source, never the value.
-- The write reports that the configuration was created, and the healthcheck says **Available**.
+- The write reports that the configuration was created, and the healthcheck says **Available**. If a configuration named Lab already exists on the box, the agent replaces it and says so in its answer.
 - Nothing in the reply, the findings or the transcript contains the key.
 
 <!-- step: fsa09-08-configure-safely -->

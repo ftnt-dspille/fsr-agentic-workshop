@@ -122,20 +122,24 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         // Arrange: the reputation source is the VirusTotal configuration chapter 5 set up (see chapter.spec.ts fsa10-02).
         const vt = toolkit('healthcheck_connector', { connector: 'virustotal', config: 'Lab' });
         expect(JSON.stringify(vt), 'VirusTotal does not health-check: finish chapter 5 (its VirusTotal configuration) first').toContain('Available');
+        // Findings already on the alert (an earlier take) do not count: the verify below needs a NEW write-up from this turn.
+        const writeupsBefore = uuids.reduce((n, u) => n + commentTexts(u).filter(WRITEUP).length, 0);
         await app.newChat();
         await app.send(promptFor(CHAPTER, PAGE, 2));
         // The investigation alert only. The write-up is one comment (add_comment; the card asks before it posts). Severity is
         // the one field the agent may change, and never status (closing the alert is not the page's ask). Lookups are read-only
         // and run without a card.
         const onAlert = (i: JsonObject) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
-        await turn(allowOnly([
+        const r = await turn(allowOnly([
           [/add_comment/, onAlert],
           [/update_record/, (i) => onAlert(i) && Object.keys(i.data ?? {}).every((k) => k === 'severity')],
           [/run_connector_operation/, (i) => ENRICH.includes(String(i.connector ?? '')) && LOOKUP.test(String(i.operation ?? ''))],
         ]));
-        await pollUntil('the write-up is a comment on the alert', () => (stagedAlerts().some(hasFindings) ? true : null), { timeoutMs: 60_000, intervalMs: 5_000 });
+        expect(r.sheets.some((x) => /add_comment/.test(x.tool)) && r.answers.includes('approve'), 'the agent must post the write-up as a comment this turn').toBe(true);
+        await pollUntil('a NEW write-up comment is on the alert', () => (uuids.reduce((n, u) => n + commentTexts(u).filter(WRITEUP).length, 0) > writeupsBefore ? true : null), { timeoutMs: 90_000, intervalMs: 5_000 });
         expect(stagedAlerts().filter(hasFindings).some((a) => a.severity != null), 'the alert with findings lost its severity').toBe(true);
         expect(stagedAlerts().filter(hasFindings).every(descriptionKept), 'the write-up overwrote the alert description (it belongs in a comment)').toBe(true);
+        await pollUntil('the reply carries a verdict', async () => (/verdict/i.test(await app.lastReply()) ? true : null), { timeoutMs: 120_000, intervalMs: 5_000 });
         await shot(app, 'fsa10-02-investigate-fortiagent');
       });
 
