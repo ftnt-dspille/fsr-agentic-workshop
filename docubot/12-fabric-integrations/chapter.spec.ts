@@ -26,7 +26,7 @@ import { agentScreen, agentTurn } from '../lib/agentlab';
 import { approvedTurnOnce, type Allowed } from '../lib/approve';
 import { FELL_BACK_TO_HANDS, alertNamed, laptopAgent, yamlNames } from '../lib/fsr-lab';
 import { FAZ_ALERT_PREFIX, FAZ_PLAYBOOK, alertsWithPrefix, approvedTurnBoxed, namedLeft, removeNamed } from '../lib/fabric-labs';
-import { claimBox, ownedDelete } from '../lib/owned';
+import { claimBox, claimRecords, ownedDelete } from '../lib/owned';
 
 const CHAPTER = '12-fabric-integrations';
 const P01 = '01-fire-an-attack';
@@ -77,7 +77,6 @@ const UNDECIDED = /\b(can(?:'|no)t|cannot|unable to|not possible to) (?:tell|det
 /** The client's own failure banner ("API Error: Can't reach the API server"): a turn that shows it never answered. */
 const CLIENT_API_ERROR = /API Error:/;
 
-const LOOK_AROUND = ['ls', 'ls -la', 'ls -l', 'ls -a', 'pwd'];
 
 /**
  * The deny-log check's shell reads, from observe-mode trials (DOCUBOT_OBSERVE=1) and live runs: folder look-around
@@ -90,6 +89,27 @@ const DENY_CHECK_SHELL = [{ segments: [
   'date(?: -u)?(?: -r \\d+)?(?: \\+(?:"[^"`$;&|]*"|[%\\w:.-]+))?',
   'grep -[a-zA-Z]+ "[\\w .-]+" \\.(?: 2>/dev/null)?(?: \\| head(?: -\\d+)?)?',
   'for \\w+ in [\\d ]+', 'do date(?: -u)?(?: -r \\$\\w+)?(?: \\+(?:"(?:[^"`$;&|]|\\$\\w+)*"|[%\\w:.-]+))?', 'done',
+] }];
+
+/** A path for ls: names only, no spaces, quotes, `$` or backticks. */
+const SH_PATH = '(?:[\\w./~-]+)';
+/** A path for grep and find, which read contents: relative to the agent's own folder and never through `..`. */
+const SH_REL = '(?:\\.(?:/(?!\\.\\.)[\\w.-]*)*|(?!\\.\\.)[\\w-][\\w-]*(?:/(?!\\.\\.)[\\w.-]*)*)';
+/** A quoted pattern with no expansion. */
+const SH_Q = `(?:"[^"\`$]*"|'[^'\`$]*')`;
+/**
+ * A fresh agent's read-only look-around before a gate or FortiAnalyzer call, as seen live: `ls -la` (any path),
+ * `find . -maxdepth 3 -not -path './.git/*'`, `grep -ril "faz-branch\|fortisoar" .`, `| head`, and date conversions. grep and
+ * find stay inside the agent's folder (it holds only the skills; the MCP config with the login lives outside it). No -exec,
+ * -delete, redirect, substitution or `env` fits, so nothing here writes, reaches the network or prints a secret.
+ */
+const LAB_LOOK_SHELL = [{ segments: [
+  `ls(?: -[a-zA-Z]+)*(?: ${SH_PATH})*(?: 2>/dev/null)?`,
+  'pwd',
+  `find ${SH_REL}(?: -(?:maxdepth|mindepth) \\d+| -(?:not|!)| -(?:path|name|iname) ${SH_Q}| -type [fd])*(?: 2>/dev/null)?`,
+  `grep(?: -[a-zA-Z]+)+ ${SH_Q}(?: ${SH_REL})+(?: 2>/dev/null)?`,
+  'head(?: -n)?(?: -\\d+| \\d+)?',
+  ...DENY_CHECK_SHELL[0].segments.filter((x) => /^(?:date|for|do |done)/.test(x)),
 ] }];
 
 const open = (ctx: StepCtx): Promise<FortisoarSession> => ctx.open(fortisoar, 'soar');
@@ -221,8 +241,15 @@ const blockCall = (source: string): Allowed => ({
 const unblockCall = (source: string): Allowed => ({
   tool: 'run_connector_operation', args: { connector: 'fortigatev2' }, required: true,
   check: (a) => {
-    if (a.operation !== 'unblock_ip') return 'the call is not unblock_ip';
     if (a.config !== GATE_CONFIG) return 'the call does not name the Branch2 configuration';
+    // The other undo the agent picks (seen live): take the address out of the blocklist group. Only that member, only that group.
+    if (a.operation === 'update_address_group') {
+      const p = (a.params ?? {}) as Record<string, unknown>;
+      if (p.group_name !== GROUP) return 'the call names the wrong group';
+      if (String(p.remove_member ?? '') !== source || p.add_member) return `the call must only remove ${source} from ${GROUP}`;
+      return undefined;
+    }
+    if (a.operation !== 'unblock_ip') return 'the call is not unblock_ip or a removal from the blocklist group';
     if (JSON.stringify(ipOf(a)) !== JSON.stringify([source])) return `the call unblocks ${JSON.stringify(ipOf(a))}, not the scan source`;
     if (jsonField(a.params, 'ip_group_name') !== GROUP) return 'the call names the wrong group';
     return undefined;
@@ -242,6 +269,12 @@ const gateReadsLegacy = gateReadsOn('fortigate-firewall');
 /** The agent reads a connector's default configuration (setup_connector with get_default: a read, no change) to find a name. Allowed. */
 const setupDefaultRead: Allowed = { tool: 'setup_connector', args: { connector: 'fortigatev2' }, required: false, check: (a) => (a.get_default === true ? undefined : 'the setup call is not a read of the default configuration') };
 const setupFazDefaultRead: Allowed = { tool: 'setup_connector', args: { connector: 'fortinet-fortianalyzer' }, required: false, check: (a) => (a.get_default === true ? undefined : 'the setup call is not a read of the default configuration') };
+/** The agent reads the settings template of any connector (setup_connector get_default or check_only): a read, no config values. */
+const connectorTemplateRead: Allowed = {
+  tool: 'setup_connector', anyTarget: true, required: false,
+  check: (a) => ((a.get_default === true || a.check_only === true) && !a.delete && !a.default_only && !a.values && !a.config
+    ? undefined : 'setup_connector may only read the settings template or run a check here'),
+};
 
 /** The deny-log check: FortiAnalyzer reads on the faz-branch configuration only. Anything that could change state is declined. */
 const fazRead: Allowed = {
@@ -257,10 +290,10 @@ const fazRead: Allowed = {
 
 /** The read-back turn for the group steps: the approval session, one read, the picture of the answer. */
 async function groupReadTurn(ctx: StepCtx, page: string, n: number, id: string, expect: RegExp) {
-  const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, page, n), [gateReads, gateReadsLegacy, setupDefaultRead], {
+  const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, page, n), [gateReads, gateReadsLegacy, setupDefaultRead, connectorTemplateRead], {
     nudge: 'Yes, go ahead and read it.', timeoutMs: 4 * 60 * 1000,
     // A fresh agent often lists its folder first; that read is harmless. Every other shell command stays denied.
-    bash: LOOK_AROUND, rows: 160,
+    bash: LAB_LOOK_SHELL, rows: 160,
   });
   await ctx.capture.agent(id, held, { expect: [expect] });
   return plain;
@@ -391,9 +424,9 @@ export default chapter('12-fabric-integrations', {
         if (process.env.DOCUBOT_OBSERVE === '1') console.log('[docubot observe] block: reading the scan source');
         const source = requireSource();
         containment.add(source);   // tracked BEFORE the call: a block that lands while the turn then fails is still undone
-        const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P03, 1), [blockCall(source), gateReads, gateReadsLegacy, setupDefaultRead], {
+        const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P03, 1), [connectorTemplateRead, blockCall(source), gateReads, gateReadsLegacy, setupDefaultRead], {
           // The page's prompt asks for a yes in chat first: a short wait for the approval, then the student's yes as the nudge.
-          nudge: 'Yes, go ahead and run it.', timeoutMs: 4 * 60 * 1000, bash: LOOK_AROUND, rows: 160,
+          nudge: 'Yes, go ahead and run it.', timeoutMs: 4 * 60 * 1000, bash: LAB_LOOK_SHELL, rows: 160,
         });
         // Track the source the moment the block is through, before anything else can fail: the afterAll undo removes every
         // group member that carries this IP, whatever name the gate gave the address object.
@@ -440,10 +473,8 @@ export default chapter('12-fabric-integrations', {
         arrangeBlock(source);
         // Governed, not a plain turn: a large FortiAnalyzer result is saved to a file the agent then Reads, and only the
         // approval session answers that prompt (a plain turn stalls on it). Trials ran 30 calls and 3-4 minutes.
-        const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P03, 3), [fazRead, setupFazDefaultRead], {
-          timeoutMs: 8 * 60 * 1000, bash: DENY_CHECK_SHELL, rows: 160,   // the answer runs ~96 rows
-          // A directory listing (ls, find) is harmless and declined by the read-only shell: the check is about gate changes.
-          tolerateDeny: /\bBash\b[^\n]*\b(ls|find)\b/,
+        const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P03, 3), [connectorTemplateRead, fazRead, setupFazDefaultRead], {
+          timeoutMs: 8 * 60 * 1000, bash: LAB_LOOK_SHELL, rows: 160,   // the answer runs ~96 rows
         });
         await ctx.capture.agent('ch11-03-denies', held, { expect: [/deny/i] });
         return { screen: plain };
@@ -460,9 +491,9 @@ export default chapter('12-fabric-integrations', {
       run: async (ctx) => {
         const source = requireSource();
         arrangeBlock(source);   // the undo needs something to undo
-        const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P04, 1), [unblockCall(source), setupDefaultRead], {
+        const { held, plain } = await approvedTurnOnce(await termPage(ctx), promptFor(CHAPTER, P04, 1), [connectorTemplateRead, unblockCall(source), gateReads, gateReadsLegacy, setupDefaultRead], {
           // The page's prompt asks for a yes in chat first: a short wait for the approval, then the student's yes as the nudge.
-          nudge: 'Yes, go ahead and run it.', timeoutMs: 4 * 60 * 1000, bash: LOOK_AROUND, rows: 160,
+          nudge: 'Yes, go ahead and run it.', timeoutMs: 4 * 60 * 1000, bash: LAB_LOOK_SHELL, rows: 160,
         });
         await ctx.capture.agent('ch11-04-undo', held, { expect: [/newly_unblocked|newly unblocked/i] });
         return { plain };
@@ -496,7 +527,7 @@ export default chapter('12-fabric-integrations', {
         claimBox('alert', FAZ_ALERT_PREFIX, { prefix: true });
         removeNamed('workflows', FAZ_PLAYBOOK);
         ownedDelete('alert', FAZ_ALERT_PREFIX, { prefix: true });
-        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P05, 1), [
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P05, 1), [connectorTemplateRead, 
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(FAZ_PLAYBOOK) },
           { ...alertNamed(FAZ_ALERT_PREFIX), required: true },
           // The agent's own test read of the logs (a FortiAnalyzer read on faz-branch: no write, so it is allowed with no card).
@@ -532,7 +563,7 @@ export default chapter('12-fabric-integrations', {
     'ch11-05-teardown': {
       spend: 'subscription',
       run: async (ctx) => {
-        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P05, 2), [
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P05, 2), [connectorTemplateRead, 
           { tool: 'delete_record', args: { module: 'alerts' }, required: 'teardown', check: (a) => (String(a.ref ?? '') && String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
           { tool: 'delete_record', args: { module: 'workflows' }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
         ], { timeoutMs: 8 * 60 * 1000, rows: 160 });
@@ -557,7 +588,7 @@ export default chapter('12-fabric-integrations', {
         arrangeGroupClean(LAB_B_IP);   // the page starts with the address out of the group (a rerun removes its own leftover)
         ownedDelete('alert', LAB_B_ALERT);
         containment.add(LAB_B_IP);     // tracked before the call: the afterAll undo removes it even if this turn fails
-        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 1), [
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 1), [connectorTemplateRead, 
           { ...alertNamed(LAB_B_ALERT), required: true },
           { ...blockCall(LAB_B_IP), args: { connector: 'fortigatev2' }, required: true },
           { ...gateReads, args: { connector: 'fortigatev2' } },
@@ -576,7 +607,7 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         arrangeGroupHas(LAB_B_IP);     // the read must find the test address in the group
-        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 2), [
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 2), [connectorTemplateRead, 
           { ...gateReads, args: { connector: 'fortigatev2' } }, { ...gateReadsLegacy, args: { connector: 'fortigate-firewall' } }, setupDefaultRead,
         ], {
           nudge: 'Yes, go ahead and read it.', timeoutMs: 4 * 60 * 1000, rows: 160,
@@ -594,7 +625,12 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         arrangeGroupHas(LAB_B_IP);     // the page's unblock removes the block the earlier steps made; a run alone re-makes it first
-        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 3), [
+        // The page also deletes the block step's test alert: a run alone makes it first (claimed, so a later cleanup may remove it).
+        if (!alertsWithPrefix(LAB_B_ALERT).length) {
+          toolkit('create_record', { module: 'alerts', data: { name: LAB_B_ALERT, sourceIp: LAB_B_IP, severity: 'Medium' }, resolve_picklists: true });
+          claimRecords('alerts', 'name', LAB_B_ALERT, { prefix: true });
+        }
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P06, 3), [connectorTemplateRead, 
           { ...unblockCall(LAB_B_IP), args: { connector: 'fortigatev2' }, required: false },
           // The same undo through the group's own update call: take the test address out of the containment group, on Branch2.
           setupDefaultRead,
@@ -621,11 +657,13 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         clearSweep();
-        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 1), [
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 1), [connectorTemplateRead, 
           { tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames(SWEEP_PLAYBOOK) },
           { tool: 'schedule_playbook', args: { name: SWEEP_SCHEDULE }, required: true, check: (a) => (String(a.playbook ?? '') === SWEEP_PLAYBOOK ? undefined : `the schedule must run "${SWEEP_PLAYBOOK}"`) },
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
           setupFazDefaultRead,
+          // Seen live: the agent drops its own new schedule to recreate it. Only that schedule, by its exact name.
+          { tool: 'delete_schedule', args: { name: SWEEP_SCHEDULE }, required: false },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 12 * 60 * 1000, rows: 150, tolerateDeny: /\b(?:Bash|Write|Edit|MultiEdit|run_playbook_yaml|delete_schedule|trigger_schedule_now|run_connector_operation|RemoteTrigger)\b/ });
         await ctx.capture.agent('ch11-07-sweep', held, { expect: [/Agent Lab FAZ Sweep/], redact: true });
         return { plain, alerts: alertsWithPrefix(SWEEP_ALERT_PREFIX).length };
@@ -641,7 +679,7 @@ export default chapter('12-fabric-integrations', {
       spend: 'subscription',
       run: async (ctx) => {
         const before = alertsWithPrefix(SWEEP_ALERT_PREFIX).length;
-        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 2), [
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 2), [connectorTemplateRead, 
           { tool: 'trigger_schedule_now', args: { name: SWEEP_SCHEDULE }, required: true },
           { ...alertNamed(SWEEP_ALERT_PREFIX) },
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
@@ -659,8 +697,10 @@ export default chapter('12-fabric-integrations', {
     'ch11-07-teardown': {
       spend: 'subscription',
       run: async (ctx) => {
-        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 3), [
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P07, 3), [connectorTemplateRead, 
           { tool: 'delete_schedule', args: { name: SWEEP_SCHEDULE }, required: true },
+          // Seen live: one last run of the sweep before it is removed. Only that schedule; it writes only Sweep hit alerts.
+          { tool: 'trigger_schedule_now', args: { name: SWEEP_SCHEDULE }, required: false },
           { tool: 'delete_record', args: { module: 'workflows' }, required: 'teardown', check: (a) => (String(a.module) === 'workflows' ? undefined : 'the delete names no playbook') },
           { tool: 'delete_record', args: { module: 'alerts' }, required: 'teardown', check: (a) => (String(a.module) === 'alerts' ? undefined : 'the delete names no alert') },
         ], { nudge: 'Yes, go ahead.', timeoutMs: 8 * 60 * 1000, rows: 130 });
@@ -678,7 +718,7 @@ export default chapter('12-fabric-integrations', {
     'ch11-08-crosscheck': {
       spend: 'subscription',
       run: async (ctx) => {
-        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P08, 1), [
+        const { held, plain } = await approvedTurnBoxed(await termPage(ctx), promptFor(CHAPTER, P08, 1), [connectorTemplateRead, 
           { ...fazRead, args: { connector: 'fortinet-fortianalyzer' } },
           setupFazDefaultRead,
           { tool: 'run_connector_operation', args: { connector: 'fortinet-fortimanager-json-rpc' }, required: false, check: (a) => (String(a.operation ?? '').startsWith('get') || String(a.operation ?? '').startsWith('list') ? undefined : 'not a FortiManager read') },

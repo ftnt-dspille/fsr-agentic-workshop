@@ -6,7 +6,7 @@ description: "Start a live port scan from the lab's red-team host. The scan cros
 tags: ["fabric"]
 ---
 
-The lab has an attacker: a red-team host behind Branch2 that runs real scans and exploits against the payroll server. This page fires one attack, a port scan. The scan is a good first attack for this track for two reasons. Branch2 inspects it with an IPS sensor, so FortiAnalyzer logs it as an intrusion event. And it comes from one source address, so you can block that address in the next page.
+The lab has an attacker: a red-team host behind Branch2 that runs real scans and exploits against the payroll server. This page fires one attack, a port scan. Later pages in this track run commands on your own computer, not on the FortiSOAR box, and each page says where to run them. The scan is a good first attack for this track for two reasons. Branch2 inspects it with an IPS sensor, so FortiAnalyzer logs it as an intrusion event. And it comes from one source address, so you can block that address in the next page.
 
 ## 1. Open the dashboard
 
