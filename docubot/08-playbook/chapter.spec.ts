@@ -24,7 +24,7 @@
 // The agent builds the playbook, so DOCUBOT_SEED is not needed. fsa08-01 and
 // fsa08-02 share one agent session (02's prompt says "you just compiled") --
 // run both ids together via DOCUBOT_ONLY_STEPS; 03/04/05 each start fresh.
-import { env, expect, skipStep, test, SCRUB } from 'docubot';
+import { env, expect, jsonField, skipStep, test, SCRUB } from 'docubot';
 import { openPlaybookLogs, openRecord, waitCanvasStep, playbookLogsSideNav } from 'docubot/products/fortisoar';
 import { openPlaybookInCollection } from '../lib/playbook-open';
 import { laptopAgentReal } from '../lib/agentlab';
@@ -32,7 +32,7 @@ import { governedTurnOnce } from '../lib/approve';
 import type { GovernedAllow } from 'docubot/agents';
 import { alertNamed, FELL_BACK_TO_HANDS, yamlNames } from '../lib/fsr-lab';
 import { claimBox, ownedDelete } from '../lib/owned';
-import { queryRows, rows, toolkit } from 'docubot/products/fortisoar';
+import { queryRows, recordUuid, rows, toolkit } from 'docubot/products/fortisoar';
 import { anyStepSelected, pollUntil, shouldRunStep } from 'docubot';
 import { pageYaml as pageYamlOf, promptFor, promptYaml as promptYamlOf } from 'docubot';
 
@@ -60,14 +60,14 @@ const PROBE_COLLECTION = 'Probe Playbook';
 const pageYaml = (page: string) => pageYamlOf(CHAPTER, page);
 const promptYaml = (page: string, start: string, end: string) => promptYamlOf(CHAPTER, page, start, end);
 
-const query = (module: string, filters: unknown[]): any[] => queryRows(module, filters);
+const query = (module: string, filters: unknown[]) => queryRows(module, filters);
 const playbookRows = (name: string) => query('workflows', [{ field: 'name', operator: 'eq', value: name }]);
 // query_records returns a projection that omits isActive, so read the active
 // state from the full record (get_record returns it).
 function wfActive(uuid: string): boolean {
-  const r: any = toolkit('get_record', { module: 'workflows', ref: uuid });
-  const rec = r?.record ?? r;
-  return rec?.isActive === true || rec?.active === true;
+  const r: unknown = toolkit('get_record', { module: 'workflows', ref: uuid });
+  const rec = jsonField(r, 'record') ?? r;
+  return jsonField(rec, 'isActive') === true || jsonField(rec, 'active') === true;
 }
 
 /** Publish the page-1 playbook only if the box does not already have it; a copy we publish is claimed. */
@@ -130,7 +130,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     // Effect: read the playbook back from the box; it exists and is active.
     const wf = playbookRows(TAG_PLAYBOOK)[0];
     expect(wf, `${TAG_PLAYBOOK} not found on the box`).toBeTruthy();
-    expect(wfActive(wf.uuid)).toBe(true);
+    expect(wfActive(recordUuid(wf, TAG_PLAYBOOK))).toBe(true);
 
     // UI: open the playbook's designer canvas in-app (collection -> playbook); a
     // direct /playbooks/<uuid> deep-link does not load the designer on 8.0.
@@ -162,7 +162,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     const found = query('alerts', [{ field: 'name', operator: 'like', value: `${LOGIN_FAMILY}%` }])
       .sort((x, y) => String(y.createDate).localeCompare(String(x.createDate)));
     expect(found.length, `the agent did not create the "${LOGIN_FAMILY}" alert`).toBeGreaterThan(0);
-    alertUuid = found[0].uuid;
+    alertUuid = recordUuid(found[0], 'the alert the agent created');
     // Effect: the read-back is the proof, not the run status.
     const alert = toolkit('get_record', { module: 'alerts', ref: alertUuid });
     expect(JSON.stringify(alert)).toContain(TAG_TEXT);
@@ -218,7 +218,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     const fixedYaml = String(toolkit('get_playbook_yaml', { playbook: PRACTICE_PLAYBOOK, collection: COLLECTION }).yaml_text ?? '');
     expect(fixedYaml, 'the published playbook still updates the missing record').not.toContain('00000000-0000-0000-0000-000000000000');
     expect(wf, `${PRACTICE_PLAYBOOK} not found on the box`).toBeTruthy();
-    expect(wfActive(wf.uuid)).toBe(true);
+    expect(wfActive(recordUuid(wf, PRACTICE_PLAYBOOK))).toBe(true);
     return;
 
     // Seeded loop: publish broken, trigger, wait for failed, diagnose, publish fixed.
@@ -276,11 +276,11 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   // Page 05: playbooks the agent designs from a sentence. Agent-only (no YAML on
   // the page to fall back on).
   const GALLERY = '05-playbook-gallery';
-  const val = (v: any) => (v && typeof v === 'object' ? v.itemValue ?? v['@id'] : v);
-  const alertsLike = (prefix: string): any[] =>
+  const val = (v: unknown) => (v && typeof v === 'object' ? jsonField(v, 'itemValue') ?? jsonField(v, '@id') : v);
+  const alertsLike = (prefix: string) =>
     rows(toolkit('search_records', {
       module: 'alerts', term: prefix, fields: ['name', 'status', 'severity', 'sourceIp', 'uuid'], summary: false, limit: 50,
-    })).filter((r: any) => String(r?.name ?? '').startsWith(prefix));
+    })).filter((r) => String(r?.name ?? '').startsWith(prefix));
   const fresh = (prefix: string, playbook: string) => {
     ownedDelete('alert', prefix, { prefix: true });
     ownedDelete('workflow', playbook);
@@ -316,7 +316,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
       }
   };
 
-  if (shouldRunStep('fsa08-06-escalate-critical')) await test.step('fsa08-06-escalate-critical', () => gallery('fsa08-06-escalate-critical', 1, 'Critical ransomware', 'Escalate Critical Alerts', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Escalate Critical Alerts') }, alertNamed('Critical ransomware')], () => {
+  if (shouldRunStep('fsa08-06-escalate-critical')) await test.step('fsa08-06-escalate-critical', () => gallery('fsa08-06-escalate-critical', 1, 'Critical ransomware', 'Escalate Critical Alerts', [{ tool: 'publish_playbook', args: {}, anyTarget: true, required: true, check: yamlNames('Escalate Critical Alerts') }, alertNamed('Critical ransomware')], () => {
     const rows = alertsLike('Critical ransomware');
     const crit = rows.filter((r) => /critical/i.test(String(val(r.severity))));
     const low = rows.filter((r) => /low/i.test(String(val(r.severity))));
@@ -326,7 +326,7 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
     expect(low.every((r) => val(r.status) === 'Open')).toBe(true);
   }));
 
-  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Phishing link', 'Extract IOCs', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Extract IOCs') }, { tool: 'run_playbook_yaml', anyTarget: true, required: false, check: yamlNames('Extract IOCs') }, alertNamed('Phishing link')], () => {
+  if (shouldRunStep('fsa08-07-ioc-extract')) await test.step('fsa08-07-ioc-extract', () => gallery('fsa08-07-ioc-extract', 2, 'Phishing link', 'Extract IOCs', [{ tool: 'publish_playbook', args: {}, anyTarget: true, required: true, check: yamlNames('Extract IOCs') }, { tool: 'run_playbook_yaml', args: {}, anyTarget: true, required: false, check: yamlNames('Extract IOCs') }, alertNamed('Phishing link')], () => {
     const rows = alertsLike('Phishing link');
     expect(rows.some((r) => r.sourceIp === '198.51.100.23'), `no 'Phishing link' alert carries the IP (${JSON.stringify(rows)}); an empty list means the alert is gone, not unparsed`).toBe(true);
   }));
@@ -335,13 +335,13 @@ test('chapter 8 - playbook', async ({ gui, capture, page }) => {
   const hasChecklist = (prefix: string) => {
     const r = alertsLike(prefix);
     expect(r.length, `no '${prefix}' sample alert`).toBeGreaterThan(0);
-    const notes = r.map((x: any) => JSON.stringify(toolkit('record_timeline', { ref: x.uuid, module: 'alerts', source: 'comments' })));
+    const notes = r.map((x) => JSON.stringify(toolkit('record_timeline', { ref: x.uuid, module: 'alerts', source: 'comments' })));
     expect(notes.some((n) => /ping/i.test(n)), `no checklist comment on ${JSON.stringify(r)}: ${notes.join(' | ').slice(0, 1500)}`).toBe(true);
   };
 
-  if (shouldRunStep('fsa08-09-noc-checklist')) await test.step('fsa08-09-noc-checklist', () => gallery('fsa08-09-noc-checklist', 3, 'Core switch down', 'Device Down Check', [{ tool: 'publish_playbook', anyTarget: true, required: true, check: yamlNames('Device Down Check') }, alertNamed('Core switch down')], () => hasChecklist('Core switch down')));
+  if (shouldRunStep('fsa08-09-noc-checklist')) await test.step('fsa08-09-noc-checklist', () => gallery('fsa08-09-noc-checklist', 3, 'Core switch down', 'Device Down Check', [{ tool: 'publish_playbook', args: {}, anyTarget: true, required: true, check: yamlNames('Device Down Check') }, alertNamed('Core switch down')], () => hasChecklist('Core switch down')));
 
-  if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 4, 'Port sweep', 'Close Port Sweep Alerts', [alertNamed('Port sweep'), { tool: 'run_playbook_yaml', anyTarget: true, required: true, check: yamlNames('Close Port Sweep Alerts') }], () => {
+  if (shouldRunStep('fsa08-08-sweep')) await test.step('fsa08-08-sweep', () => gallery('fsa08-08-sweep', 4, 'Port sweep', 'Close Port Sweep Alerts', [alertNamed('Port sweep'), { tool: 'run_playbook_yaml', args: {}, anyTarget: true, required: true, check: yamlNames('Close Port Sweep Alerts') }], () => {
     const rows = alertsLike('Port sweep');
     expect(rows.length).toBe(3);
     expect(rows.every((r) => val(r.status) === 'Closed'), JSON.stringify(rows)).toBe(true);

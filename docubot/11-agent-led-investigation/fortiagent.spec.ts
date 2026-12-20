@@ -10,9 +10,9 @@ import path from 'node:path';
 //   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa10-01-stage-alert-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/11-agent-led-investigation/fortiagent.spec.ts
-import { assembleClip, env, phaseSegments, withActivity, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
+import { assembleClip, env, phaseSegments, withActivity, expect, test, shouldRunStep, promptFor, pollUntil, findJsonObjects, jsonString, type JsonObject } from 'docubot';
 import { FortiagentApp, withFortiagentApp } from 'docubot/agents';
-import { labSeed, toolkit } from 'docubot/products/fortisoar';
+import { labSeed, rows, toolkit } from 'docubot/products/fortisoar';
 import { claimBox, ownedDelete } from '../lib/owned';
 import { ensureHeartbeat, HEARTBEAT_PLAYBOOK, heartbeatState, removeHeartbeat, stillBroken, switchHeartbeatOff, typoInHeartbeat } from '../lib/heartbeat';
 import { ensureJoke, JOKE_BROKEN_SERVER, JOKE_CONNECTOR, JOKE_PLAYBOOK, JOKE_PREFIX, JOKE_PROBE, JOKE_SERVER, JOKE_TEST_2, jokeConfig, newestRun, onJokeYaml, onReadOnlyJoke, removeJoke, setJokeServer } from '../lib/joke';
@@ -43,10 +43,9 @@ const LOST_PLAYBOOK = 'Lost Device Alert';
 const TAG_PLAYBOOK = 'Tag New Alerts';   // chapter 8's tagging playbook; keep in step with its name
 /** Claims take a createDate from this long before the step's start (a box clock behind ours must not leave a new object unclaimed). */
 const claimSince = () => new Date(Date.now() - 2 * 60_000);
-const yamlHas = (name: string) => (i: Record<string, any>) => JSON.stringify(i).includes(name);
+const yamlHas = (name: string) => (i: JsonObject) => JSON.stringify(i).includes(name);
 // A lib check (undefined when it passes) as an allowOnly predicate.
-const passes = (check: (a: any) => string | undefined) => (i: Record<string, any>) => check(i) === undefined;
-const rows = (v: any): any[] => (Array.isArray(v) ? v : v?.members ?? v?.records ?? v?.data ?? v?.['hydra:member'] ?? []);
+const passes = (check: (a: JsonObject) => string | undefined) => (i: JsonObject) => check(i) === undefined;
 const FELL_BACK = /couldn't (?:finish|complete|publish|build)|could not (?:finish|complete|publish|build)|(?:do|finish|create|publish|run) (?:it|this|that|them) (?:by hand|manually)/i;
 const log = stamp('fsa10-fortiagent');
 // A run of the heartbeat newer than `afterId` with `status` (the break steps wait for the box to show the fault first).
@@ -59,16 +58,8 @@ const heartbeatRunAfter = (afterId: number, status: RegExp) => {
 type Staged = { uuid?: string; name?: string; severity?: unknown; description?: string };
 function stagedAlerts(): Staged[] {
   const out = toolkit('search_records', { module: 'alerts', term: 'Beaconing from web-server-01', fields: ['uuid', 'name', 'severity', 'description'], summary: false });
-  const found: Staged[] = [];
-  const walk = (v: any) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      if (typeof v.name === 'string' && v.name.startsWith(ALERT_NAME)) found.push(v);
-      else Object.values(v).forEach(walk);
-    }
-  };
-  walk(out);
-  return found;
+  return findJsonObjects(out, (o) => typeof o.name === 'string' && o.name.startsWith(ALERT_NAME))
+    .map((o) => ({ uuid: jsonString(o, 'uuid'), name: String(o.name), severity: o.severity, description: jsonString(o, 'description') }));
 }
 // The write-up is a comment on the alert (add_comment): a verdict or disposition and a confidence. The description keeps
 // the staged text (the playbook appends its own note to it); the write-up never replaces it.
@@ -76,7 +67,7 @@ const DESCRIPTION_SEED = 'Hourly HTTPS beacons from web-server-01 to 203.0.113.9
 const WRITEUP = (t: string) => /verdict|disposition/i.test(t) && /confidence/i.test(t);
 const commentTexts = (uuid: string): string[] => {
   const out = toolkit('list_comments', { module: 'alerts', ref: uuid });
-  return (Array.isArray(out?.comments) ? out.comments : []).map((c: any) => String(c?.text ?? ''));
+  return (Array.isArray(out?.comments) ? out.comments : []).map((c) => String(c?.text ?? ''));
 };
 const hasFindings = (a: Staged) => !!a.uuid && commentTexts(a.uuid).some(WRITEUP);
 const descriptionKept = (a: Staged) => String(a.description || '').includes(DESCRIPTION_SEED) && !WRITEUP(String(a.description || ''));
@@ -119,7 +110,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         const started = claimSince();
         await app.newChat();
         await app.send(promptFor(CHAPTER, PAGE, 1));
-        await turn(allowOnly([[/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(ALERT_NAME)]]));
+        await turn(allowOnly([[/create_record/, (i) => i.module === 'alerts' && jsonString(i.data, 'name').startsWith(ALERT_NAME)]]));
         claimBox('alert', ALERT_NAME, { since: started });
         expect(stagedAlerts().length, 'the investigation alert was not staged').toBeGreaterThan(0);
         await shot(app, 'fsa10-01-stage-alert-fortiagent');
@@ -131,20 +122,24 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         // Arrange: the reputation source is the VirusTotal configuration chapter 5 set up (see chapter.spec.ts fsa10-02).
         const vt = toolkit('healthcheck_connector', { connector: 'virustotal', config: 'Lab' });
         expect(JSON.stringify(vt), 'VirusTotal does not health-check: finish chapter 5 (its VirusTotal configuration) first').toContain('Available');
+        // Findings already on the alert (an earlier take) do not count: the verify below needs a NEW write-up from this turn.
+        const writeupsBefore = uuids.reduce((n, u) => n + commentTexts(u).filter(WRITEUP).length, 0);
         await app.newChat();
         await app.send(promptFor(CHAPTER, PAGE, 2));
         // The investigation alert only. The write-up is one comment (add_comment; the card asks before it posts). Severity is
         // the one field the agent may change, and never status (closing the alert is not the page's ask). Lookups are read-only
         // and run without a card.
-        const onAlert = (i: Record<string, any>) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
-        await turn(allowOnly([
+        const onAlert = (i: JsonObject) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
+        const r = await turn(allowOnly([
           [/add_comment/, onAlert],
           [/update_record/, (i) => onAlert(i) && Object.keys(i.data ?? {}).every((k) => k === 'severity')],
           [/run_connector_operation/, (i) => ENRICH.includes(String(i.connector ?? '')) && LOOKUP.test(String(i.operation ?? ''))],
         ]));
-        await pollUntil('the write-up is a comment on the alert', () => (stagedAlerts().some(hasFindings) ? true : null), { timeoutMs: 60_000, intervalMs: 5_000 });
+        expect(r.sheets.some((x) => /add_comment/.test(x.tool)) && r.answers.includes('approve'), 'the agent must post the write-up as a comment this turn').toBe(true);
+        await pollUntil('a NEW write-up comment is on the alert', () => (uuids.reduce((n, u) => n + commentTexts(u).filter(WRITEUP).length, 0) > writeupsBefore ? true : null), { timeoutMs: 90_000, intervalMs: 5_000 });
         expect(stagedAlerts().filter(hasFindings).some((a) => a.severity != null), 'the alert with findings lost its severity').toBe(true);
         expect(stagedAlerts().filter(hasFindings).every(descriptionKept), 'the write-up overwrote the alert description (it belongs in a comment)').toBe(true);
+        await pollUntil('the reply carries a verdict', async () => (/verdict/i.test(await app.lastReply()) ? true : null), { timeoutMs: 120_000, intervalMs: 5_000 });
         await shot(app, 'fsa10-02-investigate-fortiagent');
       });
 
@@ -153,7 +148,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa10-90-rec-hero-investigate')) await test.step('fsa10-90-rec-hero-investigate', async () => {
         const uuids = stagedAlerts().map((a) => a.uuid).filter((u): u is string => !!u);
         expect(uuids.length, 'no staged investigation alert: run fsa10-01 first').toBeGreaterThan(0);
-        const onAlert = (i: Record<string, any>) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
+        const onAlert = (i: JsonObject) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
         // A write-up from an earlier run must not count: this turn has to add its own.
         const before = new Map(uuids.map((u) => [u, commentTexts(u).filter(WRITEUP).length]));
         await app.newChat();
@@ -195,7 +190,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa10-91-rec-approval-sheet')) await test.step('fsa10-91-rec-approval-sheet', async () => {
         const uuids = stagedAlerts().map((a) => a.uuid).filter((u): u is string => !!u);
         expect(uuids.length, 'no staged investigation alert: run fsa10-01 first').toBeGreaterThan(0);
-        const onAlert = (i: Record<string, any>) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
+        const onAlert = (i: JsonObject) => i.module === 'alerts' && uuids.some((u) => String(i.ref ?? '').includes(u));
         await app.newChat();
         const r = await app.record('fsa10-91-rec-approval-sheet', async () => {
           await app.send(`Add a comment to the alert "${ALERT_NAME}" that says: Reviewed by the on-call analyst, keep watching for egress.`);
@@ -282,7 +277,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         expect(after.last_run && after.last_run.id > failed && /finished/.test(after.last_run.status),
           `no finished run after the fix: ${JSON.stringify(after.last_run)}`).toBe(true);
         let gone = '';
-        try { gone = JSON.stringify(toolkit('diagnose_schedule', { name: HEARTBEAT })); } catch (e: any) { gone = String(e?.message ?? e); }
+        try { gone = JSON.stringify(toolkit('diagnose_schedule', { name: HEARTBEAT })); } catch (e) { gone = String(e instanceof Error ? e.message : e); }
         expect(gone, 'the heartbeat schedule is still on the box').toMatch(/No scheduled task|exit|Command failed|not found/i);
         expect(await app.lastReply(), 'the answer does not name the Jinja error').toMatch(/jinja|brace|unclosed|syntax/i);
         await shot(app, 'fsa10-07c-fix-failing-run-fortiagent');
@@ -297,7 +292,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, LABS, 8));
         await turn(allowOnly([
           [/publish_playbook|run_playbook_yaml/, yamlHas(TRIGGER_PLAYBOOK)],
-          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(TRIGGER_PREFIX)],
+          [/create_record/, (i) => i.module === 'alerts' && jsonString(i.data, 'name').startsWith(TRIGGER_PREFIX)],
         ]));
         claimBox('workflow', TRIGGER_PLAYBOOK);
         claimBox('alert', TRIGGER_PREFIX, { prefix: true, since: started });
@@ -319,7 +314,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, LABS, 9));
         await turn(allowOnly([
           [/publish_playbook|run_playbook_yaml/, yamlHas(TRIGGER_PLAYBOOK)],
-          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(TRIGGER_PREFIX)],
+          [/create_record/, (i) => i.module === 'alerts' && jsonString(i.data, 'name').startsWith(TRIGGER_PREFIX)],
         ]));
         claimBox('workflow', TRIGGER_PLAYBOOK);
         claimBox('alert', TRIGGER_PREFIX, { prefix: true, since: started });
@@ -341,7 +336,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
           [/publish_playbook/, yamlHas(JOKE_PLAYBOOK)],
           [/run_playbook_yaml/, yamlHas(JOKE_CONNECTOR)],
           [/run_connector_operation/, (i) => i.connector === JOKE_CONNECTOR && /^get_/.test(String(i.operation ?? ''))],
-          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(JOKE_PREFIX)],
+          [/create_record/, (i) => i.module === 'alerts' && jsonString(i.data, 'name').startsWith(JOKE_PREFIX)],
         ]));
         const last = newestRun(JOKE_PLAYBOOK);
         expect(last && /finished/.test(last.status), 'the newest joke run did not finish').toBe(true);
@@ -377,7 +372,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
           [/run_connector_operation/, (i) => i.connector === JOKE_CONNECTOR && /^get_/.test(String(i.operation ?? ''))],
           [/publish_playbook/, yamlHas(JOKE_PLAYBOOK)],
           [/run_playbook_yaml/, yamlHas(JOKE_CONNECTOR)],
-          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(JOKE_PREFIX)],
+          [/create_record/, (i) => i.module === 'alerts' && jsonString(i.data, 'name').startsWith(JOKE_PREFIX)],
         ]));
         const after = newestRun(JOKE_PLAYBOOK);
         claimBox('workflow', JOKE_PLAYBOOK);
@@ -426,7 +421,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
           [/run_playbook_yaml/, yamlHas(REVIEW_MODULE)],
           [/create_record|provision_module/, passes(aboutReviews)],
           [/call_registered_mcp_tool/, (i) => i.tool === 'get_picklists' && i.server === 'FortiSOAR Module Management'],
-        ]), async (q: any) => (/IRI|picklist/i.test(String(q.prompt ?? '')) ? { answer: /Allow the Module Management lookup/ } : labOrRecommended(q)) as any);
+        ]), async (q) => (/IRI|picklist/i.test(String(q.prompt ?? '')) ? { answer: /Allow the Module Management lookup/ } : labOrRecommended(q)));
         const fresh = reviewRecords().filter((r) => !before.has(r.title));
         const reply = await app.lastReply();
         expect(fresh.some((r) => r.status === RENAMED), `no new review reads Triage Complete after the fix; the agent's final reply: ${reply.slice(0, 700)}`).toBe(true);
@@ -442,7 +437,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         const started = claimSince();
         await app.newChat();
         await app.send(promptFor(CHAPTER, LABS, 14));
-        const inLost = (i: Record<string, any>) => i.module === LOST;
+        const inLost = (i: JsonObject) => i.module === LOST;
         await turn(allowOnly([
           [/provision_module|create_module/, inLost],
           [/publish_module_changes/, () => true],
@@ -463,7 +458,7 @@ test('chapter 10 - fortiagent', async ({ capture }) => {
         // Read the module's records (the search index can trail a module created seconds ago); the field name is the agent's.
         await pollUntil('the LT-0042 record is in lost_devices', () => {
           // List results on a new module carry only system fields, so read each record in full.
-          const ids = rows(toolkit('query_records', { module: LOST, limit: 50 })).map((r: any) => r.uuid).filter(Boolean);
+          const ids = rows(toolkit('query_records', { module: LOST, limit: 50 })).map((r) => jsonString(r, 'uuid')).filter(Boolean);
           return ids.some((id: string) => JSON.stringify(toolkit('get_record', { module: LOST, ref: id })).includes('LT-0042')) ? true : null;
         }, { timeoutMs: 60_000, intervalMs: 5_000 });
         await pollUntil('the playbook raises the LT-0042 alert', () => {

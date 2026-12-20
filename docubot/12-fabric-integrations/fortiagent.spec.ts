@@ -4,7 +4,7 @@
 //   DOCUBOT_TARGET=<repo>  DOCUBOT_PYTHON=<repo>/.page-venv/bin/python DOCUBOT_FSR_ENV_FILE=<repo>/.env.lab \
 //   DOCUBOT_ONLY_STEPS=fsa11-05-enrich-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/12-fabric-integrations/fortiagent.spec.ts
-import { env, expect, test, shouldRunStep, promptFor } from 'docubot';
+import { env, expect, findJsonObjects, jsonString, test, shouldRunStep, promptFor, type JsonObject, type JsonValue } from 'docubot';
 import { withFortiagentApp } from 'docubot/agents';
 import { labSeed, toolkit } from 'docubot/products/fortisoar';
 import { allowOnly, fortiagentShot, prepareFortiagent, recommended, stamp, enterPictureSpace } from '../lib/fortiagent-page';
@@ -36,26 +36,18 @@ const log = stamp('fsa11-fortiagent');
 // The page's prompts for 06 and 07 ask the agent to show the plan and wait for a yes: the student's yes is the next turn in the same chat.
 const YES = 'Yes, go ahead.';
 const YES_SWEEP = 'Yes. Use that sourceId format, publish the playbook and create the schedule. Do not run it.';
-const passes = (check: (a: any) => string | undefined) => (i: Record<string, any>) => check(i) === undefined;
+const passes = (check: (a: JsonObject) => string | undefined) => (i: JsonObject) => check(i) === undefined;
 // FortiAnalyzer log search (start, then fetch the result by task id) and the get/list reads: no change on the FortiAnalyzer.
-const fazRead = (i: Record<string, any>) => i.connector === 'fortinet-fortianalyzer' && i.config === 'faz-branch' && /^(start_and_fetch|start_log_search_request|fetch_log_search_result_by_task_id|get_|list_)/.test(String(i.operation ?? ''));
-const gateRead = (i: Record<string, any>) => i.connector === 'fortigatev2' && i.config === GATE_CONFIG && /^get_/.test(String(i.operation ?? ''));
-const gateWrite = (ops: RegExp) => (i: Record<string, any>) => i.connector === 'fortigatev2' && i.config === GATE_CONFIG && ops.test(String(i.operation ?? ''));
-const fmgRead = (i: Record<string, any>) => i.connector === 'fortinet-fortimanager-json-rpc' && /^(json_rpc_get|get|list)/.test(String(i.operation ?? ''));
+const fazRead = (i: JsonObject) => i.connector === 'fortinet-fortianalyzer' && i.config === 'faz-branch' && /^(start_and_fetch|start_log_search_request|fetch_log_search_result_by_task_id|get_|list_)/.test(String(i.operation ?? ''));
+const gateRead = (i: JsonObject) => i.connector === 'fortigatev2' && i.config === GATE_CONFIG && /^get_/.test(String(i.operation ?? ''));
+const gateWrite = (ops: RegExp) => (i: JsonObject) => i.connector === 'fortigatev2' && i.config === GATE_CONFIG && ops.test(String(i.operation ?? ''));
+const fmgRead = (i: JsonObject) => i.connector === 'fortinet-fortimanager-json-rpc' && /^(json_rpc_get|get|list)/.test(String(i.operation ?? ''));
 
 // The members of the containment group on the gate (read through the toolkit, no change).
 function groupMembers(): string[] {
   const out = toolkit('lookup_connector_operation', { connector: 'fortigatev2', operation: 'get_address_groups', config: GATE_CONFIG, params: { group_name: GROUP } });
-  const found: string[] = [];
-  const walk = (v: any) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      if (v.name === GROUP && Array.isArray(v.member)) found.push(...v.member.map((m: any) => String(m?.name ?? '')));
-      else Object.values(v).forEach(walk);
-    }
-  };
-  walk(out);
-  return found;
+  return findJsonObjects(out, (o) => o.name === GROUP && Array.isArray(o.member))
+    .flatMap((o) => (Array.isArray(o.member) ? o.member.map((m) => jsonString(m, 'name')) : []));
 }
 // Make the group hold the test address (a block through the same call the page asks for) or not hold it.
 const blockParams = { method: 'Policy Based', ip: [LAB_B_IP], ip_group_name: GROUP, ip_block_policy: POLICY, ip_type: 'IPv4' };
@@ -85,23 +77,14 @@ function clearSweep(): void {
 // The ids of the sweep's own collection on the box (read only), so the teardown may delete that one collection and no other.
 function sweepCollectionIds(): string[] {
   const out = toolkit('find_records', { module: 'workflow_collections', where: `name="${SWEEP_PLAYBOOK}"`, limit: 10 });
-  const ids: string[] = [];
-  const walk = (v: any) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') {
-      if (typeof v.uuid === 'string' && v.name === SWEEP_PLAYBOOK) ids.push(v.uuid);
-      else Object.values(v).forEach(walk);
-    }
-  };
-  walk(out);
-  return ids;
+  return findJsonObjects(out, (o) => typeof o.uuid === 'string' && o.name === SWEEP_PLAYBOOK).map((o) => jsonString(o, 'uuid'));
 }
 
 // FortiSOAR read tools (list, describe, get, search, find, verify, survey, lookup, compile) run without a card: they never change a record.
 // The connector template read (setup_connector get_default / check_only): no write, no config values.
-const TEMPLATE_READ: [RegExp, (i: Record<string, any>) => boolean] = [/(?:^|__)setup_connector$/, (i) => (i.get_default === true || i.check_only === true) && !i.delete && !i.values && !i.config];
-const READ: [RegExp, (i: Record<string, any>) => boolean] = [/(?:^|__)(?:list_|describe_|get_|search_|find_|verify_|survey_|lookup_|query_|healthcheck_|record_timeline|compile_|build_playbook|playbook_yaml_reference|whoami$|debug_playbook_run$)/, () => true];
-const LOOKUP_ONLY = (i: Record<string, any>) => /^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i.test(String(i.operation ?? ''));
+const TEMPLATE_READ: [RegExp, (i: JsonObject) => boolean] = [/(?:^|__)setup_connector$/, (i) => (i.get_default === true || i.check_only === true) && !i.delete && !i.values && !i.config];
+const READ: [RegExp, (i: JsonObject) => boolean] = [/(?:^|__)(?:list_|describe_|get_|search_|find_|verify_|survey_|lookup_|query_|healthcheck_|record_timeline|compile_|build_playbook|playbook_yaml_reference|whoami$|debug_playbook_run$)/, () => true];
+const LOOKUP_ONLY = (i: JsonObject) => /^(query_ip|[a-z0-9_]*(search|lookup|reputation|whois|rdap)[a-z0-9_]*)$/i.test(String(i.operation ?? ''));
 
 test.describe.configure({ mode: 'serial' });
 
@@ -124,7 +107,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
           // A lab turn goes forward: never pick stop/abandon/cancel when the agent offers a way on.
           : (async () => { const go = q.options.filter((o) => !/\b(stop|abandon|cancel|don.?t|skip|leave it)\b/i.test(o.label));
               const esc = (t: string) => new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
-              const r = (await recommended(q)) as any;
+              const r = await recommended(q);
               if (!r) return go.length ? { answer: esc(go[0].label) } : undefined; const picked = q.options.find((o) => r?.answer instanceof RegExp ? r.answer.test(o.label) : false);
               return picked && go.length && !go.includes(picked) ? { answer: esc(go[0].label) } : r; })());
       // A lab turn asks for many reads (the driver's default is 30 cards, then it declines the rest): the step's own writes must not be cut off.
@@ -146,7 +129,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, P05, 1));
         await turn(allowOnly([READ, TEMPLATE_READ, 
           [/publish_playbook/, passes(yamlNames(FAZ_PLAYBOOK))],
-          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(FAZ_ALERT_PREFIX)],
+          [/create_record/, (i) => i.module === 'alerts' && jsonString(i.data, 'name').startsWith(FAZ_ALERT_PREFIX)],
           // Seen live: after a fix the agent re-runs its own playbook on its own test alert.
           [/run_playbook/, (i) => i.playbook === FAZ_PLAYBOOK && i.module === 'alerts'],
           // Seen live: after fixing its playbook the agent deletes its own test alert to fire the create trigger again.
@@ -183,7 +166,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await turn(allowOnly([READ, TEMPLATE_READ]));   // the plan: reads only, nothing changes yet
         await app.send(YES);
         await turn(allowOnly([READ, TEMPLATE_READ, 
-          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(LAB_B_ALERT)],
+          [/create_record/, (i) => i.module === 'alerts' && jsonString(i.data, 'name').startsWith(LAB_B_ALERT)],
           [/run_connector_operation/, gateWrite(/^(block_ip_new|block_ip|update_address_group)$/)],
           [/run_connector_operation/, gateRead],
         ]));
@@ -258,7 +241,7 @@ test('chapter 11 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, P07, 2));
         await turn(allowOnly([READ, TEMPLATE_READ, 
           [/trigger_schedule_now/, (i) => String(i.name ?? '').startsWith(SWEEP_SCHEDULE)],
-          [/create_record/, (i) => i.module === 'alerts' && String(i.data?.name ?? '').startsWith(SWEEP_ALERT_PREFIX)],
+          [/create_record/, (i) => i.module === 'alerts' && jsonString(i.data, 'name').startsWith(SWEEP_ALERT_PREFIX)],
           [/run_connector_operation/, fazRead],
         ]));
         const after = alertsWithPrefix(SWEEP_ALERT_PREFIX).length;

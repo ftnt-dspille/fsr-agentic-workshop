@@ -29,7 +29,7 @@
 // Prerequisites: the read-only guard is OFF in DOCUBOT_MCP_CONFIG (no
 // FSR_MCP_READONLY); the demo alerts exist and are Open for
 // fsa07-01 (the spec resets the demo alerts to the seeded set first).
-import { env, expect, test, SCRUB } from 'docubot';
+import { env, expect, jsonField, test, SCRUB } from 'docubot';
 import { clearGridFilter, filterGridRow, goToModuleList, openRecord } from 'docubot/products/fortisoar';
 import { laptopAgentReal } from '../lib/agentlab';
 import { claimBox, ownedDelete, ownedRecords } from '../lib/owned';
@@ -38,7 +38,7 @@ import { demoAlertRows } from '../lib/demo-alerts';
 import { governedTurnIn, snapFrom, startClaude } from '../lib/approve';
 import type { GovernedAllow } from 'docubot/agents';
 import { LAB_READ_SHELL } from '../lib/lab-shell';
-import { labSeed, moduleExists, queryRows, toolkit } from 'docubot/products/fortisoar';
+import { labSeed, moduleExists, queryRows, recordUuid, toolkit } from 'docubot/products/fortisoar';
 import { shouldRunStep } from 'docubot';
 import { promptFor } from 'docubot';
 
@@ -83,8 +83,8 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
 
   if (shouldRunStep('fsa07-01-bulk-triage')) await test.step('fsa07-01-bulk-triage', async () => {
     const lab = () => demoAlertRows(['name', 'status']);
-    const isOpen = (r: any) => /\bOpen\b/.test(text(r.status));
-    const isInvestigating = (r: any) => /Investigating/.test(text(r.status));
+    const isOpen = (r: { status?: unknown }) => /\bOpen\b/.test(text(r.status));
+    const isInvestigating = (r: { status?: unknown }) => /Investigating/.test(text(r.status));
 
     // Precondition: exactly the seeded demo alerts, all Open. Earlier chapters and
     // reruns leave extra alerts behind, which would change what the
@@ -104,9 +104,9 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       // Either write may make the two beacon changes: both are optional, and the turn must approve one of them.
       const record = await governedTurnIn(run, prompt, [
         { tool: 'update_record', args: { module: 'alerts' }, required: false, soft: true,
-          check: (a: any) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
+          check: (a) => (/Investigating/.test(text(a.data)) ? undefined : 'only the status changes, to Investigating') },
         { tool: 'bulk_update_records', args: { module: 'alerts' }, required: false, soft: true,
-          check: (a: any) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
+          check: (a) => (/Investigating/.test(text(a.set ?? a.records)) ? undefined : 'only the status changes, to Investigating') },
       ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), rearrange: () => labSeed('reset-alerts'), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask which two alerts are the beacons; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
       expect(record.calls.some((c) => c.decision === 'approved'), 'no beacon status change was approved').toBe(true);
       await capture.agent('fsa07-01-bulk-triage', kept.real);
@@ -147,9 +147,9 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
       // The close and the reason comment are the two writes; both are optional, and the turn must approve one of them.
       const record = await governedTurnIn(run, prompt, [
         { tool: 'update_record', args: { module: 'alerts' }, required: false, soft: true,
-          check: (a: any) => (/Closed/.test(text(a.data)) ? undefined : 'the only status change this page makes is Closed') },
+          check: (a) => (/Closed/.test(text(a.data)) ? undefined : 'the only status change this page makes is Closed') },
         { tool: 'add_comment', args: { module: 'alerts' }, required: false, soft: true,
-          check: (a: any) => (/Lisbon|conference|hotel/i.test(text(a.text ?? a.comment ?? a.data)) ? undefined : 'the comment gives the reason') },
+          check: (a) => (/Lisbon|conference|hotel/i.test(text(a.text ?? a.comment ?? a.data)) ? undefined : 'the comment gives the reason') },
       ], { nudge: 'Yes, go ahead.', timeoutMs: 15 * 60_000, fresh: () => startClaude(page, { bash: READ_SHELL }), rearrange: () => labSeed('reset-alerts'), onKeep: (r) => { kept = r; }, tolerateDeny: [{ tool: 'AskUserQuestion', reason: 'the agent may stop to ask before closing; the question is declined and the turn goes on' }, { tool: 'Bash', reason: 'read-only lab shell refuses exploration' }] });
       expect(record.calls.some((c) => c.decision === 'approved'), 'no close or comment was approved').toBe(true);
       await capture.agent('fsa07-01b-close-false-positive', kept.real);
@@ -164,7 +164,7 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     expect(notes, 'no comment that gives the reason').toMatch(/Lisbon|conference/i);
 
     const soar = await gui('soar');
-    await openRecord(soar, 'alerts', target.uuid, { tab: 'Alert Details' });
+    await openRecord(soar, 'alerts', recordUuid(target, 'target alert'), { tab: 'Alert Details' });
     await capture.shot(soar, 'fsa07-01b-close-false-positive-alert', SKIP_RECORD);
   });
 
@@ -186,12 +186,12 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
     let kept = run;
     try {
       // The module and the test record are the writes this page allows; all are optional, and the turn must approve one of them.
-      const record: any = await governedTurnIn(run, prompt, [
+      const record = await governedTurnIn(run, prompt, [
         // A new module is provisioned; one that already exists is only checked, and the page's test record is then a plain write.
         { tool: 'provision_module', args: { module: MODULE }, required: false },
         ...['create_record', 'upsert_record'].map((tool): GovernedAllow => ({
           tool, args: { module: MODULE }, required: false,
-          check: (a: any) => (a.data?.hostname === 'build-server-01' ? undefined : 'the only record this page writes is build-server-01'),
+          check: (a) => (jsonField(a.data, 'hostname') === 'build-server-01' ? undefined : 'the only record this page writes is build-server-01'),
         })),
         // get_or_create_record is not a tool the box's MCP server lists (the toolkit answers it as an alias of upsert_record),
         // so declaring it made buildExpect refuse the whole step before the turn; the listed write tools above cover it.
@@ -200,10 +200,10 @@ test('chapter 7 - users, modules and records', async ({ gui, capture, page }) =>
         timeoutMs: 600_000,
         fresh: () => startClaude(page, { bash: READ_SHELL }),
         rearrange: () => { if (moduleExists(MODULE)) ownedDelete('module', MODULE); },
-        onKeep: (r: any) => { kept = r; },
+        onKeep: (r) => { kept = r; },
         tolerateDeny: [{ tool: 'Bash', reason: 'read-only lab shell refuses exploration' }],
       });
-      expect(record.calls.some((c: any) => c.decision === 'approved'), 'no module or test record was approved').toBe(true);
+      expect(record.calls.some((c) => c.decision === 'approved'), 'no module or test record was approved').toBe(true);
       held = await snapFrom(kept, prompt);
     } finally {
       run.session.kill();

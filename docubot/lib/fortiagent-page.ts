@@ -1,4 +1,4 @@
-import { OPERATOR_EMAIL_RE, UNALLOWED_IPV4_RE, env } from 'docubot';
+import { OPERATOR_EMAIL_RE, UNALLOWED_IPV4_RE, env, isJsonObject, type Capture, type JsonObject } from 'docubot';
 // Shared setup for the FortiAgent tab specs (chapters 7-10): install the toolkit's skills into FortiAgent, find the MCP
 // server that runs the pinned toolkit, the approval rule builder, the question policy, and the picture masks.
 // Driving, locking and rule restore stay in docubot's FortiagentApp / withFortiagentApp.
@@ -216,9 +216,9 @@ export function restoreOtherServers(log: (m: string) => void = console.log): voi
 
 /** The step's own writes, and nothing else: tool name plus a check on the engine's real input. */
 // A read (the toolkit marks it readOnlyHint) is always approved: a step lists only the writes it allows.
-export const allowOnly = (rules: Array<[RegExp, (i: Record<string, any>) => boolean]>) =>
+export const allowOnly = (rules: Array<[RegExp, (i: JsonObject) => boolean]>) =>
   (s: ApprovalSheet, input?: Record<string, unknown>) => isToolkitRead(s.tool)
-    || rules.some(([tool, ok]) => tool.test(s.tool) && !!input && ok(input as Record<string, any>));
+    || rules.some(([tool, ok]) => tool.test(s.tool) && isJsonObject(input) && ok(input));
 const isToolkitRead = (tool: string) => toolkitReadTools().has(tool.replace(/^.*__/, ''));
 
 /** A question card: take the option the agent marks (Recommended); anything else is declined by the driver's policy. */
@@ -240,7 +240,7 @@ const EMAIL_MASK = OPERATOR_EMAIL_RE;
 const IPV4_MASK = new RegExp(UNALLOWED_IPV4_RE.source);
 
 /** The picture policy every FortiAgent tab uses: box host, login and home paths shown as placeholders. */
-export function fortiagentShot(capture: { shot: (...a: any[]) => Promise<unknown> }, o: { maskIps?: boolean } = {}) {
+export function fortiagentShot(capture: Capture, o: { maskIps?: boolean } = {}) {
   const host = boxHost();
   const who = boxIdentity();
   // The macOS temp root (the page check's screenshots, an agent's scratch folder), in both spellings an answer prints.

@@ -12,7 +12,7 @@
 // Verify on a box with
 //   DOCUBOT_TARGET=<repo> node_modules/.bin/playwright test --config=playwright.config.ts 01-intro/chapter
 import '../lib/pageToolkit';  // refuse a run whose DOCUBOT_PYTHON is not the pages' pinned install
-import { env, expect, pollUntil, test } from 'docubot';
+import { env, expect, jsonString, pollUntil, test, type JsonObject } from 'docubot';
 import { runReal } from 'docubot/agents';
 import {
   apiViaApp, findAlert, gotoDashboards, importFromFile, ngGo, openConnector, openImportWizard, openManage, openRecord,
@@ -145,7 +145,7 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
     // ("agentic-assistant-pack-1.2.2.zip" reads as a 24-char token), and it is
     // the student's downloaded file, not a secret. IPs/hosts/emails still scan.
     const dialog = soar.locator('.modal-content, [role=dialog]').first();
-    await capture.shot(soar, 'fsa01-20-import-upload', SCRUB.with(SCRUB.dates, 'key-like-token'), { target: dialog });
+    await capture.shot(soar, 'fsa01-20-import-upload', { ...SCRUB.with(SCRUB.dates, 'key-like-token'), target: dialog });
   });
 
   // The real install (user-approved on this box: the connector is reinstalled at the pack's version). The
@@ -173,7 +173,7 @@ test('chapter 1 - install the Agentic Assistant', async ({ gui, capture }) => {
     // key-like-token skip: same reason as fsa01-20 (the pack's own file name is
     // displayed throughout the wizard).
     if (await dialog.isVisible()) {
-      await capture.shot(soar, 'fsa01-22-import-installed', SCRUB.with(SCRUB.dates, 'key-like-token'), { target: dialog });
+      await capture.shot(soar, 'fsa01-22-import-installed', { ...SCRUB.with(SCRUB.dates, 'key-like-token'), target: dialog });
     } else {
       await capture.shot(soar, 'fsa01-22-import-installed', SCRUB.with(SCRUB.dates, 'key-like-token'));
     }
@@ -248,7 +248,7 @@ const PROMPT_ALERTS: PromptAlert[] = (() => {
 // The two the arrange removes: the prompt names them, and neither is a chapter 3 alert (those keep their investigation history).
 const ARRANGE_ABSENT = ['Mass file rename burst on the finance share', 'Credential-stuffing spray against the VPN portal'];
 
-const alertRows = (name: string): any[] => queryRows('alerts', [{ field: 'name', operator: 'eq', value: name }], {
+const alertRows = (name: string) => queryRows('alerts', [{ field: 'name', operator: 'eq', value: name }], {
   fields: ['uuid', 'name', 'type', 'severity', 'source', 'sourceIp', 'description', 'status', 'sourcedata'],
 }).filter((r) => r.name === name);
 // A picklist reads as its text: the quoted value must appear in the row's JSON (a picklist row is an object with the text in it).
@@ -268,7 +268,7 @@ FortiSOAR.from_env().records('alerts').delete(${JSON.stringify(String(r.uuid))},
     expect(ARRANGE_ABSENT.every((n) => alertRows(n).length === 0), 'the arrange removed the two absent alerts').toBe(true);
 
     const allowed = new Set(PROMPT_ALERTS.map((a) => a.name));
-    const writeCheck = (a: any) => (allowed.has(String(a?.data?.name ?? '')) ? undefined : 'the only alerts this prompt creates are the nine it names');
+    const writeCheck = (a: JsonObject) => (allowed.has(jsonString(a.data, 'name')) ? undefined : 'the only alerts this prompt creates are the nine it names');
     const { record, plain } = await governedTurnOnce(page, ALERT_PROMPT, [
       { tool: 'create_record', args: { module: 'alerts' }, required: true, check: writeCheck },
       { tool: 'upsert_record', args: { module: 'alerts' }, required: false, check: writeCheck },

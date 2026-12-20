@@ -1,6 +1,6 @@
 ---
 title: FortiSOC/FortiSOAR Agentic Operations Workshop
-linkTitle: Agentic Workshop
+linkTitle: Agentic SOC Workshop
 weight: 10
 description: "Hands-on workshop on running FortiSOC and FortiSOAR with AI agents: how agents and MCP servers fit together, how to investigate alerts with an agent, and how to bottle a proven investigation into a playbook."
 whatyoubuild:

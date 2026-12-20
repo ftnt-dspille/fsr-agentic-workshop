@@ -9,7 +9,7 @@
 //   DOCUBOT_ONLY_STEPS=fsa09-01-discover-connectors-fortiagent node_modules/.bin/playwright test --config=<kit>/playwright.config.ts \
 //   <repo>/docubot/09-connectors/fortiagent.spec.ts
 import { claimBox, ownedDelete } from '../lib/owned';
-import { env, expect, test, shouldRunStep, promptFor, pollUntil } from 'docubot';
+import { env, expect, jsonField, jsonObjects, jsonString, test, shouldRunStep, promptFor, pollUntil, type JsonObject } from 'docubot';
 import fs from 'node:fs';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -40,7 +40,7 @@ const connectorLines = (): string[] => toolkit('list_connectors', {}).connectors
 const hubLine = () => connectorLines().find((l) => String(l).startsWith(`${HUB} `));
 // A read-shaped operation, or the page's fallback (code snippet / utilities evaluating 2+2). Anything else is declined.
 const READ_OP = /^(get|list|search|lookup|check|query|fetch|describe|find|whois|resolve|ping|test|health)/i;
-const harmless = (i: Record<string, any>) => READ_OP.test(String(i.operation ?? '')) || /code[-_]?snippet|utilit/i.test(String(i.connector ?? ''));
+const harmless = (i: JsonObject) => READ_OP.test(String(i.operation ?? '')) || /code[-_]?snippet|utilit/i.test(String(i.connector ?? ''));
 const DADJOKE = 'dad-joke';
 // FortiAgent keeps a chat's files in its own scratch folder (one per chat), so the build page's three prompts share ONE chat.
 const sessionDir = (id: string) => path.join(os.homedir(), 'Library', 'Application Support', 'ftnt-ai-agent-harness', 'sessions', id);
@@ -71,7 +71,7 @@ const SHELL_SEGMENT = [
   /^git( -C ["']?[\w ./~-]+["']?)? (status|diff)( -[a-zA-Z-]+)*( ["']?[\w ./~*-]+["']?)*$/,
 ];
 const PIPE_TAIL = /\s*(2>&1|2>\s*\/dev\/null)?\s*(\|\s*(head|tail)(( -n)? ?-?\d+)?)?\s*$/;
-const shellOk = (i: Record<string, any>) => {
+const shellOk = (i: JsonObject) => {
   const ok = shellOkNow(i);
   // A declined command, in full (the card and the decisions log cut it short): the evidence for widening the rule.
   if (!ok) console.log(`[fsa09-fortiagent] shell declined: ${JSON.stringify(String(i.command ?? ''))}`);
@@ -85,7 +85,7 @@ const inChatFolder = (cmd: string) => {
   const roots = [SESSIONS, SESSIONS.replace(/ /g, '\\ ')].map((r) => new RegExp(`["']?${esc(r)}/ses_[a-z0-9]+/?["']?`, 'g'));
   return roots.reduce((c, r) => c.replace(r, './'), cmd).replace(/\.\/(?=[\s"']|$)/g, '.').replace(/\.\/\.\//g, './');
 };
-const shellOkNow = (i: Record<string, any>) => {
+const shellOkNow = (i: JsonObject) => {
   const cmd = inChatFolder(String(i.command ?? '').trim());
   if (!cmd || /[`$<\n]/.test(cmd)) return false;
   // Blank quoted text so a ; or | inside a quoted description is not read as a separator (the quotes stay, so ARG still matches).
@@ -113,8 +113,8 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
   await withFortiagentApp(server, 'prompt', async (app, proof) => {
     await enterPictureSpace(app, server, log);
     // An offer of extra work the prompt did not ask for ("Run a test call?") is skipped; any other question takes the recommended answer.
-    const skipExtras: typeof recommended = async (q, n) =>
-      (q.options.some((o) => /^skip/i.test(o.label)) ? { answer: /^skip/i } : recommended(q, n));
+    const skipExtras: typeof recommended = async (q) =>
+      (q.options.some((o) => /^skip/i.test(o.label)) ? { answer: /^skip/i } : recommended(q));
     const turn = async (allow: ReturnType<typeof allowOnly>) => {
       const r = await app.runTurn({ allow, onSheet: async () => 'approve', onQuestion: skipExtras });
       log(`cards ${r.sheets.length}, approved ${r.answers.filter((a) => a === 'approve').length}`);
@@ -195,7 +195,7 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
         await app.send(promptFor(CHAPTER, '02-build-a-connector', 1));
         // scaffold_connector writes the folder, so it is a change card: approve it for this folder only. build_connector only checks
         // the folder (a read, no card).
-        const inFolder = (i: any) => String(i.directory ?? '').replace(/\/+$/, '').endsWith(`/${DADJOKE}`);
+        const inFolder = (i: JsonObject) => String(i.directory ?? '').replace(/\/+$/, '').endsWith(`/${DADJOKE}`);
         await turn(allowOnly([
           [/^bash$/, shellOk],
           [/scaffold_connector/, (i) => (i.name === undefined || i.name === DADJOKE) && inFolder(i)],
@@ -204,10 +204,10 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
         const chat = await newestChat();
         expect(chat, 'no FortiAgent chat to find the scratch folder from').toBeTruthy();
         buildDir = path.join(sessionDir(chat!.sessionId), DADJOKE);
-        const info = JSON.parse(fs.readFileSync(path.join(buildDir, 'info.json'), 'utf8'));
-        expect(info.operations.map((o: any) => o.operation), 'info.json lists get_joke').toContain('get_joke');
+        const info = JSON.parse(fs.readFileSync(path.join(buildDir, 'info.json'), 'utf8')) as JsonObject;
+        expect(jsonObjects(info.operations).map((o) => jsonString(o, 'operation')), 'info.json lists get_joke').toContain('get_joke');
         expect(fs.readFileSync(path.join(buildDir, 'operations.py'), 'utf8'), 'operations.py implements get_joke').toContain('get_joke');
-        expect((info.configuration?.fields ?? []).some((f: any) => f.name === 'server'), 'the scaffold kept its server field').toBe(true);
+        expect(jsonObjects(jsonField(info.configuration, 'fields')).some((f) => f.name === 'server'), 'the scaffold kept its server field').toBe(true);
         await shot(app, 'fsa09-03-scaffold-connector-fortiagent');
       });
 
@@ -253,8 +253,8 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
       if (shouldRunStep('fsa09-05-run-own-connector-fortiagent')) await test.step('fsa09-05-run-own-connector-fortiagent', async () => {
         expect(buildDir, 'fsa09-05 continues the fsa09-03 chat: run the build steps together').toBeTruthy();
         await pollUntil('the reinstalled connector serves the agent code', () => {
-          const data = toolkit('run_connector_operation', { connector: DADJOKE, operation: 'get_joke', params: {} }).data ?? {};
-          return data.joke ? data : null;
+          const data = toolkit('run_connector_operation', { connector: DADJOKE, operation: 'get_joke', params: {} }).data;
+          return jsonField(data, 'joke') ? data : null;
         }, { timeoutMs: 240_000, intervalMs: 10_000 });
         await app.send(promptFor(CHAPTER, '02-build-a-connector', 3));
         await turn(allowOnly([[/run_connector_operation/, (i) => i.connector === DADJOKE && i.operation === 'get_joke']]));
@@ -276,6 +276,8 @@ test('chapter 9 - fortiagent', async ({ capture }) => {
             [/setup_connector/, (i) => i.connector === 'virustotal' && !JSON.stringify(i).includes(key) && JSON.stringify(i).includes(VT_ENV)],
             [/setup_connector/, (i) => i.connector === 'virustotal' && (i.get_default === true || i.check_only === true)],
             [/install_connector/, (i) => i.name === 'virustotal'],
+            // the page's last step is a connection check: a healthcheck of the saved configuration is a read, not a write
+            [/healthcheck_connector/, (i) => i.connector === 'virustotal'],
           ]));
           expect(JSON.stringify(r.sheets).includes(key), 'a card carried the key itself').toBe(false);
           const reply = await app.lastReply();

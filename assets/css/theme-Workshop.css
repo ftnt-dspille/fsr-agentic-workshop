@@ -2,9 +2,7 @@
   /* Workshop */
   --theme-color: var(--fortinet-red);
 }
-#logo img {
-  content: url("/images/white-logo.svg");
-}
+/* The logo image is set inline by layouts/partials/logo.html with relURL, so it follows the site base path. */
 
 /* Explicit-height images (?height=600px): when max-width clamps the width below the
    intrinsic ratio's width, the box no longer matches the ratio — letterbox inside the
