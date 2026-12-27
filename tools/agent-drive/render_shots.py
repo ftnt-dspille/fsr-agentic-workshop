@@ -14,7 +14,7 @@ Shows: the prompt, the tool calls (name and short args), and the trimmed final a
 Scrubbed: local paths, IPs (except RFC 5737 documentation space), dates and times,
 emails other than example.com, host names, usernames, anything key-like.
 
-Run: ~/PycharmProjects/pyfsr/.venv/bin/python tools/agent-drive/render_shots.py
+Run: ~/PycharmProjects/libs/pyfsr/.venv/bin/python tools/agent-drive/render_shots.py
 (needs rich, and an SVG-to-PNG backend: rsvg-convert, cairosvg, qlmanage or playwright.
 Pillow, if installed, tight-crops the letterbox border a square-thumbnail backend leaves.)
 """
