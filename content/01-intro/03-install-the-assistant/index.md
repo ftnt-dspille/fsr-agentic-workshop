@@ -1,7 +1,7 @@
 ---
 title: Install the Agentic Assistant
 linkTitle: Install the Agentic Assistant
-weight: 30
+weight: 20
 description: "Put the Agentic Assistant solution pack on your FortiSOAR box: the connector, the two widgets and the Monitor dashboard, in one import."
 ---
 

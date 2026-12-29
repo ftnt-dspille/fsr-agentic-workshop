@@ -1164,7 +1164,7 @@ def cmd_autonomy_policy(client) -> int:
             conn = name
             break
     if not conn:
-        print("autonomy-policy: agentic assistant connector not found (install it first)")
+        print("autonomy-policy: agentic assistant connector not found (do the Install the Agentic Assistant page, then run prepare again)")
         return 1
     # The configuration the chapter's calls run on: the connector's default (run_connector_operation without a config name).
     # The first listed one is not it: a rerun that set reviewer_roles on the first would leave the default refusing the policy.
@@ -1192,13 +1192,10 @@ def cmd_autonomy_policy(client) -> int:
 
 
 def cmd_prepare(client) -> int:
-    """The settings the labs need on a student's box: code-snippet, custom code execution, the autonomy policy, then check.
-
-    The lab alerts are NOT created here. The prepare page gives the student a prompt for their own agent to create them
-    (the same fields as DEMO_ALERTS and INVESTIGATION_ALERTS); check reports whether they are there.
-    """
+    """Everything the labs need on a student's box: code-snippet, custom code execution, the autonomy policy, the alerts, then check."""
     rc = cmd_code_snippet(client)
     rc |= cmd_autonomy_policy(client)
+    rc |= cmd_seed(client, DEMO_ALERTS + INVESTIGATION_ALERTS)
     print()
     cmd_check(client)
     return rc
@@ -1217,7 +1214,7 @@ def cmd_check(client) -> int:
     for spec in INVESTIGATION_ALERTS:
         print(f"  [{'x' if spec['name'] in inv_have else ' '}] {spec['name']}")
     if present < len(DEMO_ALERTS) or inv_present < len(INVESTIGATION_ALERTS):
-        print("  -> the missing alerts: paste the alerts prompt from the prepare page into your agent (it skips the ones present)")
+        print("  -> the missing alerts: run prepare again and read any FAILED line above")
     try:
         has = bool(client.connectors.configurations("code-snippet"))
     except Exception:  # noqa: BLE001 - not installed reads the same as unconfigured
@@ -1283,7 +1280,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--instance", help="pyfsr instance name in ~/.pyfsr/instances.toml")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check", help="report readiness, change nothing")
-    sub.add_parser("prepare", help="student settings: code-snippet, custom code execution, autonomy policy, then check (idempotent; the alerts come from the prompt)")
+    sub.add_parser("prepare", help="student settings: code-snippet, custom code execution, autonomy policy, lab alerts, then check (idempotent)")
     sub.add_parser("seed", help="create the demo alerts (idempotent)")
     sub.add_parser("org-context", help="create the shipped org-context records, e.g. TOOL_LIST (idempotent)")
     sub.add_parser("tool-list-row", help="add the hello agent's row to TOOL_LIST, keeping the defaults (idempotent)")

@@ -8,7 +8,7 @@ description: "Have the agent pick up the alerts that matter and close a false po
 
 It is the start of your shift and the queue is full. In the FortiSOAR UI you would open each alert, change it, and save it. Here you tell the agent what you want in plain words. It finds the right alerts and makes the changes, and you check the result in FortiSOAR.
 
-The alerts come from the alerts prompt on [Prepare Your Box](../01-intro/02-prepare-your-box.html). If **Incidents** > **Alerts** shows none when you search for `beacon`, paste that prompt into your agent again. It creates only the alerts that are missing.
+The alerts come from the setup command on [Prepare Your Box](../01-intro/02-prepare-your-box.html). If **Incidents** > **Alerts** shows none when you search for `beacon`, paste that prompt into your agent again. It creates only the alerts that are missing.
 
 ## 1. Take the malware alerts
 
