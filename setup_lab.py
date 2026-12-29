@@ -37,12 +37,17 @@ def main() -> int:
     if "lab" not in (data.get("instances") or data):
         step("Connecting to your box", str(bin_dir / "pyfsr"), "instances", "add", "lab")
 
-    print("\n== Setting up the lab on your box")
-    failed = run(python, "tools/lab_setup.py", "--instance", "lab", "prepare")
+    print("\nSet up your box now? This installs the Agentic Assistant, changes lab settings and creates 9 alerts.")
+    failed = 0
+    if input("[Y/n] ").strip().lower() in ("", "y", "yes"):
+        print("\n== Setting up the lab on your box")
+        failed = run(python, "tools/lab_setup.py", "--instance", "lab", "prepare")
+    else:
+        print("Skipped. Run this again when you want the box set up.")
     step("Connecting your agent", str(bin_dir / "fsr-agentic-toolkit"), "install")
 
     if failed:
-        print("\nSetup finished with problems: read the FAILED or autonomy-policy lines above, then run this again.")
+        print("\nSetup finished with problems: read the lines above, then run this again.")
         return 1
     print("\nSetup complete. Open a new chat in your agent.")
     return 0

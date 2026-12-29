@@ -1164,7 +1164,7 @@ def cmd_autonomy_policy(client) -> int:
             conn = name
             break
     if not conn:
-        print("autonomy-policy: agentic assistant connector not found (do the Install the Agentic Assistant page, then run prepare again)")
+        print("autonomy-policy: agentic assistant connector not found (see the assistant lines above)")
         return 1
     # The configuration the chapter's calls run on: the connector's default (run_connector_operation without a config name).
     # The first listed one is not it: a rerun that set reviewer_roles on the first would leave the default refusing the policy.
@@ -1191,10 +1191,65 @@ def cmd_autonomy_policy(client) -> int:
     return 0
 
 
-def cmd_prepare(client) -> int:
-    """Everything the labs need on a student's box: code-snippet, custom code execution, the autonomy policy, the alerts, then check."""
+ASSISTANT_PACK = REPO_ROOT / "static" / "downloads" / "agentic-assistant-pack-1.2.2.zip"
+ASSISTANT_WIDGETS = ("agenticAssistant", "agenticAssistantMonitor")
+
+PYPI_HELP = """assistant: its Python packages did not install. The box is probably blocked from PyPI.
+  On the box, as csadmin, run these three lines, then run this setup again:
+    sudo chattr -i /opt/cyops/configs/integrations/packages/integrations_env/pip.conf
+    sudo sed -i -e '$a extra-index-url = https://pypi.org/simple/' -e '$a trusted-host = pypi.org' /opt/cyops/configs/integrations/packages/integrations_env/pip.conf
+    sudo chattr +i /opt/cyops/configs/integrations/packages/integrations_env/pip.conf"""
+
+
+def cmd_assistant(client) -> int:
+    """Install, publish and configure the Agentic Assistant solution pack (idempotent).
+
+    Does what the Install the Agentic Assistant page does by hand: the Import Wizard, widget publishing and a
+    default FortiAI configuration. An existing install or configuration is left as it is.
+    """
+    conn = AGENTIC_CONNECTORS[0]
+    try:
+        if not client.connectors.list_configured(name=conn, refresh=True):
+            print("assistant: installing (this takes a few minutes)")
+            client.system_settings.set_development_mode(connectors=True, widgets=True)
+            client.import_config.import_file(str(ASSISTANT_PACK))
+        for name in ASSISTANT_WIDGETS:
+            widget = client.widgets.get(name)
+            if widget is None:
+                print(f"assistant FAILED: widget {name} is not on the box")
+                return 1
+            if not widget.published:
+                client.widgets.publish(widget.uuid)
+        found = client.connectors.list_configured(name=conn, refresh=True)
+        if not found:
+            print("assistant FAILED: the connector is not on the box after the import")
+            return 1
+        version = found[0].version
+        if not client.connectors.dependencies_status(conn, version=version).dependencies_installed:
+            client.connectors.install_dependencies(conn, version=version)
+            if not client.connectors.dependencies_status(conn, version=version).dependencies_installed:
+                print(PYPI_HELP)
+                return 1
+        if not client.connectors.list_configurations(connector=conn):
+            client.connectors.create_configuration(
+                conn, {"llm_provider": "fortiai-proxy"}, name="FortiAI", version=version, default=True)
+    except Exception as exc:  # noqa: BLE001 - report it and carry on with the rest of the setup
+        print(f"assistant FAILED: {type(exc).__name__}: {exc}")
+        print("  -> install it by hand (the Install the Agentic Assistant page), then run this setup again")
+        return 1
+    print("assistant: installed")
+    return 0
+
+
+def cmd_prepare(client, assistant: bool = True) -> int:
+    """Everything the labs need on a student's box: code-snippet, the Agentic Assistant, the autonomy policy, the alerts, then check.
+
+    ``assistant`` is off for FortiSOC (API key sign-in), which does not run the assistant.
+    """
     rc = cmd_code_snippet(client)
-    rc |= cmd_autonomy_policy(client)
+    if assistant:
+        rc |= cmd_assistant(client)
+        rc |= cmd_autonomy_policy(client)
     rc |= cmd_seed(client, DEMO_ALERTS + INVESTIGATION_ALERTS)
     print()
     cmd_check(client)
@@ -1338,7 +1393,7 @@ def _run(args, env: dict[str, str]) -> int:
         return cmd_grant(client, env)
     client = build_client(env)
     if args.cmd == "prepare":
-        return cmd_prepare(client)
+        return cmd_prepare(client, assistant=bool(setting("FSR_USERNAME", env)))
     if args.cmd == "seed":
         return cmd_seed(client)
     if args.cmd == "org-context":

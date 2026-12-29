@@ -1,11 +1,11 @@
 ---
 title: Prepare Your Box
 linkTitle: Prepare Your Box
-weight: 30
+weight: 20
 description: "One command puts the lab settings and alerts on your FortiSOAR box before you start."
 ---
 
-The labs work on settings and alerts that you do not build yourself. One script puts them on your box. On FortiSOAR, do [Install the Agentic Assistant](../03-install-the-assistant/) first. Run every command on this page on your own computer, not on the FortiSOAR box. Your computer needs Python 3.11 or later, and you need an administrator login to your box.
+The labs work on settings and alerts that you do not build yourself. One script puts them on your box. Run every command on this page on your own computer, not on the FortiSOAR box. Your computer needs Python 3.11 or later, and you need an administrator login to your box.
 
 Run these three lines:
 
@@ -15,7 +15,7 @@ cd fsr-agentic-workshop
 python3 setup_lab.py
 ```
 
-It installs the toolkit, asks how to reach your box, puts the lab settings and alerts on it, and connects the agents installed on your computer. It is safe to run again.
+It installs the toolkit, asks how to reach your box, then asks once whether to set it up (the Agentic Assistant, lab settings and alerts), and connects the agents installed on your computer. It is safe to run again.
 
 The questions differ by box:
 
